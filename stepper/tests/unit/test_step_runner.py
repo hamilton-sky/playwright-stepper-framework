@@ -222,23 +222,40 @@ async def test_true_when_runs_the_step(make_runner):
     assert action.calls == 1
 
 
-async def test_when_evaluation_error_fails_open_and_runs_the_step(make_runner):
+async def test_when_evaluation_error_fails_the_step_without_running_it(make_runner):
     """
-    A condition that raises inside evaluate_when must not swallow the step —
-    the runner logs and runs it. ("all" over a non-list raises TypeError.)
+    A condition that raises must not run the step it guards. It used to fail
+    open — log and run — so a broken guard ran exactly the step it was there
+    to hold back. Now the step fails, naming the condition, and the action is
+    never created. ("all" over a non-list raises TypeError.)
     """
     action = ScriptedAction(["passed"])
     runner = make_runner({"scripted": action})
 
     results, _ = await runner.run([step(when={"all": 123})])
 
-    assert results[0].status == "passed"
+    assert results[0].status == "failed"
+    assert "could not be evaluated" in results[0].error
+    assert "TypeError" in results[0].error
+    assert action.calls == 0
+
+
+async def test_when_evaluation_error_respects_continue_on_failure(make_runner):
+    action = ScriptedAction(["passed"])
+    runner = make_runner({"scripted": action})
+
+    results, _ = await runner.run([
+        step(when={"all": 123}, continue_on_failure=True),
+        step(description="next"),
+    ])
+
+    assert [r.status for r in results] == ["failed", "passed"]
     assert action.calls == 1
 
 
 async def test_element_exists_failure_skips_rather_than_raising(make_runner, page):
     """
-    Contrast with the test above: evaluate_when handles element_exists errors
+    Contrast with the tests above: evaluate_when handles element_exists errors
     itself and returns False, so a broken selector *skips* the step. That is
     fail-closed, and only for this one condition type.
     """

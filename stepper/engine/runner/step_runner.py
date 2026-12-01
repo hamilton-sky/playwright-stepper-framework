@@ -254,16 +254,25 @@ class StepRunner:
 
             self._notify_start(idx, step)
 
-            # Evaluate `when` condition — skip if false
+            # Evaluate `when` condition — skip if false.
+            #
+            # A condition that raises fails the step; it does not run it. This
+            # used to fail open ("when-eval error — step will run"), so a guard
+            # that broke ran exactly the step it was written to hold back —
+            # the outcome when_eval.py already refuses for an unknown key.
+            # Failing is also what makes the error visible: it reaches the exit
+            # code, and continue_on_failure still applies.
+            when_error = ""
             if step.when:
                 try:
                     should_run = await self._conditions.evaluate(
                         step.when, ctx, self._sessions
                     )
                 except Exception as e:
-                    logger.warning(f"Step {idx+1} when-eval error: {e} — step will run")
-                    should_run = True
-                if not should_run:
+                    when_error = (f"when={step.when} could not be evaluated, so the "
+                                  f"step was not run: {type(e).__name__}: {e}")
+                    should_run = False
+                if not should_run and not when_error:
                     result = StepResult(
                         step=step, status="skipped",
                         skip_reason=f"when={step.when} evaluated to false"
@@ -273,8 +282,12 @@ class StepRunner:
                     results.append(result)
                     continue
 
-            result, step_suggestions, ctx = await self._run_step(idx, step, steps, ctx)
-            heal_suggestions.extend(step_suggestions)
+            if when_error:
+                logger.error(f"Step {idx+1} {when_error}")
+                result = StepResult(step=step, status="failed", error=when_error)
+            else:
+                result, step_suggestions, ctx = await self._run_step(idx, step, steps, ctx)
+                heal_suggestions.extend(step_suggestions)
 
             self._reporter.record_step(result)
             self._notify_done(idx, result)
