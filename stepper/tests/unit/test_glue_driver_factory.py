@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from stepper.engine.interfaces import StepResult
-from stepper.engine.pages.glue_action import (
+from stepper.engine.glue.glue_action import (
     GlueAction, get_driver_factory, reset_driver_factory, set_driver_factory,
 )
 

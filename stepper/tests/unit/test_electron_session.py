@@ -31,9 +31,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from stepper.bootstrap.infra import (ELECTRON_PORT_VAR, ElectronConnectError,
+from stepper.domains.web.launch import (ELECTRON_PORT_VAR, ElectronConnectError,
                                      connect_electron_cdp, electron_port_open)
-from stepper.bootstrap.session import (ElectronSession, WebSession,
+from stepper.domains.web.session import (ElectronSession, WebSession,
                                        electron_cdp_port, get_domain, web_session)
 
 
@@ -62,7 +62,7 @@ def _patch_playwright(monkeypatch, pw):
     started = MagicMock()
     started.start = AsyncMock(return_value=pw)
     monkeypatch.setattr(
-        "stepper.engine.browser.anti_detection.AntiDetection.get_playwright",
+        "stepper.domains.web.anti_detection.AntiDetection.get_playwright",
         staticmethod(lambda: MagicMock(return_value=started)),
     )
 
@@ -114,14 +114,14 @@ def test_a_closed_port_is_reported_before_anything_opens(monkeypatch):
 
 def test_an_open_port_is_ready(monkeypatch):
     monkeypatch.setenv(ELECTRON_PORT_VAR, "9222")
-    monkeypatch.setattr("stepper.bootstrap.infra.electron_port_open", lambda p, **k: True)
+    monkeypatch.setattr("stepper.domains.web.launch.electron_port_open", lambda p, **k: True)
 
     assert get_domain("web").preflight(None, None) == []
 
 
 def test_without_the_port_preflight_still_checks_the_browser():
     """The Electron path must not disable the check that was already there."""
-    from stepper.bootstrap.infra import browser_preflight
+    from stepper.domains.web.launch import browser_preflight
 
     assert get_domain("web").preflight(None, None) == browser_preflight("chromium")
 

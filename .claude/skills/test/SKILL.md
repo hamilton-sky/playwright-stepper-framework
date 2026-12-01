@@ -1,7 +1,7 @@
 ---
 name: test
 description: Run pytest tests for the stepper framework (unit suite, plain-POM example, or a specific test/mark).
-argument-hint: "[all|unit|example|<test-name>|<file-path>] [--headless] [-k <mark>]"
+argument-hint: "[all|unit|example|<test-name>|<file-path>] [--headed] [-k <mark>]"
 ---
 
 Run tests for the stepper framework.
@@ -9,7 +9,9 @@ Run tests for the stepper framework.
 ## Target: $ARGUMENTS (default: the unit suite)
 
 ### Parse flags from arguments:
-- `--headless` → pass through to pytest via `HEADLESS=true` env or pytest flag
+- `--headed` → pass through to pytest; browsers run headless by default and this
+  shows the window (both `stepper/tests/conftest.py` and the plain-POM conftest
+  define it). It has no effect on the unit suite.
 - `-k <mark>` → filter by pytest mark or keyword
 - A specific file path → run that file only
 - A test name → pass to `-k`

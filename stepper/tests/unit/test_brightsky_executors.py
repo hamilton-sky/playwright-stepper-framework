@@ -426,7 +426,7 @@ async def test_pipeline_leaves_no_temp_file_behind(pipeline):
 
 
 async def test_pipeline_a_domain_that_is_not_ready_propagates_before_anything_opens(pipeline):
-    from stepper.bootstrap.session import DomainNotReadyError
+    from stepper.domains.web.session import DomainNotReadyError
 
     pipeline.raise_in = "prepare_run"
 
@@ -457,7 +457,7 @@ async def test_pipeline_limits_the_runners_healer_to_element_changes(pipeline):
 async def test_pipeline_refuses_a_temp_dir_that_names_a_site(pipeline, tmp_path, monkeypatch):
     import tempfile
 
-    site_tmp = tmp_path / "sites" / "openlibrary" / "tmp"
+    site_tmp = tmp_path / "stepper" / "sites" / "openlibrary" / "tmp"
     site_tmp.mkdir(parents=True)
     monkeypatch.setattr(tempfile, "tempdir", str(site_tmp))
 

@@ -34,7 +34,7 @@ from stepper.engine.healer.interfaces import FREE_TIER, HealerStrategy
 from stepper.engine.healer.dom_snapshot import DOMSnapshotCascade
 from stepper.engine.healer.annotator import HealAnnotator
 from stepper.engine.healer.visual_bridge import VisualBridge
-from stepper.engine.healer.healing_cache import HealCache
+from stepper.engine.healer.heal_cache import HealCache
 from poms.shared.diagnostics import log_swallowed
 
 logger = logging.getLogger(__name__)
@@ -134,7 +134,7 @@ class StepRunner:
 
             Empty by default. The runner brings no domain behaviour of its own;
             the web domain supplies its CAPTCHA probe and auto-screenshot
-            through bootstrap/session.py.
+            through domains/web/session.py.
 
         conditions
             The `when` vocabulary this run understands. Core predicates only by

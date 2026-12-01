@@ -18,7 +18,7 @@ import pytest
 from stepper.bootstrap.infra import register_all_sites
 from stepper.engine.actions.factory import build_default_registry
 from stepper.engine.interfaces import ActionStrategy, StepConfig, StepResult
-from stepper.engine.pages.base_page_module import PageModule
+from stepper.engine.glue.base_page_module import PageModule
 
 _STEPPER = Path(__file__).resolve().parents[2]
 
@@ -104,20 +104,20 @@ def test_a_non_web_page_module_stamps_its_own_domain(registry):
 
 def test_stamping_happens_at_registration_not_by_hand():
     """The class itself carries no domain; the stamp puts it there."""
-    from stepper.sites._noop.pages.noop_page import NoopPage
+    from stepper.domains.noop.actions import NoopActions
 
-    fresh = NoopPage.NoopSetAction()
+    fresh = NoopActions.NoopSetAction()
     assert fresh.domain is None          # unstamped instance
 
     registry = build_default_registry()
-    NoopPage.register(registry)
+    NoopActions.register(registry)
 
     assert registry.create("noop_set").domain == "noop"
 
 
 def test_a_page_module_defaults_to_web():
     class _Site(PageModule):
-        site = "xx"
+        action_prefix = "xx"
 
         @classmethod
         def register(cls, registry) -> None: ...

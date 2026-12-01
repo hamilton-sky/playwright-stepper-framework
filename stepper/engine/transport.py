@@ -3,7 +3,7 @@ engine/transport.py — One HTTP request, sent with the standard library.
 
 Shared by every client in the tree that talks HTTP: BrightSky's backend client
 (stepper/brightsky/client.py) and the http domain's `HttpClient`
-(stepper/sites/http/session.py). Each takes a `Transport` in its constructor,
+(stepper/domains/http/session.py). Each takes a `Transport` in its constructor,
 so a test hands in a stub and neither client knows urllib is underneath.
 
 Before this module existed BrightSky had its own copy and the http domain had

@@ -23,7 +23,8 @@ import pytest
 from stepper.engine.interfaces import (
     ActionFactory, ActionStrategy, ExecutionContext, StepConfig, StepResult,
 )
-from stepper.engine.runner.hooks import ScreenshotHook, StepHook
+from stepper.domains.web.hooks import ScreenshotHook
+from stepper.engine.runner.hooks import StepHook
 from stepper.engine.runner.step_runner import StepRunner
 from stepper.engine.runner.when_eval import (
     ConditionRegistry, UnknownConditionError, core_conditions,
@@ -218,7 +219,7 @@ async def test_a_core_predicate_is_handed_nothing():
 
 
 def test_the_web_conditions_declare_their_domain():
-    from stepper.engine.browser.conditions import web_conditions
+    from stepper.domains.web.conditions import web_conditions
 
     registry = web_conditions()
 
@@ -232,7 +233,7 @@ async def test_a_bare_session_still_works_for_a_domain_condition():
     A caller holding one object — a test, or sub-step dispatch before M4 —
     passes it straight in and every condition sees it.
     """
-    from stepper.engine.browser.conditions import web_conditions
+    from stepper.domains.web.conditions import web_conditions
 
     page = MagicMock(url="https://example.test/receipt")
 

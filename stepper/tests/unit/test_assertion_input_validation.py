@@ -206,9 +206,10 @@ def test_no_shipped_workflow_relies_on_the_old_defaults():
     import pathlib
 
     offenders = []
-    root = pathlib.Path(__file__).resolve().parents[2] / "sites"
+    from stepper.bootstrap import discovery
+    root = pathlib.Path(__file__).resolve().parents[2]
 
-    for path in sorted(root.rglob("workflows/*.json")):
+    for path in discovery.workflow_files(root):
         for step in _every_step(json.loads(path.read_text())):
             extra  = step.get("extra", {}) or {}
             action = step.get("action")

@@ -8,7 +8,7 @@ is skipped with status="skipped".
 Conditions are a registry, not an if/elif ladder. Core owns the combinators
 and the context predicates; anything that has to look at a *session* belongs
 to a domain — `url_contains` and `element_exists` are the web domain's, in
-engine/browser/conditions.py, and an AWS domain could add `resource_exists`
+domains/web/conditions.py, and an AWS domain could add `resource_exists`
 without touching this file. See docs/universal-runner-plan.md §5.3, ticket T4.
 
 Core conditions
@@ -246,7 +246,7 @@ def core_conditions() -> ConditionRegistry:
     """
     The conditions every domain has, in the order the old ladder tried them.
 
-    A domain with no session to inspect — see stepper/sites/_noop/ — needs
+    A domain with no session to inspect — see stepper/domains/noop/ — needs
     nothing beyond these.
     """
     return ConditionRegistry({
@@ -265,7 +265,7 @@ async def evaluate_when(condition: dict, context: ExecutionContext, page=None,
 
     `conditions` defaults to the core registry, so a caller that wants
     `url_contains` or `element_exists` passes the web domain's registry —
-    engine.browser.conditions.web_conditions().
+    domains.web.conditions.web_conditions().
     """
     registry = conditions if conditions is not None else core_conditions()
     return await registry.evaluate(condition, context, page)

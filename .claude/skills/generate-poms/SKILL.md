@@ -220,7 +220,7 @@ For each logical cluster of related actions derived from the trace (e.g. login, 
 
 - File: `stepper/sites/<site>/pages/<action_group>.py` (e.g. `login_action.py`, `search_action.py`)
 - Outer class: `<Site><Page>Page(PageModule)` — e.g. `GenSdLoginPage`
-- site attribute: `site = "<site>"`
+- prefix attribute: `action_prefix = "<prefix>"` (short, unique across sites; `site` is the deprecated spelling)
 - Inner action class: `<Site><Action>(GlueAction)` — e.g. `GenSdLoginAction`
 - `action_name`: `"<site>_<action>"` — e.g. `"gen_sd_login"`
 
@@ -248,7 +248,7 @@ example. The points it is easiest to get wrong:
 - `PageModule.domain` defaults to `"web"`, which is what a website wants.
   Leave it alone. (A domain with no pages — a database, an HTTP API — is a
   different shape entirely: no POMs, and actions subclassing `ActionStrategy`
-  rather than `GlueAction`. See `stepper/sites/db/` if that is what you are
+  rather than `GlueAction`. See `stepper/domains/db/` if that is what you are
   generating, and note that this skill is not for that case.)
 
 ### Resolver injection contract (mandatory)

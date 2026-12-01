@@ -22,7 +22,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from stepper.engine.browser.conditions import web_conditions
+from stepper.domains.web.conditions import web_conditions
 from stepper.engine.interfaces import ExecutionContext
 from stepper.engine.runner.when_eval import (
     UnknownConditionError, core_conditions, evaluate_when,
@@ -221,7 +221,7 @@ async def test_the_error_lists_what_is_registered(ctx, page):
 async def test_a_page_condition_is_unknown_to_the_core_registry(ctx, page):
     """
     url_contains belongs to the web domain. A domain with no page — see
-    stepper/sites/_noop/ — should not silently accept a condition it cannot
+    stepper/domains/noop/ — should not silently accept a condition it cannot
     evaluate.
     """
     with pytest.raises(UnknownConditionError, match="url_contains"):

@@ -11,10 +11,10 @@ guarded now.
 
 | # | Failure mode | Category | How it shows up | Guarded in |
 |---|---|---|---|---|
-| 1 | Year parsing crash | Unsafe type conversion | `ValueError`, loop dies | `poms/openLibrary/utils/book_filter.py` |
-| 2 | Wrong pagination selector | Wrong CSS selector | **Silent** under-count | `poms/openLibrary/pages/reading_list_page.py` |
+| 1 | Year parsing crash | Unsafe type conversion | `ValueError`, loop dies | `poms/openlibrary/utils/book_filter.py` |
+| 2 | Wrong pagination selector | Wrong CSS selector | **Silent** under-count | `poms/openlibrary/pages/reading_list_page.py` |
 | 3 | Illegal characters in file path | Missing sanitisation | `OSError` on first screenshot | `examples/plain_pom/flows.py` |
-| 4 | Wrong shelf-button selector | Wrong CSS selector | `TimeoutError`, nothing shelved | `poms/openLibrary/pages/book_detail_page.py` |
+| 4 | Wrong shelf-button selector | Wrong CSS selector | `TimeoutError`, nothing shelved | `poms/openlibrary/pages/book_detail_page.py` |
 | 5 | Missing `await` | Async misuse | **Silent** wrong assertion | everywhere — see below |
 | 6 | Waiting on a load state, not the navigation | `await` on the wrong thing | **Silent**, timing-dependent | `poms/saucedemo/pages/login_page.py` |
 | 7 | An assertion that resolves fuzzily | Forgiving lookup in an unforgiving place | **Silent** false pass | `stepper/engine/resolvers/element_resolver.py` |
@@ -39,7 +39,7 @@ The real text is `"First published in 1965 — 42 editions"`. `int()` raises imm
 and because the call sits inside a loop over every search result, *zero* books are
 collected — one unparseable row kills the whole run.
 
-**The guard** — `poms/openLibrary/utils/book_filter.py`:
+**The guard** — `poms/openlibrary/utils/book_filter.py`:
 
 ```python
 def extract_year_from_text(text: str) -> list[int]:
@@ -71,7 +71,7 @@ _NEXT_PAGE_CSS = "a.next-page, a[rel='next']"     # neither exists on OpenLibrar
 page 1 — *without raising*. Tests pass on an account whose books fit on one page and
 under-count on any account that doesn't. Nothing in the output says so.
 
-**The guard** — `poms/openLibrary/pages/reading_list_page.py`:
+**The guard** — `poms/openlibrary/pages/reading_list_page.py`:
 
 ```python
 NEXT_PAGE = "a.ChoosePage[data-ol-link-track='Pager|Next']"
@@ -120,7 +120,7 @@ slug = re.sub(r"[^\w\-]", "_", url.split("/")[-1])[:60]
 
 Note that `ScreenshotManager.capture(name)` does **not** sanitise; it takes a name and
 writes `<name>.png`. Sanitisation is the caller's job, which is why it lives at the
-call site in `flows.py` and in `stepper/sites/openlibrary/pages/detail_page.py`.
+call site in `flows.py` and in `stepper/sites/openlibrary/pages/book_detail_action.py`.
 
 ## 4. A plausible-looking selector that does not exist
 
@@ -131,7 +131,7 @@ await page.click(".want-to-read-btn")           # class never existed
 `click()` waits for the selector, hits its timeout, and raises `TimeoutError` — once per
 book, so a five-book run costs five timeouts before failing.
 
-**The guard** — `poms/openLibrary/pages/book_detail_page.py` defines the button as a
+**The guard** — `poms/openlibrary/pages/book_detail_page.py` defines the button as a
 `Locator` with an ordered set of fallbacks rather than one string:
 
 ```python

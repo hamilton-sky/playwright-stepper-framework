@@ -1,6 +1,6 @@
 # The mac domain
 
-`stepper/sites/mac/` drives the logged-in user's Mac: AppleScript, real mouse
+`stepper/domains/mac/` drives the logged-in user's Mac: AppleScript, real mouse
 events, keys, typing and screenshots. It is the domain
 [stepper-mailbox](https://github.com/hamilton-sky/stepper-mailbox) runs every
 job through, and it is the first domain that acts on a real computer rather

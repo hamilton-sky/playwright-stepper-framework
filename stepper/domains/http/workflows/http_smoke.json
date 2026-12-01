@@ -1,0 +1,136 @@
+{
+  "name": "http — an API checked from create to gone, no browser",
+  "description": "Creates a todo, keeps its id, reads it back, marks it done, deletes it and checks it is gone. No browser. Needs a todo API at STEPPER_HTTP_BASE_URL; the checked-in fixture is one: python stepper/domains/http/fixtures/server.py --port 8096 & then STEPPER_HTTP_BASE_URL=http://127.0.0.1:8096 python stepper/main.py run http_smoke",
+  "domain": "http",
+  "steps": [
+    {
+      "action": "http_request",
+      "description": "http: create a todo",
+      "extra": {
+        "method": "POST",
+        "path": "/todos",
+        "json": {
+          "title": "Check the API from a workflow"
+        }
+      }
+    },
+    {
+      "action": "http_assert_status",
+      "description": "http: it was created",
+      "extra": {
+        "expected": 201
+      }
+    },
+    {
+      "action": "http_store",
+      "description": "http: keep its id",
+      "extra": {
+        "path": "id",
+        "store_as": "todo_id"
+      }
+    },
+    {
+      "action": "http_request",
+      "description": "http: read it back",
+      "extra": {
+        "method": "GET",
+        "path": "/todos/{{todo_id}}"
+      }
+    },
+    {
+      "action": "http_assert_status",
+      "description": "http: it is there",
+      "extra": {
+        "expected": 200
+      }
+    },
+    {
+      "action": "http_assert_json",
+      "description": "http: the id is the one created",
+      "extra": {
+        "path": "id",
+        "equals": "{{todo_id}}"
+      }
+    },
+    {
+      "action": "http_assert_json",
+      "description": "http: the title is what was sent",
+      "extra": {
+        "path": "title",
+        "equals": "Check the API from a workflow"
+      }
+    },
+    {
+      "action": "http_assert_json",
+      "description": "http: a new todo is not completed",
+      "extra": {
+        "path": "completed",
+        "equals": false
+      }
+    },
+    {
+      "action": "http_request",
+      "description": "http: mark it done",
+      "extra": {
+        "method": "PATCH",
+        "path": "/todos/{{todo_id}}",
+        "json": {
+          "completed": true
+        }
+      }
+    },
+    {
+      "action": "http_assert_status",
+      "description": "http: the change was accepted",
+      "extra": {
+        "expected": 200
+      }
+    },
+    {
+      "action": "http_assert_json",
+      "description": "http: it is completed now",
+      "extra": {
+        "path": "completed",
+        "equals": true
+      }
+    },
+    {
+      "action": "http_request",
+      "description": "http: delete it",
+      "extra": {
+        "method": "DELETE",
+        "path": "/todos/{{todo_id}}"
+      }
+    },
+    {
+      "action": "http_assert_status",
+      "description": "http: the delete was accepted",
+      "extra": {
+        "expected": 204
+      }
+    },
+    {
+      "action": "http_request",
+      "description": "http: read it again",
+      "extra": {
+        "method": "GET",
+        "path": "/todos/{{todo_id}}"
+      }
+    },
+    {
+      "action": "http_assert_status",
+      "description": "http: it is gone",
+      "extra": {
+        "expected": 404
+      }
+    },
+    {
+      "action": "http_assert_json",
+      "description": "http: the 404 says why",
+      "extra": {
+        "path": "error",
+        "exists": true
+      }
+    }
+  ]
+}

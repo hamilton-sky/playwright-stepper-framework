@@ -11,7 +11,7 @@ For the same flows expressed declaratively, see
 stepper/sites/openlibrary/workflows/ol_search_and_add.json.
 
 Layer position:
-    poms/openLibrary/pages/     <- interact with a single page   (POM layer)
+    poms/openlibrary/pages/     <- interact with a single page   (POM layer)
     examples/plain_pom/flows.py <- orchestrate pages into flows  <- THIS FILE
     examples/plain_pom/tests/   <- call flows and assert         (test layer)
 
@@ -30,12 +30,12 @@ import re
 
 from poms.shared.interfaces import IBrowserDriver
 from poms.shared.driver import PlaywrightDriver
-from poms.openLibrary.config import Settings, load_settings
-from poms.openLibrary.pages.book_search_page import BookSearchPage
-from poms.openLibrary.pages.book_detail_page import BookDetailPage
-from poms.openLibrary.pages.reading_list_page import ReadingListPage
+from poms.openlibrary.config import Settings, load_settings
+from poms.openlibrary.pages.book_search_page import BookSearchPage
+from poms.openlibrary.pages.book_detail_page import BookDetailPage
+from poms.openlibrary.pages.reading_list_page import ReadingListPage
 from poms.shared.performance import measure_page_performance as _measure_perf
-from poms.openLibrary.utils.screenshot import ScreenshotManager
+from poms.openlibrary.utils.screenshot import ScreenshotManager
 
 logger = logging.getLogger(__name__)
 

@@ -25,8 +25,8 @@ from stepper.engine.interfaces import (
     StepObserver,
     StepResult,
 )
-from stepper.engine.browser.conditions import web_conditions
-from stepper.engine.runner.hooks import default_web_hooks
+from stepper.domains.web.conditions import web_conditions
+from stepper.domains.web.hooks import default_web_hooks
 from stepper.engine.runner.step_runner import StepRunner
 
 

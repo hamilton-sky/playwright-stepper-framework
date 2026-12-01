@@ -32,15 +32,15 @@ from pathlib import Path
 
 import pytest
 
-from stepper.bootstrap.session import get_domain
+from stepper.domains.web.session import get_domain
 from stepper.engine.interfaces import ExecutionContext, StepConfig
 from stepper.engine.session import SessionAdapter
-from stepper.sites.db.params import resolve_params
-from stepper.sites.db.register import DB_DOMAIN
-from stepper.sites.db.session import SqliteSession, db_preflight
+from stepper.domains.db.params import resolve_params
+from stepper.domains.db.register import DB_DOMAIN
+from stepper.domains.db.session import SqliteSession, db_preflight
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_WORKFLOW  = _REPO_ROOT / "stepper" / "sites" / "db" / "workflows" / "db_smoke.json"
+_WORKFLOW  = _REPO_ROOT / "stepper" / "domains" / "db" / "workflows" / "db_smoke.json"
 
 
 @pytest.fixture
@@ -64,12 +64,12 @@ def _step(action="db_execute", **extra) -> StepConfig:
 
 
 async def _run(action_name, context, conn, **extra):
-    from stepper.sites.db.pages.db_page import DbPage
+    from stepper.domains.db.actions import DbActions
 
     actions = {
-        "db_execute":      DbPage.DbExecuteAction(),
-        "db_query":        DbPage.DbQueryAction(),
-        "db_assert_count": DbPage.DbAssertCountAction(),
+        "db_execute":      DbActions.DbExecuteAction(),
+        "db_query":        DbActions.DbQueryAction(),
+        "db_assert_count": DbActions.DbAssertCountAction(),
     }
     return await actions[action_name].execute(
         conn, _step(action_name, **extra), None, context, None)
@@ -80,7 +80,7 @@ async def _run(action_name, context, conn, **extra):
 def test_the_domain_declares_everything_from_its_own_folder():
     """
     register_all_sites finds it by the same sites/*/register.py glob that finds
-    saucedemo, and nothing outside stepper/sites/db/ names the db domain.
+    saucedemo, and nothing outside stepper/domains/db/ names the db domain.
     """
     assert DB_DOMAIN.name == "db"
     assert DB_DOMAIN.session is SqliteSession
@@ -133,7 +133,7 @@ def test_the_session_never_imports_playwright():
     """The same claim test_noop_domain makes, for a domain that opens something."""
     result = subprocess.run(
         [sys.executable, "-c",
-         "import sys; from stepper.sites.db.register import DB_DOMAIN; "
+         "import sys; from stepper.domains.db.register import DB_DOMAIN; "
          "print(any(m == 'playwright' or m.startswith('playwright.') for m in sys.modules))"],
         capture_output=True, text=True, cwd=_REPO_ROOT,
     )
@@ -164,7 +164,7 @@ def test_an_unwritable_directory_is_reported(monkeypatch, tmp_path):
     would make this pass for the wrong reason.
     """
     monkeypatch.setenv("STEPPER_DB_PATH", str(tmp_path / "stepper.db"))
-    monkeypatch.setattr("stepper.sites.db.session.os.access", lambda p, m: False)
+    monkeypatch.setattr("stepper.domains.db.session.os.access", lambda p, m: False)
 
     reasons = db_preflight()
 

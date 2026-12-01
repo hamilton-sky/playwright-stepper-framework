@@ -7,6 +7,7 @@ Two modes:
 """
 
 from __future__ import annotations
+import importlib
 import json
 import re
 import logging
@@ -31,11 +32,12 @@ _repo_root = str(Path(__file__).resolve().parent.parent)
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from stepper.bootstrap.settings  import load_env, load_settings_safe  # noqa: F401  (load_env: cli.py calls pipeline.load_env)
+from stepper.bootstrap.settings  import load_env, load_run_settings  # noqa: F401  (load_env: cli.py calls pipeline.load_env)
 from stepper.bootstrap.infra     import build_resolver, register_all_sites
+from stepper.bootstrap.discovery import SHARED, component_dir, components, site_of
 from stepper.bootstrap.reporting import build_reporters, serve_allure
-from stepper.bootstrap.session   import (DomainNotReadyError, domain_names,
-                                         get_domain)
+import stepper.domains.web.session  # noqa: F401  (importing it registers the "web" domain)
+from stepper.engine.domain       import DomainNotReadyError, domain_names, get_domain
 from stepper.engine.session      import SessionSet
 
 from stepper.engine.actions.factory      import build_default_registry
@@ -82,20 +84,22 @@ def _with_workflow_domain(cfg: RunConfig) -> RunConfig:
 
 
 def _extract_site(workflow_path: str | None) -> str:
-    if not workflow_path:
-        return "shared"
-    parts = Path(workflow_path).parts
-    for i, part in enumerate(parts):
-        if part == "sites" and i + 1 < len(parts):
-            return parts[i + 1]
-    return "shared"
+    """The site a workflow lives in — see bootstrap.discovery.site_of."""
+    return site_of(workflow_path)
 
 
-#: Sites that persist a logged-in session across runs. Others log in fresh.
-_SITES_WITH_PERSISTENCE = {"openlibrary"}
-
-#: Actions whose success means there is a session worth saving.
-_LOGIN_ACTIONS = {"ol_ensure_login", "sd_login", "ensure_login"}
+def _site_persists_session(site: str) -> bool:
+    """Whether a site keeps its logged-in session: ``PERSIST_SESSION`` in its package."""
+    if site == SHARED:
+        return False
+    component = next((c for c in components(_stepper_root) if c.name == site), None)
+    if component is None:
+        return False
+    try:
+        package = importlib.import_module(component.package)
+    except ImportError:
+        return False
+    return bool(getattr(package, "PERSIST_SESSION", False))
 
 
 def _build_ci_summary(results, workflow_path, resolver, duration_s: float) -> dict:
@@ -163,7 +167,7 @@ class RunConfig:
     ci: bool = False
     ci_output: str | None = None
     #: Which domain opens this run's session. Every shipped site is a browser
-    #: site; a non-web workflow names its own. See bootstrap/session.py.
+    #: site; a non-web workflow names its own. See engine/domain.py.
     domain: str = "web"
 
     def __post_init__(self) -> None:
@@ -190,7 +194,7 @@ class RunConfig:
 
     def artifact_path(self, filename: str) -> Path:
         """Path inside this run's own site artifacts directory."""
-        return _stepper_root / "sites" / self.site / "artifacts" / filename
+        return component_dir(_stepper_root, self.site) / "artifacts" / filename
 
     @property
     def storage_state_path(self) -> Path | None:
@@ -202,7 +206,7 @@ class RunConfig:
         """
         return (
             self.artifact_path("storage_state.json")
-            if self.site in _SITES_WITH_PERSISTENCE
+            if _site_persists_session(self.site)
             else None
         )
 
@@ -275,7 +279,7 @@ def plan_steps(cfg: RunConfig) -> list:
 
 def build_settings(cfg: RunConfig):
     """Load this run's own site's settings, and point storage state at it."""
-    return load_settings_safe(cfg.site)._replace(storage_state_path=cfg.storage_state_path)
+    return load_run_settings(cfg.site)._replace(storage_state_path=cfg.storage_state_path)
 
 
 def wrap_for_shadow(cfg: RunConfig, resolver):
@@ -317,6 +321,19 @@ def build_action_registry(cfg: RunConfig, settings, screenshots_dir: Path):
     )
     register_all_sites(registry, _stepper_root, screenshots_dir=screenshots_dir)
     return registry
+
+
+def register_domains() -> None:
+    """
+    Register every domain without building a run's action registry.
+
+    A domain is registered by its folder's register(), alongside its actions;
+    a throwaway registry takes the actions. register_domain accepts the same
+    Domain object again, so calling this before prepare_run is harmless.
+    """
+    from stepper.engine.actions.factory import ActionRegistry
+
+    register_all_sites(ActionRegistry(), _stepper_root)
 
 
 def plan_conditions(cfg: RunConfig, steps, registry) -> ConditionRegistry:
@@ -446,7 +463,23 @@ def plan_domains(cfg: RunConfig, steps, registry) -> list[str]:
     The primary is always in the list even when no step names it: build_pipeline
     opens it eagerly, which for a web run is the moment the browser launches.
     """
-    return sorted({cfg.domain, *domains_used(steps, registry)})
+    return sorted({primary_domain(cfg, steps, registry), *domains_used(steps, registry)})
+
+
+def primary_domain(cfg: RunConfig, steps, registry) -> str:
+    """
+    The domain this run opens eagerly.
+
+    A workflow's own top-level ``"domain"`` key wins. Without one the run used
+    to default to web, so a db-only workflow that left the key out launched a
+    browser and demanded browser preflight for steps that never touch it.
+    Every action already declares its domain: when all the steps agree on one,
+    that is the primary. Mixed or session-agnostic plans keep the default.
+    """
+    if _workflow_domain(cfg.workflow_path) is not None:
+        return cfg.domain
+    used = domains_used(steps, registry)
+    return used[0] if len(used) == 1 else cfg.domain
 
 
 def preflight_domains(cfg: RunConfig, settings, domains) -> dict[str, list[str]]:
@@ -534,6 +567,7 @@ def prepare_run(cfg: RunConfig, resolver=None) -> PreparedRun:
     # Every domain this run will open, checked before any of them opens. A
     # missing browser or absent credential is cheaper to learn here than eight
     # steps in, and the message names the domain rather than the symptom (M5).
+    cfg     = replace(cfg, domain=primary_domain(cfg, steps, registry))
     domains = plan_domains(cfg, steps, registry)
     missing = preflight_domains(cfg, settings, domains)
     if missing:
@@ -623,7 +657,7 @@ async def build_pipeline(prepared: PreparedRun, session, observers=None) -> Pipe
 
     heal_cache = None
     if cfg.workflow_path and cfg.use_heal_cache:
-        from stepper.engine.healer.healing_cache import HealCache
+        from stepper.engine.healer.heal_cache import HealCache
         heal_cache = HealCache(cfg.artifact_path("heal_cache.json"))
     elif cfg.workflow_path:
         logger.info("⚕ Heal cache disabled — every heal goes through the cascade")
@@ -704,10 +738,18 @@ def _write_ci_summary(cfg: RunConfig, results, resolver, duration_s: float) -> N
         logger.info(f"CI summary written to {cfg.ci_output}")
 
 
-async def _save_session_if_logged_in(cfg: RunConfig, settings, context, results) -> None:
+def _establishes_session(action_name: str, registry) -> bool:
+    try:
+        return bool(getattr(registry.create(action_name), "establishes_session", False))
+    except Exception:
+        return False
+
+
+async def _save_session_if_logged_in(cfg: RunConfig, settings, context, results,
+                                     registry) -> None:
     if not settings.storage_state_path:
         return
-    if not any(r.step.action in _LOGIN_ACTIONS for r in results):
+    if not any(_establishes_session(r.step.action, registry) for r in results):
         logger.debug("Skipping storage_state write — no login action ran")
         return
     Path(str(settings.storage_state_path)).parent.mkdir(parents=True, exist_ok=True)
@@ -735,7 +777,8 @@ async def execute_pipeline(pipeline: Pipeline) -> list:
     if cfg.shadow and drift_log is not None:
         drift_log.flush()
 
-    await _save_session_if_logged_in(cfg, prepared.settings, pipeline.context, results)
+    await _save_session_if_logged_in(cfg, prepared.settings, pipeline.context, results,
+                                     prepared.registry)
     return results
 
 
@@ -811,7 +854,7 @@ _REPORT_DIR = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(?P<label>.+)_\d
 
 
 def _report_label(name: str) -> str:
-    """The run label as TestReportManager writes it into a directory name."""
+    """The run label as RunReportManager writes it into a directory name."""
     return name.lower().replace(" ", "_").replace("/", "_")
 
 
@@ -947,6 +990,11 @@ async def run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> lis
     cfg      = _with_workflow_domain(cfg)
     settings = build_settings(cfg)
     resolver = build_resolver(settings.use_visual_ai)
+    # Domains register themselves from each folder's register(), which
+    # prepare_run reaches only inside the loop. Asked for before that, every
+    # domain but web was unknown: `run db_smoke --data rows.json` failed with
+    # "Unknown domain: 'db'".
+    register_domains()
     domain   = get_domain(cfg.domain)
     all_results: list = []
 

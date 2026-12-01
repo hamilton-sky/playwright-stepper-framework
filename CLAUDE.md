@@ -5,40 +5,63 @@
 ```
 playwright-stepper-framework/
 │
-├── poms/                             # Pure Page Object Model layer
+├── poms/                             # Pure Page Object Model layer — imports nothing from stepper/
 │   ├── shared/                       # Shared across ALL sites
-│   │   ├── base_page.py              # SharedBasePage — resolver helpers
+│   │   ├── base_page.py              # SharedBasePage — _interact, resolver helpers
+│   │   ├── locator.py                # Locator value object (one element, every identifier)
 │   │   ├── driver.py                 # PlaywrightDriver (IBrowserDriver impl)
 │   │   ├── interfaces.py             # IBrowserDriver, IElementHandle, Delays
-│   │   └── performance.py            # Performance metrics
-│   ├── openLibrary/                  # OpenLibrary POMs
+│   │   ├── config.py                 # the loader every site's config.py uses
+│   │   ├── constants.py · diagnostics.py · performance.py
+│   ├── openlibrary/                  # OpenLibrary POMs
 │   ├── saucedemo/                    # SauceDemo POMs
-│   └── phpTravels/                   # phpTravels POMs
+│   ├── phptravels/                   # phpTravels POMs
+│   ├── ti/                           # the-internet POMs
+│   └── pathly/                       # Pathly Studio POMs
 │
 ├── stepper/                          # The Automation Engine
-│   ├── main.py                       # Entry point
-│   ├── engine/                       # Core framework modules
+│   ├── main.py                       # Entry point + the run pipeline
+│   ├── __main__.py · cli.py          # `python -m stepper`, subcommands (list, actions, run, validate)
+│   ├── bootstrap/                    # Startup wiring
+│   │   ├── discovery.py              # where domains, sites and workflows live — the only place
+│   │   ├── infra.py                  # register_all_sites, build_resolver
+│   │   ├── settings.py · reporting.py
+│   ├── engine/                       # Core framework — imports no domain and no site
+│   │   ├── interfaces.py             # ActionStrategy, StepConfig, StepResult, ExecutionContext
+│   │   ├── domain.py                 # Domain contract + registry (register_domain, get_domain)
+│   │   ├── session.py                # SessionAdapter contract, NullSession, SessionSet
 │   │   ├── actions/                  # basic / assertions / data / flow /
 │   │   │                             #   subflow / measurement, + factory;
 │   │   │                             #   strategies.py re-exports them all
+│   │   ├── glue/                     # PageModule ABC + GlueAction base (was pages/)
 │   │   ├── resolvers/                # Element resolution cascade
-│   │   ├── runner/                   # StepRunner, when_eval
+│   │   ├── healer/                   # Selector healing + heal_cache.py
+│   │   ├── runner/                   # StepRunner, StepHook, when_eval
 │   │   ├── planner/                  # Claude AI planner / JSON planner
-│   │   ├── reporter/                 # Reporters + test report manager
-│   │   └── pages/                    # PageModule ABC + GlueAction base
-│   └── sites/                        # Glue layer — wires POMs into Stepper actions
-│       ├── openlibrary/pages/
-│       ├── saucedemo/pages/       # fixtures/ serves it locally, no network
-│       ├── phptravels/pages/     # fixtures/ serves it locally, no network
-│       ├── ti/                       # the-internet — generated from a crawl;
-│       │                             #   fixtures/ serves it locally, no network
-│       ├── pathly/                   # Pathly Studio — Electron, attached over CDP
-│       ├── db/                       # Non-browser domain — SQLite, stdlib only
-│       ├── http/                     # Non-browser domain — an app's HTTP API, stdlib only;
-│       │                             #   fixtures/ serves a todo API locally, no network
-│       ├── mac/                      # Non-browser domain — the user's Mac: AppleScript,
-│       │                             #   real mouse events, Accessibility (docs/mac-domain.md)
-│       └── */workflows/*.json        # Declarative workflow definitions
+│   │   ├── reporter/                 # Reporters + run report manager
+│   │   ├── browser/human_behaviour.py  # part of the action contract (`behaviour=`)
+│   │   ├── ai/                       # AI provider chain
+│   │   └── transport.py              # shared HTTP transport
+│   ├── domains/                      # Kinds of session a run acts on, one folder each
+│   │   ├── web/                      # Browser or Electron-over-CDP: session, launch, hooks,
+│   │   │                             #   conditions, anti_detection
+│   │   ├── db/                       # SQLite, stdlib only
+│   │   ├── http/                     # an app's HTTP API, stdlib only;
+│   │   │                             #   fixtures/ serves a todo API locally, no network
+│   │   ├── mac/                      # the user's Mac: AppleScript, real mouse events,
+│   │   │                             #   Accessibility (docs/mac-domain.md)
+│   │   └── noop/                     # no browser at all — keeps the engine honest
+│   │                                 # each: register.py, session.py, actions.py, workflows/
+│   ├── sites/                        # Apps on the web domain — glue wiring POMs into actions
+│   │   ├── openlibrary/pages/
+│   │   ├── saucedemo/pages/          # fixtures/ serves it locally, no network
+│   │   ├── phptravels/pages/         # fixtures/ serves it locally, no network
+│   │   ├── ti/                       # the-internet — generated from a crawl;
+│   │   │                             #   fixtures/ serves it locally, no network
+│   │   ├── pathly/                   # Pathly Studio — Electron, attached over CDP
+│   │   └── */workflows/*.json        # Declarative workflow definitions
+│   ├── brightsky/                    # BrightSky verification adapter
+│   └── tests/unit/                   # Unit suite — no browser, no network
 │
 ├── examples/
 │   └── plain_pom/                    # Reference: POMs driven with no engine, no resolver
@@ -49,8 +72,13 @@ playwright-stepper-framework/
 ├── docs/
 │   ├── adding-your-app.md            # Point Stepper at your own app — six files
 │   ├── playwright-pitfalls.md        # Seven failure modes and their guards
-│   └── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
+│   ├── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
+│   ├── mac-domain.md                 # The mac domain
+│   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
 ├── scripts/purge-model-history.sh    # Strip the old vendored model from git history
+├── .github/workflows/                # CI
+├── pyproject.toml                    # Package + pytest config (unit suite is the default)
+├── requirements.txt
 ├── ARCHITECTURE.md                   # Full architecture diagrams
 └── CLAUDE.md                         # This file
 ```
@@ -109,14 +137,14 @@ python stepper/main.py validate
 # A browser session and a SQLite connection in one run, sharing one context.
 # No network and no credentials — the page is a checked-in file:// fixture.
 python stepper/main.py run db_web_mixed \
-  --vars "{\"page_url\": \"file://$PWD/stepper/sites/db/fixtures/inventory.html\"}"
+  --vars "{\"page_url\": \"file://$PWD/stepper/domains/db/fixtures/inventory.html\"}"
 
 # The same domain with no browser at all
 python stepper/main.py run db_smoke
 
 # An app's API, checked with no browser. The http domain starts nothing: point
 # STEPPER_HTTP_BASE_URL at a running app. The fixture is a stdlib todo API.
-python stepper/sites/http/fixtures/server.py --port 8096 &
+python stepper/domains/http/fixtures/server.py --port 8096 &
 STEPPER_HTTP_BASE_URL=http://127.0.0.1:8096 python stepper/main.py run http_smoke
 
 # Watch the healer work on deliberately broken selectors. No API key needed:

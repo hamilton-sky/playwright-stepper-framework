@@ -36,7 +36,10 @@ from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _POMS = _REPO_ROOT / "poms"
-_SITES = _REPO_ROOT / "stepper" / "sites"
+#: Every site and domain folder discovery finds (see bootstrap/discovery.py).
+from stepper.bootstrap import discovery as _discovery  # noqa: E402
+
+_COMPONENTS = _discovery.components(_REPO_ROOT / "stepper")
 
 #: SharedBasePage is where _interact lives; it is the one that may use it freely.
 _EXEMPT = {(_POMS / "shared" / "base_page.py").resolve()}
@@ -52,7 +55,7 @@ def _pom_files() -> list[Path]:
 
 
 def _glue_files() -> list[Path]:
-    return sorted(p for p in _SITES.rglob("pages/*.py") if p.name != "__init__.py")
+    return sorted(f for c in _COMPONENTS for f in c.action_files)
 
 
 def _dropped_calls(path: Path, names: set[str]) -> list[str]:

@@ -33,6 +33,9 @@ stepper/sites/*/artifacts/screenshots/
 stepper/sites/*/artifacts/drift_log.json
 stepper/sites/*/artifacts/heal_suggestions.json
 stepper/sites/shared/
+stepper/domains/*/artifacts/screenshots/
+stepper/domains/*/artifacts/drift_log.json
+stepper/domains/*/artifacts/heal_suggestions.json
 
 # Discovery traces from /discover-site: a11y snapshots of a live site, written
 # for /generate-poms to read. Scratch input to a generator, not source — and a
@@ -44,7 +47,7 @@ stepper/sites/shared/
 # accumulates rather than being rewritten, so a committed copy would make every
 # later run start from whatever state the last committer left behind. Point
 # STEPPER_DB_PATH elsewhere to keep one deliberately.
-stepper/sites/db/artifacts/
+stepper/domains/db/artifacts/
 
 jira-to-stepper-pipeline/
 plans/*

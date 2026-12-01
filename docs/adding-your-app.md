@@ -23,7 +23,7 @@ settings. Adding directories is the whole registration mechanism.
 > a database, an HTTP API, a queue — is a different and smaller shape. It has no
 > POMs, because POMs exist to be the single home of CSS selectors and it has
 > none, and its actions subclass `ActionStrategy` directly rather than
-> `GlueAction`. See `stepper/sites/db/` for a worked example: session,
+> `GlueAction`. See `stepper/domains/db/` for a worked example: session,
 > preflight, `when` conditions, actions, config and workflows, all declared
 > from one folder that no other file references.
 
@@ -33,7 +33,7 @@ settings. Adding directories is the whole registration mechanism.
 Six files, two directory trees:
 
 ```
-poms/myApp/                              ← the POM layer: selectors only
+poms/myapp/                              ← the POM layer: selectors only
 ├── __init__.py
 ├── config.py                            ← base_url, credentials, timeouts
 └── pages/
@@ -53,18 +53,18 @@ stepper/sites/myapp/                     ← the glue layer: named actions
 
 ### The one naming rule that bites
 
-The POM package and the site directory are matched **case-insensitively**, and
-nothing warns you when they disagree by more than case:
+The POM package and the site directory must have **the same lowercase name**:
 
 | This | must match this |
 |---|---|
-| `poms/myApp/` | `stepper/sites/myapp/` |
-| `poms/openLibrary/` | `stepper/sites/openlibrary/` |
+| `poms/myapp/` | `stepper/sites/myapp/` |
+| `poms/openlibrary/` | `stepper/sites/openlibrary/` |
 
-`poms/myApp` ↔ `sites/myapp` resolves. `poms/my_app` ↔ `sites/myapp` does not —
-the site loads, the actions register, and `load_settings()` silently falls back
-to engine defaults, so your `base_url` is ignored and you get a confusing
-navigation failure three steps later.
+`poms/my_app` ↔ `sites/myapp` does not match, and nothing warns you — the site
+loads, the actions register, and `load_settings()` silently falls back to engine
+defaults, so your `base_url` is ignored and you get a confusing navigation
+failure three steps later. An uppercase folder name fails
+`stepper/tests/unit/test_layout_pinned.py`.
 
 Every `__init__.py` above is required. A directory of modules without one is
 invisible to `find_packages`, so it works from a checkout and vanishes from an
@@ -72,7 +72,7 @@ installed copy — `stepper/tests/unit/test_packaging.py` will fail if you forge
 
 ---
 
-## 1. Settings — `poms/myApp/config.py`
+## 1. Settings — `poms/myapp/config.py`
 
 Every site exposes `load_settings()`. The shared loader does the
 DEFAULTS → `config.yaml` → environment merge; you supply the schema.
@@ -139,14 +139,14 @@ worse than the duplication.
 Check it before going further:
 
 ```bash
-python -c "from poms.myApp.config import load_settings; print(load_settings())"
+python -c "from poms.myapp.config import load_settings; print(load_settings())"
 MYAPP_BASE_URL=https://staging.myapp.test python -c \
-  "from poms.myApp.config import load_settings; print(load_settings().base_url)"
+  "from poms.myapp.config import load_settings; print(load_settings().base_url)"
 ```
 
 ---
 
-## 2. Base page — `poms/myApp/pages/base_page.py`
+## 2. Base page — `poms/myapp/pages/base_page.py`
 
 Usually this is all of it:
 
@@ -164,7 +164,7 @@ dismiss, a tenant header) goes here rather than being copy-pasted into each POM.
 
 ---
 
-## 3. A page object — `poms/myApp/pages/home_page.py`
+## 3. A page object — `poms/myapp/pages/home_page.py`
 
 POMs own **selectors and raw page interactions, and nothing else**. No flow
 logic, no credentials, no assertions — return data and let the caller judge it.
@@ -172,7 +172,7 @@ logic, no credentials, no assertions — return data and let the caller judge it
 ```python
 from __future__ import annotations
 
-from poms.myApp.pages.base_page import BasePage
+from poms.myapp.pages.base_page import BasePage
 from poms.shared.locator import Locator
 
 
@@ -240,14 +240,14 @@ import logging
 
 from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
-from stepper.engine.pages.base_page_module import PageModule
-from stepper.engine.pages.glue_action import GlueAction
+from stepper.engine.glue.base_page_module import PageModule
+from stepper.engine.glue.glue_action import GlueAction
 
 logger = logging.getLogger(__name__)
 
 
 class MyAppHomePage(PageModule):
-    site = "myapp"                       # every action_name must start with this
+    action_prefix = "myapp"              # every action_name must start with this
 
     class MyAppSearchAction(GlueAction):
         """Search from the home page and record the term used."""
@@ -261,8 +261,8 @@ class MyAppHomePage(PageModule):
         ) -> StepResult:
             # Imported inside the method, so the glue module stays free of
             # top-level `poms` imports.
-            from poms.myApp.config import load_settings
-            from poms.myApp.pages.home_page import HomePage
+            from poms.myapp.config import load_settings
+            from poms.myapp.pages.home_page import HomePage
 
             settings  = load_settings()
             driver    = self._driver(page)
@@ -286,7 +286,7 @@ class MyAppHomePage(PageModule):
 
     @classmethod
     def register(cls, registry) -> None:
-        registry.register(cls.MyAppSearchAction())
+        cls.register_actions(registry, cls.MyAppSearchAction())
 ```
 
 Four things here are not style preferences:

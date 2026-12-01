@@ -29,7 +29,7 @@ Review code at $ARGUMENTS against stepper framework standards.
 
 - [ ] POMs built via `self._build_pom(...)` with `page=`, `resolver=` and `behaviour=`
 - [ ] No raw `page.locator("css-string")` calls — selectors belong in POM `Locator`s
-- [ ] `action_name` matches the `"action"` key used in workflow JSON, and starts with `f"{site}_"`
+- [ ] `action_name` matches the `"action"` key used in workflow JSON, and starts with `f"{action_prefix}_"`
 - [ ] `_execute` signature is `(self, page, step, resolver, context, behaviour=None)` — five params, default on `behaviour`
 - [ ] `execute()` is NOT overridden (it is the template method)
 - [ ] Settings loaded from the site's `config.load_settings()`, not hardcoded

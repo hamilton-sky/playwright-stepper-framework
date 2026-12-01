@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import pytest
 
-from stepper.bootstrap.session import Domain, get_domain
+from stepper.domains.web.session import Domain, get_domain
 from stepper.engine.interfaces import ExecutionContext, StepConfig
 from stepper.engine.runner.when_eval import ConditionRegistry, core_conditions
 from stepper.engine.session import NullSession, SessionSet

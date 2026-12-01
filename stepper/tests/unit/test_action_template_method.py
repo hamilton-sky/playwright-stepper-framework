@@ -18,7 +18,7 @@ from __future__ import annotations
 import pytest
 
 from stepper.engine.interfaces import ActionStrategy, ExecutionContext, StepConfig, StepResult
-from stepper.engine.pages.glue_action import GlueAction
+from stepper.engine.glue.glue_action import GlueAction
 
 
 class _Recorder:

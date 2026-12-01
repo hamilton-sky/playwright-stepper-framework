@@ -22,14 +22,14 @@ import logging
 
 from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
-from stepper.engine.pages.base_page_module import PageModule
-from stepper.engine.pages.glue_action import GlueAction
+from stepper.engine.glue.base_page_module import PageModule
+from stepper.engine.glue.glue_action import GlueAction
 
 logger = logging.getLogger(__name__)
 
 
 class PTHotelDetailPage(PageModule):
-    site = "pt"
+    action_prefix = "pt"
 
     class PTBookHotelAction(GlueAction):
         """
@@ -50,8 +50,8 @@ class PTHotelDetailPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.phpTravels.config import load_settings
-                from poms.phpTravels.pages.hotel_detail_page import HotelDetailPage
+                from poms.phptravels.config import load_settings
+                from poms.phptravels.pages.hotel_detail_page import HotelDetailPage
 
                 settings = load_settings()
                 driver   = self._driver(page)

@@ -26,7 +26,7 @@ Given a task, return a JSON array of steps.
 
 Each step:
 {
-  "action":      "navigate|click|fill|screenshot|wait|store_count|collect_items|for_each_item|assert_count|measure_performance|extract_data|paginate|ensure_login",
+  "action":      "navigate|click|fill|screenshot|wait|store_count|ol_collect_books|for_each_item|assert_count|measure_performance|extract_data|paginate|ensure_login",
   "description": "short label",
   "url":         "expected url or fragment",
   "element": {
@@ -103,7 +103,7 @@ class JsonFilePlanner(PlannerStrategy):
 
         "variables": { "query": "Dune", "max_year": 1980, "limit": 5 }
         "steps": [
-          { "action": "collect_items",
+          { "action": "ol_collect_books",
             "extra": { "query": "{{query}}", "filter": {"year_max": "{{max_year}}"} } }
         ]
 

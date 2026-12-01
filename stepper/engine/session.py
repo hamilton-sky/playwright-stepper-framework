@@ -20,8 +20,8 @@ See docs/universal-runner-plan.md §5.1, ticket T2.
             await self._client.aclose()
 
 The browser's own adapter is not here: it is WebSession in
-stepper/bootstrap/session.py, alongside the domain registry that main.py asks
-for it. This module carries the contract and the null implementation only —
+stepper/domains/web/session.py, and the domain registry main.py asks for it
+is stepper/engine/domain.py. This module carries the contract and the null implementation only —
 putting a Playwright-shaped class in the engine is exactly what the plan is
 undoing.
 """
@@ -176,7 +176,7 @@ class SessionSet:
             raise UnknownDomainError(
                 f"No session for domain '{domain}'. This run has: "
                 f"{self.domains() or '(none)'}. A workflow step names an action "
-                f"whose domain was never registered — see bootstrap/session.py."
+                f"whose domain was never registered — see engine/domain.py."
             )
         opened = await adapter.open()
         self._opened[domain] = opened

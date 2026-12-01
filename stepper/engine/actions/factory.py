@@ -91,8 +91,8 @@ class ActionRegistry(ActionFactory):
         Both names resolve to the *same instance*, so an action that carries
         state stays consistent whichever name a workflow uses.
 
-            registry.register(OLCollectBooksAction())
-            registry.alias("ol_collect_books", "collect_items")
+            registry.register(OLCollectBooksAction())       # "ol_collect_books"
+            registry.alias("collect_items", "ol_collect_books")
 
         Raises:
             ValueError: if the target is not registered, or if the alias name is
@@ -134,8 +134,8 @@ def build_default_registry(
       2. Add one .register() call here.
       Done. Zero other changes. (OCP)
 
-    Note: collect_items is an OpenLibrary-specific action — it is registered
-    by OLSearchPage.register() in main.py, not here.
+    Note: ol_collect_books (alias collect_items) is an OpenLibrary action —
+    it is registered by the site's register.py at startup, not here.
     """
     from stepper.engine.actions.basic import (
         NavigateAction, ClickAction, FillAction, HoverAction, SelectAction,

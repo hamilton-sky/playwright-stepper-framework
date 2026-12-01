@@ -11,7 +11,7 @@ Actions registered here:
 All CSS selectors live in the POMs. JSON workflows need only action names.
 
 Dependency direction: sites.openlibrary → stepper  (correct)
-                      sites.openlibrary → openLibrary  (correct)
+                      sites.openlibrary → openlibrary  (correct)
 """
 
 from __future__ import annotations
@@ -20,14 +20,14 @@ import logging
 
 from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
-from stepper.engine.pages.base_page_module import PageModule
-from stepper.engine.pages.glue_action import GlueAction
+from stepper.engine.glue.base_page_module import PageModule
+from stepper.engine.glue.glue_action import GlueAction
 
 logger = logging.getLogger(__name__)
 
 
 class OLReadingListPage(PageModule):
-    site = "ol"
+    action_prefix = "ol"
 
     class OLClearReadingListAction(GlueAction):
         """
@@ -49,9 +49,9 @@ class OLReadingListPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.openLibrary.config import load_settings
-                from poms.openLibrary.pages.reading_list_page import ReadingListPage
-                from poms.openLibrary.pages.book_detail_page import BookDetailPage
+                from poms.openlibrary.config import load_settings
+                from poms.openlibrary.pages.reading_list_page import ReadingListPage
+                from poms.openlibrary.pages.book_detail_page import BookDetailPage
 
                 settings     = load_settings()
                 driver       = self._driver(page)
@@ -104,8 +104,8 @@ class OLReadingListPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.openLibrary.config import load_settings
-                from poms.openLibrary.pages.reading_list_page import ReadingListPage
+                from poms.openlibrary.config import load_settings
+                from poms.openlibrary.pages.reading_list_page import ReadingListPage
 
                 settings     = load_settings()
                 driver       = self._driver(page)
@@ -142,8 +142,8 @@ class OLReadingListPage(PageModule):
         async def _execute(self, page, step: StepConfig,
                            resolver, context: ExecutionContext, behaviour: HumanBehaviour | None = None) -> StepResult:
             try:
-                from poms.openLibrary.config import load_settings
-                from poms.openLibrary.pages.reading_list_page import ReadingListPage
+                from poms.openlibrary.config import load_settings
+                from poms.openlibrary.pages.reading_list_page import ReadingListPage
 
                 settings     = load_settings()
                 driver       = self._driver(page)
@@ -201,8 +201,8 @@ class OLReadingListPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.openLibrary.config import load_settings
-                from poms.openLibrary.pages.reading_list_page import ReadingListPage
+                from poms.openlibrary.config import load_settings
+                from poms.openlibrary.pages.reading_list_page import ReadingListPage
 
                 settings     = load_settings()
                 driver       = self._driver(page)

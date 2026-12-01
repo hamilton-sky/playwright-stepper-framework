@@ -83,7 +83,7 @@ def test_no_pom_touches_behaviour_unguarded():
 # ── The behaviour it protects ─────────────────────────────────────────────────
 
 def _detail_page(behaviour):
-    from poms.openLibrary.pages.book_detail_page import BookDetailPage
+    from poms.openlibrary.pages.book_detail_page import BookDetailPage
 
     driver = MagicMock()
     element = MagicMock()
@@ -231,7 +231,7 @@ def test_every_pom_takes_and_keeps_the_injected_behaviour(pom_cls):
 # which is why the constructor rule above cannot catch this.
 #
 # Found by Codex on PR #33, on a click this session had just introduced. The
-# audit that followed found nine more across four sites. openLibrary's
+# audit that followed found nine more across four sites. OpenLibrary's
 # book_detail_page already did it correctly and is what the fix copied.
 
 

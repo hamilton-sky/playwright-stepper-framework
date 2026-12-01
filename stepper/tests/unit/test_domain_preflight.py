@@ -33,8 +33,8 @@ from pathlib import Path
 
 import pytest
 
-from stepper.bootstrap.infra import browser_preflight, _browsers_root
-from stepper.bootstrap.session import (Domain, DomainNotReadyError, get_domain,
+from stepper.domains.web.launch import browser_preflight, _browsers_root
+from stepper.domains.web.session import (Domain, DomainNotReadyError, get_domain,
                                        no_preflight, web_preflight)
 from stepper.engine.session import NullSession
 
@@ -241,7 +241,7 @@ def test_a_missing_playwright_is_reported(monkeypatch):
 @needs_playwright
 def test_an_unreadable_manifest_is_not_judged(monkeypatch):
     """Any uncertainty reports nothing — including a Playwright layout change."""
-    import stepper.bootstrap.infra as infra
+    import stepper.domains.web.launch as infra
 
     def _broken(*a, **kw):
         raise ValueError("browsers.json is not what it used to be")
@@ -344,7 +344,7 @@ def test_the_primary_domain_is_listed_even_when_no_step_names_it():
     the browser launches — so it is a domain this run opens whatever the steps
     say.
     """
-    report = plan_report(RunConfig(workflow_path="stepper/sites/_noop/workflows/noop_smoke.json"))
+    report = plan_report(RunConfig(workflow_path="stepper/domains/noop/workflows/noop_smoke.json"))
 
     assert "noop" in report.domains
 

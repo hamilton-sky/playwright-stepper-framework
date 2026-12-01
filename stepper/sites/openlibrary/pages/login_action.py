@@ -14,14 +14,14 @@ import logging
 
 from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
-from stepper.engine.pages.base_page_module import PageModule
-from stepper.engine.pages.glue_action import GlueAction
+from stepper.engine.glue.base_page_module import PageModule
+from stepper.engine.glue.glue_action import GlueAction
 
 logger = logging.getLogger(__name__)
 
 
 class OLLoginPage(PageModule):
-    site = "ol"
+    action_prefix = "ol"
 
     class OLEnsureLoginAction(GlueAction):
         """
@@ -36,6 +36,7 @@ class OLLoginPage(PageModule):
         (env vars / config.yaml). JSON callers need only name the action.
         """
         action_name = "ol_ensure_login"
+        establishes_session = True
         read_only   = True
 
         async def _execute(
@@ -44,8 +45,8 @@ class OLLoginPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.openLibrary.config import load_settings
-                from poms.openLibrary.pages.login_page import LoginPage
+                from poms.openlibrary.config import load_settings
+                from poms.openlibrary.pages.login_page import LoginPage
 
                 settings   = load_settings()
                 driver     = self._driver(page)

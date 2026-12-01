@@ -48,7 +48,7 @@ def test_the_suggestion_selector_is_not_a_locator():
     which is what "first suggestion" actually means.
     """
     from poms.shared.locator import Locator
-    from poms.phpTravels.pages.home_page import HomePage
+    from poms.phptravels.pages.home_page import HomePage
 
     item = HomePage.Locators.SUGGESTION_ITEM
 
@@ -61,7 +61,7 @@ def test_the_suggestion_selector_is_not_a_locator():
 
 
 def _home_page(suggestions: int, behaviour=None):
-    from poms.phpTravels.pages.home_page import HomePage
+    from poms.phptravels.pages.home_page import HomePage
 
     clicked = []
     elements = []
@@ -221,7 +221,7 @@ def test_the_suggestion_click_still_works_with_no_behaviour():
 
 
 def _detail_action(*, confirmed: bool, booking_ref, monkeypatch):
-    from poms.phpTravels.pages.hotel_detail_page import HotelDetailPage
+    from poms.phptravels.pages.hotel_detail_page import HotelDetailPage
     from poms.shared.base_page import BasePage
     from stepper.sites.phptravels.pages.hotel_detail_action import PTHotelDetailPage
 

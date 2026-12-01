@@ -16,7 +16,7 @@ if str(_repo_root) not in sys.path:
     sys.path.insert(0, str(_repo_root))
 
 from stepper.engine.resolvers.element_resolver import ElementResolver, DefaultResolverFactory
-from poms.openLibrary.config import load_settings, validate_ai_config
+from poms.openlibrary.config import load_settings, validate_ai_config
 from stepper.bootstrap.settings import load_env
 
 load_env()   # load .env before any fixture reads os.environ

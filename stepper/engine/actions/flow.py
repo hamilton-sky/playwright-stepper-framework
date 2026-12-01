@@ -152,6 +152,7 @@ class EnsureLoginAction(SubStepRunnerMixin, ActionStrategy):
       logged_in_selector: str   # selector to confirm logged-in state (optional)
     """
     action_name   = "ensure_login"
+    establishes_session = True
     domain        = "web"
     sub_step_keys = ("login_steps",)
 

@@ -22,7 +22,16 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 POMS = ROOT / "poms"
-SITES = ROOT / "stepper" / "sites"
+# Every site and domain folder, wherever discovery finds it — a hardcoded
+# stepper/sites/ here would quietly stop checking a folder that moved.
+from stepper.bootstrap import discovery  # noqa: E402
+
+COMPONENTS = [c.path for c in discovery.components(ROOT / "stepper")]
+ACTION_FILES = [f for c in discovery.components(ROOT / "stepper") for f in c.action_files]
+
+
+def _component_glob(pattern: str) -> list[Path]:
+    return sorted(p for d in COMPONENTS for p in d.glob(pattern))
 
 _PAGE_QUERY_METHODS = {"locator", "query_selector", "query_selector_all", "wait_for_selector"}
 _SELECTOR_KEYS = {"css", "xpath", "selector", "selectors"}
@@ -66,7 +75,7 @@ def test_no_pom_imports_from_stepper(path):
 # ── Glue → never queries the page with raw selectors ─────────────────────────
 
 def _glue_files():
-    return [p for p in _py_files(SITES) if p.parent.name == "pages"]
+    return list(ACTION_FILES)
 
 
 def _raw_page_queries(path: Path) -> list[str]:
@@ -97,19 +106,18 @@ def test_glue_never_queries_the_page_directly(path):
 # ── Flow → no selectors on site actions ──────────────────────────────────────
 
 def _workflows():
-    return sorted(SITES.glob("*/workflows/*.json"))
+    return _component_glob("workflows/*.json")
 
 
 def _site_prefixes() -> set[str]:
     prefixes = set()
-    for site_dir in SITES.iterdir():
-        for glue in site_dir.glob("pages/*.py"):
-            for node in ast.walk(ast.parse(glue.read_text(encoding="utf-8"))):
-                if (isinstance(node, ast.Assign)
-                        and any(isinstance(t, ast.Name) and t.id == "site" for t in node.targets)
-                        and isinstance(node.value, ast.Constant)
-                        and isinstance(node.value.value, str)):
-                    prefixes.add(node.value.value + "_")
+    for glue in ACTION_FILES:
+        for node in ast.walk(ast.parse(glue.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Assign)
+                    and any(isinstance(t, ast.Name) and t.id in ("action_prefix", "site") for t in node.targets)
+                    and isinstance(node.value, ast.Constant)
+                    and isinstance(node.value.value, str)):
+                prefixes.add(node.value.value + "_")
     return prefixes
 
 
@@ -121,7 +129,7 @@ def _site_action_names() -> set[str]:
     check keyed only on the prefix would let that action carry selectors.
     """
     names = set()
-    for glue in SITES.glob("*/pages/*.py"):
+    for glue in ACTION_FILES:
         for node in ast.walk(ast.parse(glue.read_text(encoding="utf-8"))):
             if (isinstance(node, ast.Assign)
                     and any(isinstance(t, ast.Name) and t.id == "action_name" for t in node.targets)
@@ -170,10 +178,10 @@ def test_there_are_workflows_and_site_prefixes_to_check():
 
 
 def test_unprefixed_site_actions_are_checked_too():
-    """`collect_items` is a site action without the prefix; it must not slip past."""
+    """`collect_items` is a site alias without the prefix; it must not slip past."""
     names = _site_action_names()
     assert "collect_items" in names
-    assert "ol_collect_books" in names          # the alias
+    assert "ol_collect_books" in names          # the registered name
     assert not any(n.startswith(p) for n in ("collect_items",) for p in _site_prefixes())
 
 
