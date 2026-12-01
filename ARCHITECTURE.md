@@ -171,7 +171,7 @@ stepper/
 │   ├── runner/                step_runner.py, when_eval.py
 │   ├── planner/               JSON + AI planners, schema extraction, validation
 │   ├── reporter/              Console, JSON, Allure, Composite
-│   ├── pages/                 PageModule ABC + GlueAction base
+│   ├── glue/                  PageModule ABC + GlueAction base
 │   ├── ai/                    Provider chain (Groq → Gemini → Claude)
 │   └── browser/               human_behaviour.py, anti_detection.py
 ├── sites/<site>/

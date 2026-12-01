@@ -38,7 +38,7 @@ import time
 from stepper.engine.interfaces import (
     ActionStrategy, ExecutionContext, StepConfig, StepResult,
 )
-from stepper.engine.pages.base_page_module import PageModule
+from stepper.engine.glue.base_page_module import PageModule
 from stepper.sites.mac.session import DEFAULT_TIMEOUT_S
 
 logger = logging.getLogger(__name__)
@@ -189,7 +189,7 @@ def _check_expect(page, step: StepConfig, result: StepResult) -> StepResult:
 class MacPage(PageModule):
     """The whole of the mac domain's action surface."""
 
-    site   = "mac"
+    action_prefix = "mac"
     domain = "mac"
 
     class MacRunScriptAction(ActionStrategy):

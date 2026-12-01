@@ -71,7 +71,7 @@ For each match, check the locator argument is a `Locator` object routed through
 ## Check 6 — Glue overriding the template method (HIGH)
 
 ```
-grep -rn "async def execute" stepper/sites/ stepper/engine/pages/
+grep -rn "async def execute" stepper/sites/ stepper/engine/glue/
 ```
 Any match = **VIOLATION**: `execute()` is the `ActionStrategy` template method. Overriding
 it skips `pre_execute` / `post_execute` and context defaulting. Implement `_execute` instead.

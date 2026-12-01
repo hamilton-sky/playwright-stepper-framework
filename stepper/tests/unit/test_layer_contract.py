@@ -114,7 +114,7 @@ def _site_prefixes() -> set[str]:
         for glue in site_dir.glob("pages/*.py"):
             for node in ast.walk(ast.parse(glue.read_text(encoding="utf-8"))):
                 if (isinstance(node, ast.Assign)
-                        and any(isinstance(t, ast.Name) and t.id == "site" for t in node.targets)
+                        and any(isinstance(t, ast.Name) and t.id in ("action_prefix", "site") for t in node.targets)
                         and isinstance(node.value, ast.Constant)
                         and isinstance(node.value.value, str)):
                     prefixes.add(node.value.value + "_")

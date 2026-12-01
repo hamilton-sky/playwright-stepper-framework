@@ -10,7 +10,7 @@ classes and a `register()` classmethod:
 
 ```python
 class SDCartPage(PageModule):
-    site = "sd"                      # every action_name must start with "sd_"
+    action_prefix = "sd"             # every action_name must start with "sd_"
 
     class SDViewCartAction(GlueAction):
         action_name = "sd_view_cart"
@@ -76,10 +76,14 @@ PageModule in that site; at startup `register_all_sites` finds every
 `register.py` through `stepper/bootstrap/discovery.py` and calls it once.
 
 `action_name` must match the `"action"` key in workflow JSON, and must start with
-`f"{site}_"`. `ActionRegistry.register()` also refuses a name another action
+`f"{action_prefix}_"`. `ActionRegistry.register()` also refuses a name another action
 already holds — one flat namespace across every site means a collision would
 otherwise just overwrite, and the only symptom is a workflow running the wrong
 site's action.
+
+`action_prefix` was called `site` until the structure review; `site` still works
+for one release and warns. A prefix belongs to one component:
+`register_actions()` refuses a second folder that reuses it.
 
 The one exception in the tree is `OLBookSearchPage`. Its action is registered as
 `ol_collect_books`, and its pre-convention name `collect_items` stays bound to the
@@ -89,7 +93,7 @@ declared on the class, so the rule and its hole live together:
 
 ```python
 class OLBookSearchPage(PageModule):
-    site = "ol"
+    action_prefix = "ol"
     unprefixed_actions = frozenset({"collect_items"})   # predates the convention
 
     @classmethod

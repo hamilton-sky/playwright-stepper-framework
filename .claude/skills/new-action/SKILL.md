@@ -27,12 +27,12 @@ Create `stepper/sites/<site-name>/pages/<action_name>_action.py`:
 ```python
 from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
-from stepper.engine.pages.base_page_module import PageModule
-from stepper.engine.pages.glue_action import GlueAction
+from stepper.engine.glue.base_page_module import PageModule
+from stepper.engine.glue.glue_action import GlueAction
 
 
 class <PageModuleClass>(PageModule):
-    site = "<site-prefix>"                          # every action_name starts with "<site-prefix>_"
+    action_prefix = "<site-prefix>"                 # every action_name starts with "<site-prefix>_"
 
     class <ActionClass>(GlueAction):
         action_name = "<site-prefix>_<action-name>"

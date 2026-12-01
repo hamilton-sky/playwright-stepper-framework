@@ -220,7 +220,7 @@ For each logical cluster of related actions derived from the trace (e.g. login, 
 
 - File: `stepper/sites/<site>/pages/<action_group>.py` (e.g. `login_action.py`, `search_action.py`)
 - Outer class: `<Site><Page>Page(PageModule)` — e.g. `GenSdLoginPage`
-- site attribute: `site = "<site>"`
+- prefix attribute: `action_prefix = "<prefix>"` (short, unique across sites; `site` is the deprecated spelling)
 - Inner action class: `<Site><Action>(GlueAction)` — e.g. `GenSdLoginAction`
 - `action_name`: `"<site>_<action>"` — e.g. `"gen_sd_login"`
 

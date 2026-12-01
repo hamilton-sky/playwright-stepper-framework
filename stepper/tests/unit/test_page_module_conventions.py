@@ -26,8 +26,8 @@ import pytest
 from stepper.bootstrap import discovery
 from stepper.engine.actions.factory import build_default_registry
 from stepper.engine.interfaces import ActionStrategy
-from stepper.engine.pages.base_page_module import PageModule
-from stepper.engine.pages.glue_action import GlueAction
+from stepper.engine.glue.base_page_module import PageModule
+from stepper.engine.glue.glue_action import GlueAction
 
 _STEPPER_DIR = Path(__file__).resolve().parents[2]
 
@@ -91,9 +91,9 @@ def test_every_site_action_is_prefixed_with_its_site(registries):
         if name in _exempt_names(action):
             continue
         page_module = _owning_page_module(action)
-        site = getattr(page_module, "site", None)
-        if site and not name.startswith(f"{site}_"):
-            offenders.append(f"{name} (declared site={site!r} on {owner})")
+        prefix = getattr(page_module, "action_prefix", None)
+        if prefix and not name.startswith(f"{prefix}_"):
+            offenders.append(f"{name} (declared action_prefix={prefix!r} on {page_module})")
 
     assert not offenders, (
         "These action names do not start with their site prefix:\n  "
@@ -131,7 +131,7 @@ def test_register_actions_rejects_a_name_without_the_site_prefix():
     none; it lives on PageModule now.
     """
     class _Bad(PageModule):
-        site = "xx"
+        action_prefix = "xx"
 
         class _Action(ActionStrategy):
             action_name = "wrongly_named"
@@ -151,7 +151,7 @@ def test_register_actions_rejects_a_name_without_the_site_prefix():
 
 def test_register_actions_allows_a_declared_exemption():
     class _Exempt(PageModule):
-        site = "xx"
+        action_prefix = "xx"
         unprefixed_actions = frozenset({"legacy_name"})
 
         class _Action(ActionStrategy):
@@ -258,14 +258,14 @@ def test_no_site_action_shadows_an_engine_action(registries):
 
 def test_a_page_module_cannot_be_instantiated_without_register():
     class Incomplete(PageModule):
-        site = "xx"
+        action_prefix = "xx"
 
     with pytest.raises(TypeError):
         Incomplete()      # type: ignore[abstract]
 
 
-def test_every_page_module_declares_a_site(registries):
-    """`site` has no default; a module without one fails at the prefix check
+def test_every_page_module_declares_an_action_prefix(registries):
+    """`action_prefix` has no default; a module without one fails at the prefix check
     above with a confusing AttributeError rather than a clear message."""
     _engine, site_actions = registries
 
@@ -273,9 +273,68 @@ def test_every_page_module_declares_a_site(registries):
         module = importlib.import_module(type(action).__module__)
         owner = getattr(module, type(action).__qualname__.split(".")[0], None)
         if owner is not None:
-            assert getattr(owner, "site", None), f"{owner.__name__} declares no site"
+            assert getattr(owner, "action_prefix", None), f"{owner.__name__} declares no action_prefix"
 
 
 def test_glue_action_is_an_action_strategy():
     """The glue layer plugs into the same registry as the engine actions."""
     assert issubclass(GlueAction, ActionStrategy)
+
+
+# ── action_prefix (was `site`) ────────────────────────────────────────────────
+
+def test_the_old_site_spelling_still_works_and_warns():
+    with pytest.warns(DeprecationWarning, match="action_prefix"):
+        class _Old(PageModule):
+            site = "xx"
+
+            @classmethod
+            def register(cls, registry) -> None: ...
+
+    assert _Old.action_prefix == "xx"
+
+
+def test_action_prefix_is_readable_as_site_for_one_release():
+    class _New(PageModule):
+        action_prefix = "xx"
+
+        @classmethod
+        def register(cls, registry) -> None: ...
+
+    assert _New.site == "xx"
+
+
+def test_two_components_cannot_share_a_prefix(monkeypatch):
+    """
+    The registry refuses a duplicate action *name*; two folders sharing a prefix
+    would only collide once they happened to pick the same name.
+    """
+    monkeypatch.setattr(PageModule, "_prefix_owners", {"xx": "stepper.sites.other"})
+
+    class _Clash(PageModule):
+        action_prefix = "xx"
+
+        class _Action(ActionStrategy):
+            action_name = "xx_thing"
+
+            async def _execute(self, page, step, resolver, context, behaviour=None):
+                ...
+
+        @classmethod
+        def register(cls, registry) -> None:
+            cls.register_actions(registry, cls._Action())
+
+    with pytest.raises(ValueError, match="already uses"):
+        _Clash.register(build_default_registry())
+
+
+def test_every_shipped_prefix_belongs_to_one_component(registries):
+    owners = {}
+    for action in registries[1].values():
+        module = importlib.import_module(type(action).__module__)
+        page = getattr(module, type(action).__qualname__.split(".")[0], None)
+        prefix = getattr(page, "action_prefix", None)
+        if prefix:
+            owners.setdefault(prefix, set()).add(".".join(type(action).__module__.split(".")[:3]))
+    shared = {p: c for p, c in owners.items() if len(c) > 1}
+    assert not shared, shared

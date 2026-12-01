@@ -22,7 +22,7 @@ import logging
 from stepper.engine.interfaces import (
     ActionStrategy, ExecutionContext, StepConfig, StepResult,
 )
-from stepper.engine.pages.base_page_module import PageModule
+from stepper.engine.glue.base_page_module import PageModule
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 class NoopPage(PageModule):
     """The whole of the noop domain's action surface."""
 
-    site   = "noop"
+    action_prefix = "noop"
     domain = "noop"
 
     class NoopSetAction(ActionStrategy):

@@ -15,14 +15,14 @@ import logging
 
 from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
-from stepper.engine.pages.base_page_module import PageModule
-from stepper.engine.pages.glue_action import GlueAction
+from stepper.engine.glue.base_page_module import PageModule
+from stepper.engine.glue.glue_action import GlueAction
 
 logger = logging.getLogger(__name__)
 
 
 class PTLoginPage(PageModule):
-    site = "pt"
+    action_prefix = "pt"
 
     class PTLoginAction(GlueAction):
         """

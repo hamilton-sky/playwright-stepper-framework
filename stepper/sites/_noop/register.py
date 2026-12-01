@@ -20,7 +20,7 @@ identically and passes.
 
 from __future__ import annotations
 
-from stepper.bootstrap.session import Domain, no_hooks, no_shared, register_domain
+from stepper.engine.domain import Domain, no_hooks, no_shared, register_domain
 from stepper.engine.session import NullSession
 
 

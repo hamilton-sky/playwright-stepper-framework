@@ -37,7 +37,7 @@ playwright-stepper-framework/
 │   │   ├── runner/                   # StepRunner, when_eval
 │   │   ├── planner/                  # Claude AI planner / JSON planner
 │   │   ├── reporter/                 # Reporters + run report manager
-│   │   ├── pages/                    # PageModule ABC + GlueAction base
+│   │   ├── glue/                     # PageModule ABC + GlueAction base (was pages/)
 │   │   ├── browser/                  # human behaviour, anti-detection, web conditions
 │   │   ├── ai/                       # AI provider chain
 │   │   └── transport.py              # shared HTTP transport

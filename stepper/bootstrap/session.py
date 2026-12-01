@@ -1,5 +1,8 @@
 """
-bootstrap/session.py — Domains, and the browser's own session adapter.
+bootstrap/session.py — the web domain: its session adapters and registration.
+
+The domain contract itself (Domain, register_domain, get_domain, no_hooks, …)
+lives in ``stepper/engine/domain.py`` and is re-exported here.
 
 Until now main.run() opened the browser itself: start Playwright, launch a
 browser, build a context, build a page — all before a StepRunner existed to use
@@ -14,7 +17,7 @@ a few factories:
     shared     a resource several runs in one invocation may share
     preflight  what is missing here, checked before anything opens (M5)
 
-Only the web domain is registered here. T8's noop domain registers itself the
+Only the web domain is registered here. The noop domain registers itself the
 same way, and a real second domain — AWS, HTTP, a database — would too.
 
     register_domain(Domain(
@@ -36,12 +39,17 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
 
-from stepper.engine.runner.hooks import StepHook, default_web_hooks
-from stepper.engine.runner.when_eval import ConditionRegistry, core_conditions
+from stepper.engine.runner.hooks import default_web_hooks
+from stepper.engine.runner.when_eval import ConditionRegistry
+
+# The domain contract lives in the engine; re-exported here, where every
+# domain used to import it from.
+from stepper.engine.domain import (  # noqa: F401
+    _DOMAINS, Domain, DomainNotReadyError, domain_names, get_domain,
+    no_hooks, no_preflight, no_shared, register_domain,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -249,29 +257,6 @@ async def web_shared_browser(cfg, settings):
             await browser.close()
 
 
-# ── Domains with nothing to open ──────────────────────────────────────────────
-
-def no_hooks(screenshots_dir=None) -> list[StepHook]:
-    """For a domain with nothing to do around a step."""
-    return []
-
-
-@asynccontextmanager
-async def no_shared(cfg=None, settings=None):
-    """For a domain with nothing to share between runs."""
-    yield None
-
-
-def no_preflight(cfg=None, settings=None) -> list[str]:
-    """
-    For a domain that needs nothing beyond being registered.
-
-    The noop domain is the honest case: NullSession opens a bare object, so
-    there is no credential, binary or endpoint that could be absent.
-    """
-    return []
-
-
 def web_preflight(cfg=None, settings=None) -> list[str]:
     """
     The browser domain's plan-time check: is there a browser to launch?
@@ -293,77 +278,6 @@ def web_preflight(cfg=None, settings=None) -> list[str]:
                 f"so there is no Electron app to attach to — start it with "
                 f"--remote-debugging-port={port}"]
     return browser_preflight(getattr(settings, "browser", None) or "chromium")
-
-
-# ── The registry ──────────────────────────────────────────────────────────────
-
-@dataclass(frozen=True)
-class Domain:
-    """
-    What the composition root needs from a domain to build one run.
-
-    session    : (cfg, settings, test_reporter, *, shared) -> SessionAdapter
-    hooks      : (screenshots_dir) -> list[StepHook]
-    shared     : (cfg, settings) -> async context manager yielding a handle
-    conditions : () -> ConditionRegistry, this domain's `when` vocabulary
-    preflight  : (cfg, settings) -> list[str], what is missing; [] means ready
-    """
-
-    name: str
-    session: Callable[..., Any]
-    hooks: Callable[..., list] = field(default=no_hooks)
-    shared: Callable[..., Any] = field(default=no_shared)
-    conditions: Callable[[], ConditionRegistry] = field(default=core_conditions)
-    preflight: Callable[..., list] = field(default=no_preflight)
-
-
-class DomainNotReadyError(RuntimeError):
-    """
-    A domain this run needs reported something missing from the environment.
-
-    Raised at plan time, before a session opens, with every reason from every
-    unready domain — the same all-errors-at-once principle PlanValidator uses.
-    `missing` maps domain name to its reasons, for a caller that wants to
-    render them rather than print the message.
-    """
-
-    def __init__(self, message: str, missing: dict[str, list[str]]):
-        super().__init__(message)
-        self.missing = missing
-
-
-_DOMAINS: dict[str, Domain] = {}
-
-
-def register_domain(domain: Domain) -> Domain:
-    """
-    Add a domain. Re-registering the same name replaces it, which is what a
-    test that swaps in a fake domain wants; registering a *different* domain
-    under a name already taken is how two domains silently shadow each other,
-    so it is not allowed.
-    """
-    existing = _DOMAINS.get(domain.name)
-    if existing is not None and existing != domain:
-        raise ValueError(
-            f"Domain '{domain.name}' is already registered to "
-            f"{existing.session!r}. Pick another name, or pass the same Domain."
-        )
-    _DOMAINS[domain.name] = domain
-    logger.debug(f"Registered domain: {domain.name}")
-    return domain
-
-
-def get_domain(name: str) -> Domain:
-    domain = _DOMAINS.get(name)
-    if domain is None:
-        raise ValueError(
-            f"Unknown domain: '{name}'. Registered: {sorted(_DOMAINS)}"
-        )
-    return domain
-
-
-def domain_names() -> list[str]:
-    return sorted(_DOMAINS)
 
 
 def web_conditions() -> ConditionRegistry:

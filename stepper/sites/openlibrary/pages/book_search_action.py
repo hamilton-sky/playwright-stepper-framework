@@ -15,14 +15,14 @@ import logging
 
 from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
-from stepper.engine.pages.base_page_module import PageModule
-from stepper.engine.pages.glue_action import GlueAction
+from stepper.engine.glue.base_page_module import PageModule
+from stepper.engine.glue.glue_action import GlueAction
 
 logger = logging.getLogger(__name__)
 
 
 class OLBookSearchPage(PageModule):
-    site = "ol"
+    action_prefix = "ol"
 
     #: `collect_items` is the action's original, pre-convention name. The
     #: action is registered as `ol_collect_books`, which every shipped workflow

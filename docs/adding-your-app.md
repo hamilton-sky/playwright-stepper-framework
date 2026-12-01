@@ -240,14 +240,14 @@ import logging
 
 from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
-from stepper.engine.pages.base_page_module import PageModule
-from stepper.engine.pages.glue_action import GlueAction
+from stepper.engine.glue.base_page_module import PageModule
+from stepper.engine.glue.glue_action import GlueAction
 
 logger = logging.getLogger(__name__)
 
 
 class MyAppHomePage(PageModule):
-    site = "myapp"                       # every action_name must start with this
+    action_prefix = "myapp"              # every action_name must start with this
 
     class MyAppSearchAction(GlueAction):
         """Search from the home page and record the term used."""

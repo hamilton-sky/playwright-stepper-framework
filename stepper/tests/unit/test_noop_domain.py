@@ -154,7 +154,7 @@ def test_the_noop_actions_carry_no_pom_machinery():
     layer to protect, so its actions are ActionStrategy subclasses and have no
     _build_pom to forget a resolver in. See plan §4.
     """
-    from stepper.engine.pages.glue_action import GlueAction
+    from stepper.engine.glue.glue_action import GlueAction
     from stepper.sites._noop.pages.noop_page import NoopPage
 
     assert NoopPage.domain == "noop"

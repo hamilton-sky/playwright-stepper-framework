@@ -35,7 +35,7 @@ import logging
 from stepper.engine.interfaces import (
     ActionStrategy, ExecutionContext, StepConfig, StepResult,
 )
-from stepper.engine.pages.base_page_module import PageModule
+from stepper.engine.glue.base_page_module import PageModule
 from stepper.sites.db.params import resolve_params
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ def _sql(step: StepConfig) -> str:
 class DbPage(PageModule):
     """The whole of the db domain's action surface."""
 
-    site   = "db"
+    action_prefix = "db"
     domain = "db"
 
     class DbExecuteAction(ActionStrategy):

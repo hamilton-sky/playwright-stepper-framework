@@ -12,7 +12,7 @@ refuses to replace a domain with a *different* object under the same name.
 
 from __future__ import annotations
 
-from stepper.bootstrap.session import (
+from stepper.engine.domain import (
     Domain, no_hooks, no_shared, register_domain,
 )
 from stepper.sites.mac.session import MacSession, mac_preflight

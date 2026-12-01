@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from stepper.engine.interfaces import (
     ActionStrategy, ExecutionContext, StepConfig, StepResult,
 )
-from stepper.engine.pages.base_page_module import PageModule
+from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.runner.interpolation import resolve_strict
 from stepper.sites.http.json_path import as_int, lookup, same
 from stepper.sites.http.session import NOT_JSON, HttpRequestError
@@ -162,7 +162,7 @@ def _headers(step: StepConfig, context: ExecutionContext) -> tuple[dict[str, str
 class HttpPage(PageModule):
     """The whole of the http domain's action surface."""
 
-    site   = "http"
+    action_prefix = "http"
     domain = "http"
 
     class HttpRequestAction(ActionStrategy):
