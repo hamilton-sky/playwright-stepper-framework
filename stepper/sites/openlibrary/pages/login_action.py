@@ -45,8 +45,8 @@ class OLLoginPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.openLibrary.config import load_settings
-                from poms.openLibrary.pages.login_page import LoginPage
+                from poms.openlibrary.config import load_settings
+                from poms.openlibrary.pages.login_page import LoginPage
 
                 settings   = load_settings()
                 driver     = self._driver(page)

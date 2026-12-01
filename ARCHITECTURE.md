@@ -140,7 +140,7 @@ poms/                          POM layer — no dependency on stepper/
 │   ├── interfaces.py          IBrowserDriver, IElementHandle
 │   ├── constants.py           CONFIDENCE_AUTO / CONFIDENCE_WARN
 │   └── performance.py         Navigation-timing capture
-├── openLibrary/ saucedemo/ phpTravels/
+├── openlibrary/ saucedemo/ phptravels/
 │   ├── config.py              load_settings() — YAML + env
 │   ├── data/testdata.json     Data-driven cases
 │   └── pages/                 One class per page; selectors live here and nowhere else

@@ -14,8 +14,8 @@ import logging
 import random
 from typing import Callable, Awaitable
 
-from poms.openLibrary.pages.base_page import BasePage
-from poms.openLibrary.utils.shelf import SHELF_LABEL_WANT, SHELF_LABEL_ALREADY
+from poms.openlibrary.pages.base_page import BasePage
+from poms.openlibrary.utils.shelf import SHELF_LABEL_WANT, SHELF_LABEL_ALREADY
 from poms.shared.locator import Locator
 
 logger = logging.getLogger(__name__)

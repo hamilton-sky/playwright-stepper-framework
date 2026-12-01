@@ -134,7 +134,7 @@ def test_every_directory_of_modules_is_a_package():
     `find_packages`, so it is simply absent from the wheel — silently, because
     a checkout imports it fine via the repo root on sys.path.
 
-    `poms/openLibrary/` was exactly this: an installed copy shipped the
+    `poms/openlibrary/` was exactly this: an installed copy shipped the
     SauceDemo and phpTravels page objects and not one OpenLibrary page object,
     so every `ol_*` workflow would fail on an import error.
     """

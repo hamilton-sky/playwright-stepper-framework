@@ -7,7 +7,7 @@ raw page interactions. No credentials, no flow logic, no retry loops.
 from __future__ import annotations
 import logging
 
-from poms.phpTravels.pages.base_page import BasePage
+from poms.phptravels.pages.base_page import BasePage
 from poms.shared.diagnostics import log_swallowed
 from poms.shared.locator import Locator
 

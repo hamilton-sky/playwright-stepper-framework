@@ -13,9 +13,9 @@ playwright-stepper-framework/
 │   │   ├── interfaces.py             # IBrowserDriver, IElementHandle, Delays
 │   │   ├── config.py                 # the loader every site's config.py uses
 │   │   ├── constants.py · diagnostics.py · performance.py
-│   ├── openLibrary/                  # OpenLibrary POMs
+│   ├── openlibrary/                  # OpenLibrary POMs
 │   ├── saucedemo/                    # SauceDemo POMs
-│   ├── phpTravels/                   # phpTravels POMs
+│   ├── phptravels/                   # phpTravels POMs
 │   ├── ti/                           # the-internet POMs
 │   └── pathly/                       # Pathly Studio POMs
 │

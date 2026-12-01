@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from urllib.parse import urlparse
 
-from poms.openLibrary.pages.base_page import BasePage
+from poms.openlibrary.pages.base_page import BasePage
 
 logger = logging.getLogger(__name__)
 

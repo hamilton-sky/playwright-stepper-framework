@@ -7,7 +7,7 @@ a single hotel.
 from __future__ import annotations
 import logging
 
-from poms.phpTravels.pages.base_page import BasePage
+from poms.phptravels.pages.base_page import BasePage
 from poms.shared.locator import Locator
 
 logger = logging.getLogger(__name__)

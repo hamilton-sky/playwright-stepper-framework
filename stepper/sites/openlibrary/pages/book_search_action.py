@@ -4,7 +4,7 @@ sites/openlibrary/pages/book_search_action.py — Stepper action module for OL s
 Wires BookSearchPage into the Stepper ActionRegistry.
 This file is Stepper glue — it imports from both:
   - stepper/engine/ (framework interfaces)
-  - poms/openLibrary/ (the page objects)
+  - poms/openlibrary/ (the page objects)
 
 Dependency direction: stepper.sites → stepper.engine  (correct)
                       stepper.sites → poms           (correct — glue depends on POM)
@@ -56,8 +56,8 @@ class OLBookSearchPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.openLibrary.config import load_settings
-                from poms.openLibrary.pages.book_search_page import BookSearchPage
+                from poms.openlibrary.config import load_settings
+                from poms.openlibrary.pages.book_search_page import BookSearchPage
 
                 settings    = load_settings()
                 driver      = self._driver(page)

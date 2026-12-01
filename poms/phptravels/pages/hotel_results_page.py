@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from poms.phpTravels.pages.base_page import BasePage
+from poms.phptravels.pages.base_page import BasePage
 
 logger = logging.getLogger(__name__)
 

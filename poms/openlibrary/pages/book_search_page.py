@@ -9,8 +9,8 @@ import asyncio
 import logging
 from urllib.parse import quote_plus
 
-from poms.openLibrary.pages.base_page import BasePage
-from poms.openLibrary.utils.book_filter import extract_year_from_text, is_under_year
+from poms.openlibrary.pages.base_page import BasePage
+from poms.openlibrary.utils.book_filter import extract_year_from_text, is_under_year
 from poms.shared.locator import Locator
 
 logger = logging.getLogger(__name__)

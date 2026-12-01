@@ -160,7 +160,7 @@ async def test_is_logged_in_is_false_rather_than_raising_on_a_dead_page(driver):
 @pytest.mark.parametrize(
     "module_path, class_name, outcome_attrs",
     [
-        ("poms.phpTravels.pages.login_page", "LoginPage",
+        ("poms.phptravels.pages.login_page", "LoginPage",
          ("USER_DROPDOWN", "ERROR_ALERT")),
         ("poms.saucedemo.pages.login_page", "LoginPage",
          ("APP_LOGO", "ERROR_MSG")),
@@ -199,7 +199,7 @@ async def test_openlibrary_waits_by_polling_the_url_instead(driver):
     """
     import inspect
 
-    from poms.openLibrary.pages.login_page import LoginPage
+    from poms.openlibrary.pages.login_page import LoginPage
 
     source = inspect.getsource(LoginPage.submit)
     assert "current_url" in source, (

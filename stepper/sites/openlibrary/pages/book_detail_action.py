@@ -47,8 +47,8 @@ class OLBookDetailPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.openLibrary.config import load_settings
-                from poms.openLibrary.pages.book_detail_page import BookDetailPage
+                from poms.openlibrary.config import load_settings
+                from poms.openlibrary.pages.book_detail_page import BookDetailPage
                 
                 if behaviour:
                     await behaviour.inter_step_delay()

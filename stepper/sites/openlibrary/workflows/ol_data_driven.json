@@ -8,7 +8,7 @@
       "action": "load_test_data",
       "description": "Load test scenarios from testdata.json",
       "extra": {
-        "path": "poms/openLibrary/data/testdata.json"
+        "path": "poms/openlibrary/data/testdata.json"
       }
     },
     {

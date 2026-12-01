@@ -56,8 +56,8 @@ import pytest_asyncio
 from playwright.async_api import async_playwright
 
 from poms.shared.driver import PlaywrightDriver
-from poms.openLibrary.config import load_settings, load_test_data
-from poms.openLibrary.pages.login_page import LoginPage
+from poms.openlibrary.config import load_settings, load_test_data
+from poms.openlibrary.pages.login_page import LoginPage
 
 
 def _has_credentials() -> bool:

@@ -40,19 +40,19 @@ def site_config_module(site: str) -> str | None:
     """
     Import path of a site's config module, or None when it has none.
 
-    The stepper site directory and the POM package disagree on case
-    (``stepper/sites/openlibrary`` ↔ ``poms/openLibrary``), so the match is
-    case-insensitive. Discovered rather than hardcoded, so a new site's config
-    is picked up by adding the directory — the same way its actions are.
+    The site directory and the POM package share one lowercase name
+    (``stepper/sites/openlibrary`` ↔ ``poms/openlibrary``), so the match is
+    exact; ``test_layout_pinned.py`` keeps both trees lowercase. Discovered
+    rather than hardcoded, so a new site's config is picked up by adding the
+    directory — the same way its actions are.
     """
     if not site:
         return None
-    wanted = site.lower()
     for candidate in sorted(_POMS_DIR.glob("*/config.py")):
         package = candidate.parent.name
         if package in _NOT_A_SITE:
             continue
-        if package.lower() == wanted:
+        if package == site:
             return f"poms.{package}.config"
     return None
 
@@ -61,7 +61,7 @@ def load_run_settings(site: str | None = None) -> RunSettings:
     """
     Engine-level settings for the site being run.
 
-    This used to import ``poms.openLibrary.config`` unconditionally, so a
+    This used to import ``poms.openlibrary.config`` unconditionally, so a
     SauceDemo run took its browser and slow-mo from OpenLibrary's config and
     ``SAUCEDEMO_BROWSER`` did nothing at all — a documented environment
     variable that silently had no effect, left over from when OpenLibrary was

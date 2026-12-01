@@ -72,7 +72,6 @@ def test_a_workflow_belongs_to_the_folder_it_is_in(component):
     assert discovery.site_of(str(workflows[0])) == component
 
 
-@pytest.mark.xfail(strict=True, reason="poms/openLibrary and poms/phpTravels: renamed in the next commit")
 def test_folder_names_are_lowercase():
     """`poms/openLibrary` once forced a case-insensitive lookup between the two trees."""
     root = STEPPER.parent

@@ -1,7 +1,7 @@
 """
 Engine settings come from the site being run — not always OpenLibrary's.
 
-`load_run_settings` used to `import poms.openLibrary.config` unconditionally,
+`load_run_settings` used to `import poms.openlibrary.config` unconditionally,
 so a SauceDemo run took its browser and slow-mo from OpenLibrary. Every site
 declares an ENV_MAP, but only one of them reached the engine: SAUCEDEMO_BROWSER
 was documented, parsed by its own config module, and then discarded.
@@ -33,9 +33,9 @@ def clean_env(monkeypatch):
 
 @pytest.mark.parametrize("site,expected", [
     ("saucedemo",   "poms.saucedemo.config"),
-    ("openlibrary", "poms.openLibrary.config"),   # directory casing differs
-    ("phptravels",  "poms.phpTravels.config"),
-    ("OpenLibrary", "poms.openLibrary.config"),   # and the match ignores it
+    ("openlibrary", "poms.openlibrary.config"),
+    ("phptravels",  "poms.phptravels.config"),
+    ("OpenLibrary", None),                        # names are lowercase; no guessing
 ])
 def test_a_site_resolves_to_its_own_config_module(site, expected):
     assert site_config_module(site) == expected

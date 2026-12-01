@@ -53,8 +53,8 @@ class PTHotelSearchPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.phpTravels.config import load_settings
-                from poms.phpTravels.pages.home_page import HomePage
+                from poms.phptravels.config import load_settings
+                from poms.phptravels.pages.home_page import HomePage
 
                 settings = load_settings()
                 driver   = self._driver(page)

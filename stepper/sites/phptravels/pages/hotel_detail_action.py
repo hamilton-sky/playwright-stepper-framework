@@ -50,8 +50,8 @@ class PTHotelDetailPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.phpTravels.config import load_settings
-                from poms.phpTravels.pages.hotel_detail_page import HotelDetailPage
+                from poms.phptravels.config import load_settings
+                from poms.phptravels.pages.hotel_detail_page import HotelDetailPage
 
                 settings = load_settings()
                 driver   = self._driver(page)

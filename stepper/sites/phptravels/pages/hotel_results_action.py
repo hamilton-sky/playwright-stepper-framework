@@ -46,8 +46,8 @@ class PTHotelResultsPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.phpTravels.config import load_settings
-                from poms.phpTravels.pages.hotel_results_page import HotelResultsPage
+                from poms.phptravels.config import load_settings
+                from poms.phptravels.pages.hotel_results_page import HotelResultsPage
 
                 settings = load_settings()
                 driver   = self._driver(page)

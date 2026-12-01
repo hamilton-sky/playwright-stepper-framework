@@ -1,5 +1,5 @@
 """
-openLibrary/pages/login_page.py — Pure POM for the OpenLibrary login page.
+poms/openlibrary/pages/login_page.py — Pure POM for the OpenLibrary login page.
 
 Single responsibility: owns every selector for the login form and exposes
 raw page interactions. No flow logic, no credentials, no retry loops.
@@ -7,7 +7,7 @@ raw page interactions. No flow logic, no credentials, no retry loops.
 from __future__ import annotations
 import logging
 
-from poms.openLibrary.pages.base_page import BasePage
+from poms.openlibrary.pages.base_page import BasePage
 from poms.shared.locator import Locator
 
 logger = logging.getLogger(__name__)

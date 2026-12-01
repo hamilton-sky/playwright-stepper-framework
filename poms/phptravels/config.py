@@ -14,7 +14,7 @@ from pathlib import Path
 
 from poms.shared.config import load_config_data
 
-_THIS_DIR = Path(__file__).resolve().parent   # poms/phpTravels/
+_THIS_DIR = Path(__file__).resolve().parent   # poms/phptravels/
 
 
 @dataclass(frozen=True)

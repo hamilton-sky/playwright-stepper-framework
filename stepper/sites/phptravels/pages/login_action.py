@@ -8,7 +8,7 @@ JSON usage:
   { "action": "pt_login", "extra": { "email": "user@example.com", "password": "secret" } }
 
 Credentials come from PHPTRAVELS_EMAIL / PHPTRAVELS_PASSWORD env vars
-or poms/phpTravels/config.py defaults.
+or poms/phptravels/config.py defaults.
 """
 from __future__ import annotations
 import logging
@@ -44,8 +44,8 @@ class PTLoginPage(PageModule):
             behaviour: HumanBehaviour | None = None,
         ) -> StepResult:
             try:
-                from poms.phpTravels.config import load_settings
-                from poms.phpTravels.pages.login_page import LoginPage
+                from poms.phptravels.config import load_settings
+                from poms.phptravels.pages.login_page import LoginPage
 
                 settings   = load_settings()
                 driver     = self._driver(page)
