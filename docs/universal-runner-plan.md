@@ -778,6 +778,8 @@ Three things the ticket did not anticipate:
   alone was not enough: the CLI builds the config, so `run noop_smoke` would
   have opened a browser. A workflow now declares a top-level `"domain"` key,
   and `prepare_run` reads it. Everything shipped omits it and gets `"web"`.
+  *(Superseded: the key is no longer read. The first step's domain opens
+  first, and `validate` warns on the key.)*
 - **`register()` runs more than once per process**, so a `Domain` built inside
   it is a new object each time and trips `register_domain`'s guard (§5.5). The
   noop domain is one module-level constant. The guard was right; the first

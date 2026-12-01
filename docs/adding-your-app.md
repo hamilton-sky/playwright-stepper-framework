@@ -243,6 +243,7 @@ from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -254,6 +255,11 @@ class MyAppHomePage(PageModule):
         """Search from the home page and record the term used."""
         action_name = "myapp_search"
         read_only   = False              # True → safe inside a parallel block
+        fields      = ("input_value",)   # top-level step fields it reads
+        # Every key _execute reads from step.extra. `validate` checks workflows
+        # against this, and `stepper book myapp_search` is generated from it.
+        params      = (Param("term", "text", doc="What to search for. "
+                                                 "Default: the step's input_value."),)
 
         async def _execute(
             self, page, step: StepConfig, resolver,

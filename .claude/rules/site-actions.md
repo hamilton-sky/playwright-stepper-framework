@@ -6,6 +6,11 @@ mac, noop — live in `stepper/domains/`, each with its actions in one `actions.
 Every action below is registered by the site's `register.py` at startup.
 Verify against the running registry with:
 
+Each action's params — names, types, defaults, aliases — are declared on the
+class and rendered by `python stepper/main.py book site/<site>` (or
+`book <action>`). The tables below say where each action lives; the book says
+what it takes.
+
 ```bash
 python stepper/main.py actions --site <site>    # descriptions from docstrings
 grep -rn "action_name" stepper/sites/<site>/pages/

@@ -12,7 +12,7 @@ Recording** (screenshots) in System Settings > Privacy & Security. Preflight
 refuses the run on any other platform.
 
 ```json
-{"name": "open and follow a link", "domain": "mac", "steps": [
+{"name": "open and follow a link", "steps": [
   {"action": "mac_run_script", "description": "open example.com",
    "extra": {"confirm": true, "script": "tell application \"Google Chrome\"\n activate\n open location \"https://example.com\"\nend tell"}},
   {"action": "mac_keypress", "description": "scroll to the bottom", "extra": {"key": "end"}},
