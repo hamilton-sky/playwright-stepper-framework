@@ -16,11 +16,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from stepper.bootstrap.session import (
+from stepper.domains.web.session import (
     Domain, WebSession, get_domain, domain_names, no_hooks, no_shared,
     register_domain,
 )
-from stepper.engine.runner.hooks import CaptchaHook, ScreenshotHook
+from stepper.domains.web.hooks import CaptchaHook, ScreenshotHook
 from stepper.main import PreparedRun, RunConfig, build_pipeline, build_session
 
 
@@ -34,7 +34,7 @@ def test_the_web_domain_ships_registered(monkeypatch):
     *builds* by default, not which callable is registered — see
     test_electron_session.py for the other branch.
     """
-    from stepper.bootstrap.infra import ELECTRON_PORT_VAR
+    from stepper.domains.web.launch import ELECTRON_PORT_VAR
 
     monkeypatch.delenv(ELECTRON_PORT_VAR, raising=False)
 
@@ -100,7 +100,7 @@ def _web_session(**kwargs):
 
 
 async def test_a_shared_browser_is_used_but_not_owned(monkeypatch):
-    from stepper.engine.browser.anti_detection import AntiDetection
+    from stepper.domains.web.anti_detection import AntiDetection
     monkeypatch.setattr(AntiDetection, "apply_page_patches", AsyncMock())
 
     browser = MagicMock()

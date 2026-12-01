@@ -31,8 +31,8 @@ import pytest
 from stepper.engine.actions.factory import ActionRegistry
 from stepper.engine.interfaces import ExecutionContext, StepConfig
 from stepper.engine.session import SessionAdapter
-from stepper.sites.http.register import HTTP_DOMAIN
-from stepper.sites.http.session import HttpSession, http_preflight
+from stepper.domains.http.register import HTTP_DOMAIN
+from stepper.domains.http.session import HttpSession, http_preflight
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -128,13 +128,13 @@ async def client(base_url):
 
 
 def _actions() -> dict:
-    from stepper.sites.http.pages.http_page import HttpPage
+    from stepper.domains.http.actions import HttpActions
 
     return {
-        "http_request":       HttpPage.HttpRequestAction(),
-        "http_assert_status": HttpPage.HttpAssertStatusAction(),
-        "http_assert_json":   HttpPage.HttpAssertJsonAction(),
-        "http_store":         HttpPage.HttpStoreAction(),
+        "http_request":       HttpActions.HttpRequestAction(),
+        "http_assert_status": HttpActions.HttpAssertStatusAction(),
+        "http_assert_json":   HttpActions.HttpAssertJsonAction(),
+        "http_store":         HttpActions.HttpStoreAction(),
     }
 
 
@@ -171,10 +171,10 @@ async def test_closing_twice_is_harmless(base_url):
 
 
 def test_the_actions_register_under_the_http_prefix_and_domain():
-    from stepper.sites.http.pages.http_page import HttpPage
+    from stepper.domains.http.actions import HttpActions
 
     registry = ActionRegistry()
-    HttpPage.register(registry)
+    HttpActions.register(registry)
 
     assert sorted(registry.names()) == [
         "http_assert_json", "http_assert_status", "http_request", "http_store"]
@@ -192,8 +192,8 @@ def test_every_action_docstring_starts_with_a_whole_sentence():
 def test_the_domain_never_imports_playwright():
     result = subprocess.run(
         [sys.executable, "-c",
-         "import sys; from stepper.sites.http.register import HTTP_DOMAIN; "
-         "import stepper.sites.http.pages.http_page; "
+         "import sys; from stepper.domains.http.register import HTTP_DOMAIN; "
+         "import stepper.domains.http.actions; "
          "print(any(m == 'playwright' or m.startswith('playwright.') for m in sys.modules))"],
         capture_output=True, text=True, cwd=_REPO_ROOT,
     )
@@ -204,7 +204,7 @@ def test_the_domain_never_imports_playwright():
 # ── Settings and preflight ────────────────────────────────────────────────────
 
 def test_settings_default_the_timeout_to_ten_seconds(monkeypatch):
-    from stepper.sites.http.config import load_settings
+    from stepper.domains.http.config import load_settings
 
     monkeypatch.setenv("STEPPER_HTTP_BASE_URL", "http://127.0.0.1:1")
     monkeypatch.delenv("STEPPER_HTTP_TIMEOUT", raising=False)
@@ -216,7 +216,7 @@ def test_settings_default_the_timeout_to_ten_seconds(monkeypatch):
 
 
 def test_settings_read_the_timeout_from_the_environment(monkeypatch):
-    from stepper.sites.http.config import load_settings
+    from stepper.domains.http.config import load_settings
 
     monkeypatch.setenv("STEPPER_HTTP_TIMEOUT", "2.5")
 
@@ -225,7 +225,7 @@ def test_settings_read_the_timeout_from_the_environment(monkeypatch):
 
 @pytest.mark.parametrize("value", ["soon", "0", "-1", ""])
 def test_a_bad_timeout_is_refused_by_name(monkeypatch, value):
-    from stepper.sites.http.config import load_settings
+    from stepper.domains.http.config import load_settings
 
     monkeypatch.setenv("STEPPER_HTTP_TIMEOUT", value)
 
@@ -632,12 +632,12 @@ def test_an_http_workflow_runs_through_the_cli(server, tmp_path):
 def test_the_shipped_http_smoke_runs_against_the_fixture_api(tmp_path):
     """
     The workflow a reader is told to try, against the server they are told to
-    start: stepper/sites/http/fixtures/server.py on a free port, then
+    start: stepper/domains/http/fixtures/server.py on a free port, then
     `run http_smoke` by name, so the docs' command is the one under test.
     """
     import os
 
-    from stepper.sites.http.fixtures.server import make_server
+    from stepper.domains.http.fixtures.server import make_server
 
     api = make_server()
     threading.Thread(target=api.serve_forever, daemon=True).start()
@@ -658,6 +658,6 @@ def test_the_shipped_http_smoke_runs_against_the_fixture_api(tmp_path):
 
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
     report = json.loads(summary.read_text())
-    steps = len(json.loads((_REPO_ROOT / "stepper/sites/http/workflows/http_smoke.json")
+    steps = len(json.loads((_REPO_ROOT / "stepper/domains/http/workflows/http_smoke.json")
                            .read_text())["steps"])
     assert (report["total_steps"], report["passed"]) == (steps, steps), report

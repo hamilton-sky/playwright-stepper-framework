@@ -72,7 +72,7 @@ class PageModule(ABC):
             cls.action_prefix = cls.site
 
     #: The domain whose session these actions act on. Every shipped site is a
-    #: browser site; a non-web domain overrides it. See bootstrap/session.py.
+    #: browser site; a non-web domain overrides it. See engine/domain.py.
     domain: str = "web"
 
     #: Action names this module registers that deliberately break the

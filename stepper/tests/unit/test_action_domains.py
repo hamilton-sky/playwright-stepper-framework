@@ -104,13 +104,13 @@ def test_a_non_web_page_module_stamps_its_own_domain(registry):
 
 def test_stamping_happens_at_registration_not_by_hand():
     """The class itself carries no domain; the stamp puts it there."""
-    from stepper.sites._noop.pages.noop_page import NoopPage
+    from stepper.domains.noop.actions import NoopActions
 
-    fresh = NoopPage.NoopSetAction()
+    fresh = NoopActions.NoopSetAction()
     assert fresh.domain is None          # unstamped instance
 
     registry = build_default_registry()
-    NoopPage.register(registry)
+    NoopActions.register(registry)
 
     assert registry.create("noop_set").domain == "noop"
 

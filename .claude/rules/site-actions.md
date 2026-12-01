@@ -1,5 +1,8 @@
 ## Site-Specific Actions
 
+Sites (web apps) live in `stepper/sites/`; the non-browser domains — db, http,
+mac, noop — live in `stepper/domains/`, each with its actions in one `actions.py`.
+
 Every action below is registered by the site's `register.py` at startup.
 Verify against the running registry with:
 
@@ -142,7 +145,7 @@ puts an `<h3>` and a `<br>` ahead of the figures, so they are children 3, 4 and
 `ti` action returned `passed` unconditionally. Both are fixed, and
 `stepper/tests/unit/test_ti_failure_propagation.py` holds the rule.
 
-### db (`stepper/sites/db/pages/`) — not a browser site
+### db (`stepper/domains/db/actions.py`) — a domain, not a browser site
 
 The second real domain, and the first non-browser one with something to open.
 SQLite, from the standard library: no dependency, no credentials, no network.
@@ -154,25 +157,25 @@ no selectors to put in one.
 
 | Action name | Glue file | POM(s) used |
 |---|---|---|
-| `db_execute` | `db_page.py` | none |
-| `db_query` | `db_page.py` | none |
-| `db_assert_count` | `db_page.py` | none |
+| `db_execute` | `actions.py` | none |
+| `db_query` | `actions.py` | none |
+| `db_assert_count` | `actions.py` | none |
 
 **SQL values are bound, never interpolated.** `extra.params` goes to sqlite3 as
 parameters. A `{{name}}` inside a param reads a value an earlier step stored in
 the `ExecutionContext` — which is how a value a browser step scraped reaches a
 db step — and an unresolved reference *fails the step* rather than being written
-as a literal. See `stepper/sites/db/params.py` for why that differs from
+as a literal. See `stepper/domains/db/params.py` for why that differs from
 sub-step substitution, which deliberately leaves unknown tokens alone.
 
 The domain also registers one `when` condition, `db_row_exists`, tagged
 `domain="db"`. A run's condition vocabulary is the merge of every domain the
 plan uses (`main.plan_conditions`), not just the primary domain's.
 
-Its settings come from `stepper/sites/db/config.py` — `STEPPER_DB_PATH`, and
+Its settings come from `stepper/domains/db/config.py` — `STEPPER_DB_PATH`, and
 `STEPPER_DB_TIMEOUT`. Deliberately not under `poms/`: a database has no pages.
 
-### http (`stepper/sites/http/pages/`) — not a browser site
+### http (`stepper/domains/http/actions.py`) — a domain, not a browser site
 
 A non-browser domain on the pattern of db: an app checked through its HTTP API,
 with `urllib` from the standard library — no dependency, no credentials. Its
@@ -183,10 +186,10 @@ actions subclass `ActionStrategy` directly; an API has no selectors.
 
 | Action name | Glue file | POM(s) used |
 |---|---|---|
-| `http_request` | `http_page.py` | none |
-| `http_assert_status` | `http_page.py` | none |
-| `http_assert_json` | `http_page.py` | none |
-| `http_store` | `http_page.py` | none |
+| `http_request` | `actions.py` | none |
+| `http_assert_status` | `actions.py` | none |
+| `http_assert_json` | `actions.py` | none |
+| `http_store` | `actions.py` | none |
 
 **`http_request` passes when an answer arrived, whatever its status.** A 404 is
 the checks' business. A request that could not be sent — no base URL, a path
@@ -196,7 +199,7 @@ without a leading `/`, an unreachable host — fails the step.
 it is pasted into the URL. `extra.headers` adds request headers (and may override
 the defaults); a value may hold a `{{name}}`, so a token an earlier step stored can
 go in `Authorization`. An unresolved `{{name}}` in `path`, `json` or `headers` fails
-the step, for the reason `stepper/sites/db/params.py` gives.
+the step, for the reason `stepper/domains/db/params.py` gives.
 
 Requests go through the shared transport, `stepper/engine/transport.py` — the one
 BrightSky's client uses: loopback skips the proxy, redirects are not followed, and
@@ -205,13 +208,13 @@ a body over 4 MiB, or one cut short, fails the request.
 **The checks fail on the absent fact**: no request yet, a body that is not JSON,
 a path that is not in the body, a step that names no check.
 
-Its settings come from `stepper/sites/http/config.py` — `STEPPER_HTTP_BASE_URL`
+Its settings come from `stepper/domains/http/config.py` — `STEPPER_HTTP_BASE_URL`
 (no default) and `STEPPER_HTTP_TIMEOUT` (seconds, default 10). Preflight refuses
 a run whose base URL is malformed or whose timeout is not a positive number; a
 base URL that is not set at all fails the first `http_request`, naming the variable.
-`stepper/sites/http/fixtures/server.py` is a stdlib todo API for `http_smoke`.
+`stepper/domains/http/fixtures/server.py` is a stdlib todo API for `http_smoke`.
 
-### mac (`stepper/sites/mac/pages/`) — the logged-in user's Mac
+### mac (`stepper/domains/mac/actions.py`) — the logged-in user's Mac
 
 The domain stepper-mailbox runs its jobs through. Like db and noop, its actions
 subclass `ActionStrategy` directly: there are no selectors and no POMs. `page`
@@ -221,12 +224,12 @@ in a subprocess with a timeout and returns `(ok, output)`, never raising.
 
 | Action name | Glue file | POM(s) used |
 |---|---|---|
-| `mac_run_script` | `mac_page.py` | none |
-| `mac_click` | `mac_page.py` | none |
-| `mac_type` | `mac_page.py` | none |
-| `mac_keypress` | `mac_page.py` | none |
-| `mac_drag` | `mac_page.py` | none |
-| `mac_screenshot` | `mac_page.py` | none |
+| `mac_run_script` | `actions.py` | none |
+| `mac_click` | `actions.py` | none |
+| `mac_type` | `actions.py` | none |
+| `mac_keypress` | `actions.py` | none |
+| `mac_drag` | `actions.py` | none |
+| `mac_screenshot` | `actions.py` | none |
 
 **`mac_run_script` requires `extra.confirm: true`.** A workflow file is code
 execution on the Mac, and only its author can confirm that. New actions stay on
@@ -236,9 +239,9 @@ the narrow side of that line: anything that runs caller-chosen code goes behind
 Clicks are real CoreGraphics events (`_MOUSE_PY` in `session.py`), never
 System Events `click at`, which web content ignores while exiting 0. Window and
 element aiming and `extra.expect` use the Accessibility child,
-`stepper/sites/mac/_ax_child.py`. Reference: [docs/mac-domain.md](../../docs/mac-domain.md).
+`stepper/domains/mac/_ax_child.py`. Reference: [docs/mac-domain.md](../../docs/mac-domain.md).
 
-### noop (`stepper/sites/_noop/pages/`) — not a real site
+### noop (`stepper/domains/noop/actions.py`) — a test domain, not a real site
 
 A domain with no browser, no resolver and no POMs. It exists to keep the engine
 honest: `stepper/tests/unit/test_noop_domain.py` runs its workflow and asserts
@@ -248,8 +251,8 @@ directly, not `GlueAction`, because there is no POM layer to protect — see
 
 | Action name | Glue file | POM(s) used |
 |---|---|---|
-| `noop_set` | `noop_page.py` | none |
-| `noop_echo` | `noop_page.py` | none |
+| `noop_set` | `actions.py` | none |
+| `noop_echo` | `actions.py` | none |
 
 ---
 
@@ -262,9 +265,9 @@ directly, not `GlueAction`, because there is no POM layer to protect — see
 | phpTravels | `stepper/sites/phptravels/workflows/` |
 | the-internet | `stepper/sites/ti/workflows/` |
 | Pathly Studio | `stepper/sites/pathly/workflows/` |
-| db | `stepper/sites/db/workflows/` |
-| http | `stepper/sites/http/workflows/` |
-| noop | `stepper/sites/_noop/workflows/` |
+| db | `stepper/domains/db/workflows/` |
+| http | `stepper/domains/http/workflows/` |
+| noop | `stepper/domains/noop/workflows/` |
 
 Run any workflow from the repo root:
 

@@ -248,7 +248,7 @@ example. The points it is easiest to get wrong:
 - `PageModule.domain` defaults to `"web"`, which is what a website wants.
   Leave it alone. (A domain with no pages — a database, an HTTP API — is a
   different shape entirely: no POMs, and actions subclassing `ActionStrategy`
-  rather than `GlueAction`. See `stepper/sites/db/` if that is what you are
+  rather than `GlueAction`. See `stepper/domains/db/` if that is what you are
   generating, and note that this skill is not for that case.)
 
 ### Resolver injection contract (mandatory)

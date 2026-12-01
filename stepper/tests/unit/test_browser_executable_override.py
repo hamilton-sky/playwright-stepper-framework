@@ -72,7 +72,7 @@ async def test_launch_browser_forwards_the_override(monkeypatch, tmp_path):
     """The engine's launcher honours it, not just the parallel one."""
     from unittest.mock import AsyncMock, MagicMock
 
-    from stepper.bootstrap.infra import launch_browser
+    from stepper.domains.web.launch import launch_browser
 
     binary = tmp_path / "chrome"
     binary.write_text("")
@@ -88,7 +88,7 @@ async def test_launch_browser_forwards_the_override(monkeypatch, tmp_path):
 async def test_launch_browser_passes_nothing_extra_by_default():
     from unittest.mock import AsyncMock, MagicMock
 
-    from stepper.bootstrap.infra import launch_browser
+    from stepper.domains.web.launch import launch_browser
 
     pw = MagicMock()
     pw.chromium.launch = AsyncMock(return_value="the-browser")

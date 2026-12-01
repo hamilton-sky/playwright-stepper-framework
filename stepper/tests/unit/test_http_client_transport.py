@@ -22,8 +22,8 @@ import pytest
 
 from stepper.engine.interfaces import ExecutionContext, StepConfig
 from stepper.engine.transport import TransportResponse, UrllibTransport
-from stepper.sites.http.pages.http_page import HttpPage
-from stepper.sites.http.session import HttpClient, HttpRequestError, HttpSession
+from stepper.domains.http.actions import HttpActions
+from stepper.domains.http.session import HttpClient, HttpRequestError, HttpSession
 
 
 class _Backend(BaseHTTPRequestHandler):
@@ -87,7 +87,7 @@ async def test_a_broken_error_body_fails_the_request_step(server):
     client = HttpClient(server)
     step = StepConfig(action="http_request", description="broken",
                       extra={"method": "GET", "path": "/broken-chunked?status=500"})
-    result = await HttpPage.HttpRequestAction().execute(client, step, None, ExecutionContext())
+    result = await HttpActions.HttpRequestAction().execute(client, step, None, ExecutionContext())
     assert result.status == "failed"
     assert "http_request" in result.error and "bad HTTP response" in result.error
 

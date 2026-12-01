@@ -8,9 +8,9 @@ import pytest
 
 from stepper.engine.interfaces import ExecutionContext, StepConfig
 from stepper.engine.transport import TransportResponse
-from stepper.sites.http.json_path import as_int, lookup, same
-from stepper.sites.http.pages.http_page import CHECKS, HttpPage
-from stepper.sites.http.session import HttpClient
+from stepper.domains.http.json_path import as_int, lookup, same
+from stepper.domains.http.actions import CHECKS, HttpActions
+from stepper.domains.http.session import HttpClient
 
 
 class _Stub:
@@ -40,7 +40,7 @@ async def test_headers_are_sent_and_may_read_the_context():
     ctx = ExecutionContext()
     ctx.store("token", "abc123")
 
-    result = await _run(HttpPage.HttpRequestAction(), client,
+    result = await _run(HttpActions.HttpRequestAction(), client,
                         _request({"headers": {"Authorization": "Bearer {{token}}",
                                               "Accept": "text/plain"}}), ctx)
 
@@ -51,7 +51,7 @@ async def test_headers_are_sent_and_may_read_the_context():
 
 async def test_an_unresolved_header_reference_fails_naming_it():
     stub = _Stub()
-    result = await _run(HttpPage.HttpRequestAction(),
+    result = await _run(HttpActions.HttpRequestAction(),
                         HttpClient("http://api.test", transport=stub),
                         _request({"headers": {"Authorization": "Bearer {{token}}"}}))
 
@@ -69,7 +69,7 @@ async def test_an_unresolved_header_reference_fails_naming_it():
 ])
 async def test_malformed_headers_fail_before_sending(headers):
     stub = _Stub()
-    result = await _run(HttpPage.HttpRequestAction(),
+    result = await _run(HttpActions.HttpRequestAction(),
                         HttpClient("http://api.test", transport=stub),
                         _request({"headers": headers}))
 
@@ -78,7 +78,7 @@ async def test_malformed_headers_fail_before_sending(headers):
 
 
 async def test_a_bad_base_url_fails_the_request_naming_the_variable():
-    result = await _run(HttpPage.HttpRequestAction(),
+    result = await _run(HttpActions.HttpRequestAction(),
                         HttpClient("ftp://nope", transport=_Stub()), _request({}))
     assert result.status == "failed" and "STEPPER_HTTP_BASE_URL" in result.error
 
@@ -125,6 +125,6 @@ async def test_checks_judge_the_last_body(extra, passes):
     client.send("GET", "/")
     step = StepConfig(action="http_assert_json", description="check", extra=extra)
 
-    result = await _run(HttpPage.HttpAssertJsonAction(), client, step)
+    result = await _run(HttpActions.HttpAssertJsonAction(), client, step)
 
     assert (result.status == "passed") is passes

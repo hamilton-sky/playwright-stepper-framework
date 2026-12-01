@@ -8,9 +8,11 @@ out of ``sites/`` simply stopped being registered, listed or checked, with no
 test failing — the layout test in ``test_layout_pinned.py`` and this module
 exist so that a move is one edit here.
 
-A *component* is one folder that plugs into the runner: a site (a web app with
-glue and workflows) or a domain (a kind of session with its own actions).
-Each is found by having a ``register.py`` or a ``workflows/`` folder.
+A *component* is one folder that plugs into the runner: a domain under
+``stepper/domains/`` (a kind of session with its own actions: db, http, mac,
+noop) or a site under ``stepper/sites/`` (a web app with glue and workflows).
+Each is found by having a ``register.py`` or a ``workflows/`` folder. Domains
+register first, so a site's actions can rely on its domain existing.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 #: The folders under ``stepper/`` that hold components, in registration order.
-COMPONENT_ROOTS: tuple[str, ...] = ("sites",)
+COMPONENT_ROOTS: tuple[str, ...] = ("domains", "sites")
 
 #: What a workflow outside every component belongs to.
 SHARED = "shared"
@@ -28,8 +30,8 @@ SHARED = "shared"
 
 @dataclass(frozen=True)
 class Component:
-    root: str            # "sites"
-    name: str            # "saucedemo", "_noop"
+    root: str            # "domains" or "sites"
+    name: str            # "saucedemo", "noop"
     path: Path           # .../stepper/sites/saucedemo
 
     @property
@@ -43,6 +45,17 @@ class Component:
     @property
     def has_register(self) -> bool:
         return (self.path / "register.py").is_file()
+
+    @property
+    def action_files(self) -> list[Path]:
+        """
+        The modules that declare this component's actions: a site's
+        ``pages/*.py`` glue, or a domain's single ``actions.py``.
+        """
+        files = sorted(p for p in (self.path / "pages").glob("*.py") if p.name != "__init__.py")
+        if (self.path / "actions.py").is_file():
+            files.append(self.path / "actions.py")
+        return files
 
 
 def components(stepper_root: Path) -> list[Component]:
@@ -81,7 +94,7 @@ def component_dir(stepper_root: Path, name: str) -> Path:
     for component in components(stepper_root):
         if component.name == name:
             return component.path
-    return stepper_root / COMPONENT_ROOTS[0] / name
+    return stepper_root / "sites" / name
 
 
 def site_of(workflow_path: str | None) -> str:

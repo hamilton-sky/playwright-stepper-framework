@@ -134,7 +134,7 @@ class StepRunner:
 
             Empty by default. The runner brings no domain behaviour of its own;
             the web domain supplies its CAPTCHA probe and auto-screenshot
-            through bootstrap/session.py.
+            through domains/web/session.py.
 
         conditions
             The `when` vocabulary this run understands. Core predicates only by

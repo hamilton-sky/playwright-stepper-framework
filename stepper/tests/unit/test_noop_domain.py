@@ -3,7 +3,7 @@ The receipt for docs/universal-runner-plan.md.
 
 The whole plan reduces to one claim: StepRunner runs steps, and "browser" is
 one domain among several rather than the thing the engine is built out of.
-`stepper/sites/_noop/` is a domain with no session worth opening, no hooks, no
+`stepper/domains/noop/` is a domain with no session worth opening, no hooks, no
 resolver and no POMs, and these tests try to falsify the claim against it.
 
 The load-bearing one is test_a_noop_run_never_imports_playwright. It runs in a
@@ -22,15 +22,15 @@ from pathlib import Path
 
 import pytest
 
-from stepper.bootstrap.session import get_domain
+from stepper.domains.web.session import get_domain
 from stepper.engine.interfaces import ExecutionContext, StepConfig
 from stepper.engine.resolvers.null_resolver import NullResolver
 from stepper.engine.runner.step_runner import StepRunner
 from stepper.engine.session import NullSession, SessionAdapter
-from stepper.sites._noop.register import NOOP_DOMAIN
+from stepper.domains.noop.register import NOOP_DOMAIN
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_WORKFLOW  = _REPO_ROOT / "stepper" / "sites" / "_noop" / "workflows" / "noop_smoke.json"
+_WORKFLOW  = _REPO_ROOT / "stepper" / "domains" / "noop" / "workflows" / "noop_smoke.json"
 
 
 # ── The receipt ───────────────────────────────────────────────────────────────
@@ -155,10 +155,10 @@ def test_the_noop_actions_carry_no_pom_machinery():
     _build_pom to forget a resolver in. See plan §4.
     """
     from stepper.engine.glue.glue_action import GlueAction
-    from stepper.sites._noop.pages.noop_page import NoopPage
+    from stepper.domains.noop.actions import NoopActions
 
-    assert NoopPage.domain == "noop"
-    for action in (NoopPage.NoopSetAction(), NoopPage.NoopEchoAction()):
+    assert NoopActions.domain == "noop"
+    for action in (NoopActions.NoopSetAction(), NoopActions.NoopEchoAction()):
         assert not isinstance(action, GlueAction)
         assert not hasattr(action, "_build_pom")
 
@@ -184,10 +184,10 @@ def _steps_from_workflow() -> list[StepConfig]:
 
 async def test_the_shipped_workflow_runs_with_nothing_injected():
     from stepper.engine.actions.factory import build_default_registry
-    from stepper.sites._noop.pages.noop_page import NoopPage
+    from stepper.domains.noop.actions import NoopActions
 
     registry = build_default_registry()
-    NoopPage.register(registry)
+    NoopActions.register(registry)
     reporter = _NullReporter()
 
     session = await NullSession("noop").open()
@@ -204,9 +204,9 @@ async def test_the_shipped_workflow_runs_with_nothing_injected():
 
 
 async def test_noop_set_needs_a_key():
-    from stepper.sites._noop.pages.noop_page import NoopPage
+    from stepper.domains.noop.actions import NoopActions
 
-    result = await NoopPage.NoopSetAction().execute(
+    result = await NoopActions.NoopSetAction().execute(
         None, StepConfig(action="noop_set", extra={}), None, ExecutionContext(),
     )
 
@@ -215,9 +215,9 @@ async def test_noop_set_needs_a_key():
 
 
 async def test_noop_echo_says_when_nothing_is_stored():
-    from stepper.sites._noop.pages.noop_page import NoopPage
+    from stepper.domains.noop.actions import NoopActions
 
-    result = await NoopPage.NoopEchoAction().execute(
+    result = await NoopActions.NoopEchoAction().execute(
         None, StepConfig(action="noop_echo", extra={"key": "absent"}),
         None, ExecutionContext(),
     )

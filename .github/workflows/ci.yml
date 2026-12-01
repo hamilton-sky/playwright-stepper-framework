@@ -151,7 +151,7 @@ jobs:
           STEPPER_DB_PATH: ${{ runner.temp }}/stepper-mixed.db
         run: >
           python stepper/main.py run db_web_mixed
-          --vars "{\"page_url\": \"file://$PWD/stepper/sites/db/fixtures/inventory.html\"}"
+          --vars "{\"page_url\": \"file://$PWD/stepper/domains/db/fixtures/inventory.html\"}"
           --ci
           --ci-output reports/ci-db-web-mixed.json
 

@@ -508,7 +508,7 @@ Site-specific actions (`ol_*`, `sd_*`, `pt_*`) are catalogued in
 
 ### Actions from a non-browser domain
 
-Registered by `stepper/sites/db/register.py`, not by the engine — a domain
+Registered by `stepper/domains/db/register.py`, not by the engine — a domain
 brings its own actions the same way a site does. `page` here is the
 `sqlite3.Connection` the db domain opened:
 
@@ -525,7 +525,7 @@ unresolved one fails the step rather than being written as a literal.
 The db domain also registers one `when` condition, `db_row_exists`. Full tables
 for every site and domain: [.claude/rules/site-actions.md](.claude/rules/site-actions.md).
 
-The **http** domain (`stepper/sites/http/`) checks an app through its API, with
+The **http** domain (`stepper/domains/http/`) checks an app through its API, with
 nothing but the standard library. `page` is a client that sends to
 `STEPPER_HTTP_BASE_URL` and keeps the last answer for the checks:
 
@@ -542,7 +542,7 @@ absent fact: no request yet, a body that is not JSON, a path that is not there.
 A workflow can mix it with `web`: create a record through the UI, then check it
 through the API in the same run.
 
-The **mac** domain (`stepper/sites/mac/`) drives the logged-in user's Mac. `page`
+The **mac** domain (`stepper/domains/mac/`) drives the logged-in user's Mac. `page`
 is a handle whose methods run AppleScript, CoreGraphics mouse events and
 Accessibility lookups in subprocesses:
 
@@ -651,20 +651,20 @@ than the missing variable.
 | `pathly_settings.json` | Read the routing engine into the context — read-only |
 | `pathly_wizard_smoke.json` | The flow wizard end to end |
 
-**db** — `stepper/sites/db/workflows/` · *hermetic, no browser required*
+**db** — `stepper/domains/db/workflows/` · *hermetic, no browser required*
 
 | Workflow | What it showcases |
 |---|---|
 | `db_smoke.json` | SQLite only — seed, read back, assert, gate a step on `db_row_exists` |
 | `db_web_mixed.json` | **A browser session and a database connection in one run**, sharing a context and a report. Hermetic: a `file://` fixture page and a temp database |
 
-**http** — `stepper/sites/http/workflows/` · *hermetic with its fixture, no browser required*
+**http** — `stepper/domains/http/workflows/` · *hermetic with its fixture, no browser required*
 
 | Workflow | What it showcases |
 |---|---|
-| `http_smoke.json` | An API from create to gone — store an id, reuse it in a path, check status and JSON fields. Runs against `stepper/sites/http/fixtures/server.py`, a stdlib todo API on loopback, or any app with the same routes |
+| `http_smoke.json` | An API from create to gone — store an id, reuse it in a path, check status and JSON fields. Runs against `stepper/domains/http/fixtures/server.py`, a stdlib todo API on loopback, or any app with the same routes |
 
-**noop** — `stepper/sites/_noop/workflows/` · *hermetic, not a real site*
+**noop** — `stepper/domains/noop/workflows/` · *hermetic, not a real site*
 
 | Workflow | What it showcases |
 |---|---|
@@ -676,7 +676,7 @@ The two below need an argument, since one takes a path and the other a database:
 python stepper/main.py run db_smoke
 
 python stepper/main.py run db_web_mixed \
-  --vars "{\"page_url\": \"file://$PWD/stepper/sites/db/fixtures/inventory.html\"}"
+  --vars "{\"page_url\": \"file://$PWD/stepper/domains/db/fixtures/inventory.html\"}"
 ```
 
 ---
@@ -910,10 +910,10 @@ PHPTRAVELS_EMAIL=user@phptravels.com PHPTRAVELS_PASSWORD=demouser \
 # db — one with a browser, one without
 python stepper/main.py run db_smoke
 python stepper/main.py run db_web_mixed \
-  --vars "{\"page_url\": \"file://$PWD/stepper/sites/db/fixtures/inventory.html\"}"
+  --vars "{\"page_url\": \"file://$PWD/stepper/domains/db/fixtures/inventory.html\"}"
 
 # http — an API, no browser
-python stepper/sites/http/fixtures/server.py --port 8096 &
+python stepper/domains/http/fixtures/server.py --port 8096 &
 STEPPER_HTTP_BASE_URL=http://127.0.0.1:8096 python stepper/main.py run http_smoke
 ```
 

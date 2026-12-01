@@ -14,8 +14,8 @@ import subprocess
 import sys
 
 from stepper.engine.interfaces import StepConfig
-from stepper.sites.mac import session as mac_session
-from stepper.sites.mac.pages.mac_page import MacPage
+from stepper.domains.mac import session as mac_session
+from stepper.domains.mac.actions import MacActions
 
 
 class _Handle:
@@ -43,19 +43,19 @@ def _run(action, extra):
 
 
 def test_mac_click_is_a_real_mouse_click_not_system_events():
-    result, calls = _run(MacPage.MacClickAction(), {"x": 490, "y": -104})
+    result, calls = _run(MacActions.MacClickAction(), {"x": 490, "y": -104})
     assert result.status == "passed"
     assert calls == [("click", 490, -104)]          # never ("script", "... click at ...")
     assert result.output == {"x": 490, "y": -104, "target": "screen"}
 
 
 def test_mac_click_needs_integer_coordinates():
-    result, calls = _run(MacPage.MacClickAction(), {"x": "left"})
+    result, calls = _run(MacActions.MacClickAction(), {"x": "left"})
     assert result.status == "failed" and calls == []
 
 
 def test_mac_drag_still_goes_through_the_mouse_child():
-    result, calls = _run(MacPage.MacDragAction(), {"x1": 1, "y1": 2, "x2": 3, "y2": 4, "steps": 5})
+    result, calls = _run(MacActions.MacDragAction(), {"x1": 1, "y1": 2, "x2": 3, "y2": 4, "steps": 5})
     assert result.status == "passed"
     assert calls == [("drag", 1, 2, 3, 4, 5)]
 
@@ -72,8 +72,8 @@ def test_the_mouse_child_rejects_bad_arguments_before_touching_coregraphics():
 
 import pytest
 
-from stepper.sites.mac import _ax_child
-from stepper.sites.mac.pages import mac_page
+from stepper.domains.mac import _ax_child
+from stepper.domains.mac import actions as mac_page
 
 
 class _AXHandle(_Handle):
@@ -102,7 +102,7 @@ def _no_sleep(monkeypatch):
 
 def test_click_by_element_label_clicks_its_centre_after_raising_the_app():
     page = _AXHandle({"find": (True, {"cx": 416, "cy": -104, "visible": True, "label": "Learn more"})})
-    r = _run_on(page, MacPage.MacClickAction(), {"app": "Google Chrome", "element": "Learn more"})
+    r = _run_on(page, MacActions.MacClickAction(), {"app": "Google Chrome", "element": "Learn more"})
     assert r.status == "passed", r.error
     assert page.calls == [("click", 416, -104)]
     args = page.ax_calls[0]
@@ -113,20 +113,20 @@ def test_click_by_element_label_clicks_its_centre_after_raising_the_app():
 
 def test_an_element_outside_the_window_is_not_clicked():
     page = _AXHandle({"find": (True, {"cx": 400, "cy": 3000, "visible": False, "label": "Footer"})})
-    r = _run_on(page, MacPage.MacClickAction(), {"element": {"text": "Footer"}})
+    r = _run_on(page, MacActions.MacClickAction(), {"element": {"text": "Footer"}})
     assert r.status == "failed" and "scroll it into view" in r.error
     assert page.calls == []
 
 
 def test_a_missing_element_fails_with_the_lookup_reason():
     page = _AXHandle({"find": (False, "no element labelled 'Nope'")})
-    r = _run_on(page, MacPage.MacClickAction(), {"element": "Nope"})
+    r = _run_on(page, MacActions.MacClickAction(), {"element": "Nope"})
     assert r.status == "failed" and "no element labelled" in r.error
 
 
 def test_window_relative_click_adds_the_window_origin_read_at_run_time():
     page = _AXHandle({"frame": (True, {"x": -270, "y": -914, "w": 1387, "h": 855, "window_title": "Ex"})})
-    r = _run_on(page, MacPage.MacClickAction(),
+    r = _run_on(page, MacActions.MacClickAction(),
                 {"app": "Google Chrome", "relative": "window", "x": 686, "y": 810})
     assert r.status == "passed"
     assert page.calls == [("click", 416, -104)]
@@ -135,13 +135,13 @@ def test_window_relative_click_adds_the_window_origin_read_at_run_time():
 
 def test_raise_false_leaves_the_window_order_alone():
     page = _AXHandle({"frame": (True, {"x": 0, "y": 0, "w": 10, "h": 10})})
-    _run_on(page, MacPage.MacClickAction(), {"relative": "window", "x": 1, "y": 1, "raise": False})
+    _run_on(page, MacActions.MacClickAction(), {"relative": "window", "x": 1, "y": 1, "raise": False})
     assert page.ax_calls[0] == ["frame"]
 
 
 def test_drag_can_be_window_relative_too():
     page = _AXHandle({"frame": (True, {"x": 100, "y": 50, "w": 500, "h": 500})})
-    r = _run_on(page, MacPage.MacDragAction(),
+    r = _run_on(page, MacActions.MacDragAction(),
                 {"relative": "window", "x1": 1, "y1": 2, "x2": 3, "y2": 4, "steps": 2})
     assert r.status == "passed"
     assert page.calls == [("drag", 101, 52, 103, 54, 2)]
@@ -157,14 +157,14 @@ def test_drag_can_be_window_relative_too():
 ])
 def test_keypress_modifiers_and_page_keys(key, extra, expected):
     page = _AXHandle()
-    r = _run_on(page, MacPage.MacKeypressAction(), {"key": key, **extra})
+    r = _run_on(page, MacActions.MacKeypressAction(), {"key": key, **extra})
     assert r.status == "passed", r.error
     assert page.calls[0][1].endswith(expected)
 
 
 def test_keypress_rejects_an_unknown_modifier():
     page = _AXHandle()
-    r = _run_on(page, MacPage.MacKeypressAction(), {"key": "hyper+t"})
+    r = _run_on(page, MacActions.MacKeypressAction(), {"key": "hyper+t"})
     assert r.status == "failed" and "unknown modifier" in r.error
     assert page.calls == []
 
@@ -175,7 +175,7 @@ def test_expect_turns_a_sent_click_into_a_verified_one():
         "frame": (True, {"x": 0, "y": 0, "w": 10, "h": 10}),
         "front": lambda a: (True, {"app": "Chrome", "window_title": next(titles)}),
     })
-    r = _run_on(page, MacPage.MacClickAction(), {
+    r = _run_on(page, MacActions.MacClickAction(), {
         "relative": "window", "x": 1, "y": 1,
         "expect": {"front_app": "Google Chrome", "window_title_contains": "Example Domains", "timeout_s": 5}})
     assert r.status == "passed", r.error
@@ -187,7 +187,7 @@ def test_an_unmet_expectation_fails_the_step_and_says_what_was_seen():
         "frame": (True, {"x": 0, "y": 0, "w": 10, "h": 10}),
         "front": (True, {"app": "Chrome", "window_title": "Example Domain"}),
     })
-    r = _run_on(page, MacPage.MacClickAction(), {
+    r = _run_on(page, MacActions.MacClickAction(), {
         "relative": "window", "x": 1, "y": 1,
         "expect": {"window_title_contains": "IANA", "timeout_s": 0}})
     assert r.status == "failed"

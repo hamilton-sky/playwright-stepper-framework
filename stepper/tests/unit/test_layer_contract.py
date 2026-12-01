@@ -27,6 +27,7 @@ POMS = ROOT / "poms"
 from stepper.bootstrap import discovery  # noqa: E402
 
 COMPONENTS = [c.path for c in discovery.components(ROOT / "stepper")]
+ACTION_FILES = [f for c in discovery.components(ROOT / "stepper") for f in c.action_files]
 
 
 def _component_glob(pattern: str) -> list[Path]:
@@ -74,7 +75,7 @@ def test_no_pom_imports_from_stepper(path):
 # ── Glue → never queries the page with raw selectors ─────────────────────────
 
 def _glue_files():
-    return [p for d in COMPONENTS for p in _py_files(d) if p.parent.name == "pages"]
+    return list(ACTION_FILES)
 
 
 def _raw_page_queries(path: Path) -> list[str]:
@@ -110,14 +111,13 @@ def _workflows():
 
 def _site_prefixes() -> set[str]:
     prefixes = set()
-    for site_dir in COMPONENTS:
-        for glue in site_dir.glob("pages/*.py"):
-            for node in ast.walk(ast.parse(glue.read_text(encoding="utf-8"))):
-                if (isinstance(node, ast.Assign)
-                        and any(isinstance(t, ast.Name) and t.id in ("action_prefix", "site") for t in node.targets)
-                        and isinstance(node.value, ast.Constant)
-                        and isinstance(node.value.value, str)):
-                    prefixes.add(node.value.value + "_")
+    for glue in ACTION_FILES:
+        for node in ast.walk(ast.parse(glue.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Assign)
+                    and any(isinstance(t, ast.Name) and t.id in ("action_prefix", "site") for t in node.targets)
+                    and isinstance(node.value, ast.Constant)
+                    and isinstance(node.value.value, str)):
+                prefixes.add(node.value.value + "_")
     return prefixes
 
 
@@ -129,7 +129,7 @@ def _site_action_names() -> set[str]:
     check keyed only on the prefix would let that action carry selectors.
     """
     names = set()
-    for glue in _component_glob("pages/*.py"):
+    for glue in ACTION_FILES:
         for node in ast.walk(ast.parse(glue.read_text(encoding="utf-8"))):
             if (isinstance(node, ast.Assign)
                     and any(isinstance(t, ast.Name) and t.id == "action_name" for t in node.targets)

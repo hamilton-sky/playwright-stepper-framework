@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from stepper.engine.browser.anti_detection import _DEFAULT_UA, AntiDetection
+from stepper.domains.web.anti_detection import _DEFAULT_UA, AntiDetection
 
 
 @pytest.fixture(autouse=True)

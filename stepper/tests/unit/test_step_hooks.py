@@ -20,9 +20,8 @@ import pytest
 from stepper.engine.interfaces import (
     ActionFactory, ActionStrategy, StepConfig, StepResult,
 )
-from stepper.engine.runner.hooks import (
-    CaptchaHook, ScreenshotHook, StepHook, default_web_hooks,
-)
+from stepper.domains.web.hooks import CaptchaHook, ScreenshotHook, default_web_hooks
+from stepper.engine.runner.hooks import StepHook
 from stepper.engine.runner.step_runner import StepRunner
 
 
@@ -273,7 +272,7 @@ def test_omitting_hooks_installs_none(reporter):
 
 
 def test_the_web_domain_is_where_the_browser_pair_comes_from():
-    from stepper.bootstrap.session import get_domain
+    from stepper.domains.web.session import get_domain
 
     installed = [type(h) for h in get_domain("web").hooks(None)]
 

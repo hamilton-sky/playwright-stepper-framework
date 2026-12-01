@@ -27,7 +27,7 @@ process.stdin.on('end', () => {
           '     CORRECT:   self._build_pom(LoginPage, driver, url, page=page, resolver=resolver, behaviour=behaviour)',
           '     WRONG:     LoginPage(driver, url)  ← resolver cascade never fires',
           '  2. No raw page.locator("css") calls — selectors belong in POM Locator objects',
-          '  3. action_name must match the "action" key in workflow JSON and start with site prefix',
+          '  3. action_name must match the "action" key in workflow JSON and start with the action_prefix',
           '  4. Implement _execute(self, page, step, resolver, context, behaviour=None) — never override execute()',
           'See .claude/rules/glue-layer.md for the full rule set.'
         ].join('\n')
@@ -36,7 +36,7 @@ process.stdin.on('end', () => {
     }
 
     // Workflow JSON edited
-    if (/stepper\/sites\/[^/]+\/workflows\/[^/]+\.json$/.test(normalized)) {
+    if (/stepper\/(sites|domains)\/[^/]+\/workflows\/[^/]+\.json$/.test(normalized)) {
       const msg = JSON.stringify({
         systemMessage: [
           'Workflow JSON edited. Self-check:',

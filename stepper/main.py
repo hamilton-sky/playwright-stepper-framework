@@ -36,8 +36,8 @@ from stepper.bootstrap.settings  import load_env, load_run_settings  # noqa: F40
 from stepper.bootstrap.infra     import build_resolver, register_all_sites
 from stepper.bootstrap.discovery import SHARED, component_dir, components, site_of
 from stepper.bootstrap.reporting import build_reporters, serve_allure
-from stepper.bootstrap.session   import (DomainNotReadyError, domain_names,
-                                         get_domain)
+import stepper.domains.web.session  # noqa: F401  (importing it registers the "web" domain)
+from stepper.engine.domain       import DomainNotReadyError, domain_names, get_domain
 from stepper.engine.session      import SessionSet
 
 from stepper.engine.actions.factory      import build_default_registry
@@ -167,7 +167,7 @@ class RunConfig:
     ci: bool = False
     ci_output: str | None = None
     #: Which domain opens this run's session. Every shipped site is a browser
-    #: site; a non-web workflow names its own. See bootstrap/session.py.
+    #: site; a non-web workflow names its own. See engine/domain.py.
     domain: str = "web"
 
     def __post_init__(self) -> None:

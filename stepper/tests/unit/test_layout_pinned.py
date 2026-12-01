@@ -21,7 +21,7 @@ STEPPER = Path(__file__).resolve().parents[2]
 
 #: Every folder that plugs into the runner.
 EXPECTED_COMPONENTS = {
-    "_noop", "db", "http", "mac",
+    "noop", "db", "http", "mac",
     "openlibrary", "pathly", "phptravels", "saucedemo", "ti",
 }
 

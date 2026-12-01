@@ -701,7 +701,7 @@ def run_cli(pipeline, argv: list[str] | None = None) -> int:
     # Imported here rather than reached for through `pipeline`: an exception
     # class is not part of the injected pipeline's surface, and every test
     # double would otherwise have to carry one.
-    from stepper.bootstrap.session import DomainNotReadyError
+    from stepper.engine.domain import DomainNotReadyError
 
     try:
         return args.func(args, pipeline)

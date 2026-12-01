@@ -36,7 +36,7 @@ the signature (self, page, step, resolver, context, behaviour=None).
 
 That rule is about POMs, so it is a web rule. A domain with no selectors has
 no POM layer and its actions subclass ActionStrategy directly — see
-stepper/sites/_noop/ and docs/universal-runner-plan.md §4.
+stepper/domains/noop/ and docs/universal-runner-plan.md §4.
 """
 
 from __future__ import annotations

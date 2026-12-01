@@ -91,17 +91,18 @@ Four things that used to be global are now per-domain — the session, the hooks
 `ExecutionContext` is shared by every step of every domain. That is how a value a
 browser step scraped reaches a database step in the same run.
 
-A domain declares itself from its own folder. `register_all_sites` globs
-`sites/*/register.py`, so **no central file lists the domains** and adding one edits
+A domain declares itself from its own folder. `register_all_sites` finds every
+`domains/*/register.py` and `sites/*/register.py` through `bootstrap/discovery.py`,
+so **no central file lists the domains** and adding one edits
 nothing outside its own directory:
 
 ```python
-# stepper/sites/db/register.py
+# stepper/domains/db/register.py
 DB_DOMAIN = Domain(name="db", session=SqliteSession, hooks=no_hooks,
                    shared=no_shared, conditions=db_conditions, preflight=db_preflight)
 
 def register(registry, screenshots_dir=None) -> None:
-    DbPage.register(registry)
+    DbActions.register(registry)
     register_domain(DB_DOMAIN)
 ```
 
@@ -148,10 +149,11 @@ poms/                          POM layer — no dependency on stepper/
 stepper/
 ├── main.py                    CLI entry — RunConfig, prepare_run (plan + validate,
 │                              no browser), build_pipeline, execute
-├── bootstrap/                 .env loading, infra and reporter wiring
-├── engine/
+├── bootstrap/                 discovery, settings, site registration, reporter wiring
+├── engine/                    Imports no domain and no site
 │   ├── interfaces.py          ActionStrategy, ResolverStrategy, ReporterStrategy,
 │   │                          StepConfig, StepResult, ExecutionContext
+│   ├── domain.py              Domain contract + registry
 │   ├── actions/               The 23 engine actions, grouped by what they do
 │   │   ├── factory.py         ActionRegistry + build_default_registry()
 │   │   ├── basic.py           navigate, click, fill, hover, select, wait,
@@ -168,13 +170,16 @@ stepper/
 │   │                          ai_pick_resolver.py, shadow_runner.py
 │   ├── healer/                dom_snapshot.py, ai_healer.py, heal_cache.py,
 │   │                          visual_bridge.py, annotator.py
-│   ├── runner/                step_runner.py, when_eval.py
+│   ├── runner/                step_runner.py, hooks.py (StepHook), when_eval.py
 │   ├── planner/               JSON + AI planners, schema extraction, validation
 │   ├── reporter/              Console, JSON, Allure, Composite
 │   ├── glue/                  PageModule ABC + GlueAction base
 │   ├── ai/                    Provider chain (Groq → Gemini → Claude)
-│   └── browser/               human_behaviour.py, anti_detection.py
-├── sites/<site>/
+│   └── browser/               human_behaviour.py (part of the action contract)
+├── domains/<domain>/          web, db, http, mac, noop — register.py, session.py,
+│                              actions.py (web: launch.py, hooks.py, conditions.py,
+│                              anti_detection.py instead)
+├── sites/<site>/              Apps on the web domain
 │   ├── pages/                 Glue — wraps POMs into named actions
 │   ├── workflows/*.json       Declarative flows
 │   └── register.py            Wires the site's PageModules into the registry

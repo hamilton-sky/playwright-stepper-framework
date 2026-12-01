@@ -4,11 +4,11 @@ engine/domain.py — what a domain is, and the registry of them.
 A domain is a kind of session a run acts on: a browser, a SQLite connection,
 an HTTP API, the user's Mac. The engine owns the contract; each domain's own
 package registers itself with ``register_domain``. The web domain is
-registered by ``stepper/bootstrap/session.py``, alongside its session adapter.
+registered by ``stepper/domains/web/session.py``, alongside its session adapter.
 
 This module used to be the top half of ``bootstrap/session.py``, which meant
 every non-browser domain imported its contract from the module that launches
-browsers. ``bootstrap/session.py`` still re-exports every name here.
+browsers. That module (now ``domains/web/session.py``) still re-exports every name here.
 """
 
 from __future__ import annotations

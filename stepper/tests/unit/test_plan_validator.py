@@ -527,7 +527,7 @@ def test_ensure_login_bodies_are_walked_too():
 # happens before a session is opened.
 
 def _conditions():
-    from stepper.engine.browser.conditions import web_conditions
+    from stepper.domains.web.conditions import web_conditions
     return web_conditions()
 
 

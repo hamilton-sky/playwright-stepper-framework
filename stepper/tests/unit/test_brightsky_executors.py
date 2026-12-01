@@ -426,7 +426,7 @@ async def test_pipeline_leaves_no_temp_file_behind(pipeline):
 
 
 async def test_pipeline_a_domain_that_is_not_ready_propagates_before_anything_opens(pipeline):
-    from stepper.bootstrap.session import DomainNotReadyError
+    from stepper.domains.web.session import DomainNotReadyError
 
     pipeline.raise_in = "prepare_run"
 
