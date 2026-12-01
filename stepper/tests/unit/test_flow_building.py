@@ -121,7 +121,7 @@ def test_each_problem_has_its_code(step, code, registry):
 
 def test_a_reference_is_accepted_for_any_type(registry):
     flow = {"steps": [{"action": "db_assert_count", "description": "d",
-                       "extra": {"sql": "SELECT 1", "expected": "{{n}}"}}]}
+                       "extra": {"sql": "SELECT COUNT(*) FROM t", "expected": "{{n}}"}}]}
     assert check_flow(flow, registry) == []
 
 

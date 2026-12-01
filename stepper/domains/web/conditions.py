@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 async def url_contains(session, fragment, context: ExecutionContext) -> bool:
-    """True when the page's current URL contains `fragment`."""
+    """True when the page's current URL contains the fragment: "/checkout-complete"."""
     current = session.url
     result  = fragment in current
     logger.debug(f"when.url_contains({fragment!r} in {current!r}) → {result}")
@@ -33,7 +33,7 @@ async def url_contains(session, fragment, context: ExecutionContext) -> bool:
 
 async def element_exists(session, selector, context: ExecutionContext) -> bool:
     """
-    True when at least one element matches `selector`.
+    True when at least one element matches the CSS selector: "input[name='username']".
 
     Fails CLOSED: a selector that raises skips the step. That makes a code
     defect here look exactly like a condition that was legitimately false,

@@ -85,7 +85,12 @@ class PlanValidator:
             if not step.description:
                 step_errors.append("missing 'description'")
 
-            if conditions is not None:
+            if conditions is not None and step.when is not None \
+                    and not isinstance(step.when, dict):
+                step_errors.append(
+                    f"when must be an object such as {{\"context_key_exists\": \"name\"}}; "
+                    f"got {type(step.when).__name__}")
+            elif conditions is not None:
                 for bad_key in _unknown_conditions(step, conditions):
                     saw_unknown_condition = True
                     step_errors.append(
@@ -237,6 +242,9 @@ def _sub_step_errors(action_name, extra, known: list[str],
                 found.append((f"sub-step '{label}': missing 'description'", False))
 
             if isinstance(action, str) and action in known:
+                problem = _sub_step_problem(registry, action_name, action)
+                if problem:
+                    found.append((f"sub-step '{label}': {problem}", False))
                 found.extend((f"sub-step '{label}': {m}", False) for m in _param_errors(
                     registry, action, _extra_of(raw), raw.get("element") or None,
                     raw.get("domain")))
@@ -245,11 +253,24 @@ def _sub_step_errors(action_name, extra, known: list[str],
     return found
 
 
-def _extra_of(raw: dict) -> dict:
-    """A raw step's extra, as dict_to_step_config builds it."""
+def _sub_step_problem(registry, parent_name, child_name) -> str | None:
+    from stepper.engine.flowcheck import sub_step_problem
+    try:
+        return sub_step_problem(registry.create(parent_name),
+                                registry.create(child_name), child_name)
+    except Exception:
+        return None
+
+
+def _extra_of(raw: dict):
+    """
+    A raw step's extra, as dict_to_step_config builds it. A non-object extra
+    is returned as it is, so the check reports it rather than every required
+    param as missing.
+    """
     from stepper.engine.flowcheck import TOP_LEVEL
     if "extra" in raw:
-        return raw["extra"] if isinstance(raw["extra"], dict) else {}
+        return raw["extra"]
     return {k: v for k, v in raw.items() if k not in TOP_LEVEL}
 
 
@@ -259,7 +280,8 @@ def _param_errors(registry, action_name, extra, element, domain) -> list[str]:
         action = registry.create(action_name)
     except Exception:
         return []
-    return [i.message for i in step_issues(action, action_name, extra=extra or {},
+    return [i.message for i in step_issues(action, action_name,
+                                           extra={} if extra is None else extra,
                                            element=element or None, domain=domain)
             if i.severity == "error"]
 

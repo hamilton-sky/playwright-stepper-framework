@@ -4,7 +4,7 @@ stepper/book — one entry point that explains everything an agent needs to buil
     book()                   → contents: live status, domains, components, chapters
     book("start-here")       → the five rules and the chapter table
     book("block/sd_checkout") or book("sd_checkout")  → one block, generated
-    book("domain/db"), book("site/saucedemo"), book("types")
+    book("domain/db"), book("site/saucedemo"), book("types"), book("conditions")
     book("recipes"), book("recipe/api_check"), book("errors"), book("rules")
 
 Hand-written chapters are markdown under chapters/ and recipe skeletons are
@@ -45,7 +45,7 @@ def recipes() -> dict[str, dict]:
 def chapter_ids(catalog: dict | None = None) -> list[str]:
     from stepper.engine.catalog import build_catalog
     cat = catalog or build_catalog()
-    ids = ["contents", "start-here", "rules", "types", "recipes", "errors"]
+    ids = ["contents", "start-here", "rules", "types", "conditions", "recipes", "errors"]
     ids += [f"domain/{d}" for d in cat["domains"] if d != "any"]
     ids += [f"site/{c}" for c in _components(cat, "site")]
     ids += [f"recipe/{r}" for r in recipes()]
@@ -65,6 +65,8 @@ def book(chapter: str | None = None) -> str:
         return (_CHAPTERS / f"{cid}.md").read_text(encoding="utf-8")
     if cid == "types":
         return _types(cat)
+    if cid in ("conditions", "when"):
+        return _conditions(cat)
     if cid == "recipes":
         return _recipes()
 
@@ -104,11 +106,15 @@ def _contents(cat: dict) -> str:
             "| `start-here` | the five rules, and which chapter to read when |",
             "| `rules` | what a workflow and a step look like |",
             "| `types` | every param type |",
+            "| `conditions` | every `when` condition, by domain |",
             "| `recipes` | working skeletons to start from |",
             "| `errors` | every issue code validate_flow returns |",
             "| `domain/<name>` | " + ", ".join(f"`{d}`" for d in cat["domains"] if d != "any") + " |",
             "| `site/<name>` | " + ", ".join(f"`{c}`" for c in _components(cat, "site")) + " |",
-            "| `block/<name>` | any block name, e.g. `block/sd_checkout` |"]
+            "| `block/<name>` | any block name, e.g. `block/sd_checkout` |",
+            "", "Tools: `book`, `find_blocks`, `make_step`, `validate_flow`, `save_flow` — "
+            "over MCP (`python -m stepper mcp`), the CLI or `stepper.agent_api`. "
+            "`start-here` has the table."]
     return "\n".join(out) + "\n"
 
 
@@ -123,6 +129,22 @@ def _types(cat: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def _conditions(cat: dict) -> str:
+    out = ["# Conditions", "",
+           "A step's `when` decides whether it runs: false skips it (status `skipped`). "
+           "It is always an object whose key names a condition. A condition from a "
+           "domain is available only when some step of the flow acts on that domain; "
+           "the core ones and the combinators work everywhere.", "",
+           "```json", json.dumps({"action": "ol_add_to_shelf", "description": "Shelve them",
+                                  "when": {"context_key_exists": "collected_items"}}, indent=2),
+           "```", "", "| condition | domain | true when |", "|---|---|---|"]
+    for name, c in cat["conditions"].items():
+        out.append(f"| `{name}` | {c['domain'] or 'any'} | {c['doc']} |")
+    out += ["", "An unknown name is an error (`unknown_condition`), never a silent skip: "
+            "a guard that is misspelled must not quietly run the step it guards."]
+    return "\n".join(out) + "\n"
+
+
 def _param_rows(block: dict) -> list[str]:
     if not block["params"]:
         return ["Takes no params: leave `extra` out."]
@@ -132,7 +154,10 @@ def _param_rows(block: dict) -> list[str]:
         default = f"`{json.dumps(p['default'])}`" if "default" in p else ""
         doc = p.get("doc", "")
         if p.get("enum"):
-            doc += " One of " + ", ".join(f"`{e}`" for e in p["enum"]) + "."
+            doc += " One of " + ", ".join(f"`{json.dumps(e)}`" for e in p["enum"]) + (
+                ", in any case." if p.get("ignore_case") else ".")
+        if p.get("rule"):
+            doc += (" Should " if p.get("rule_severity") == "warning" else " Must ") + p["rule"] + "."
         if p.get("aliases"):
             doc += " Also spelled " + ", ".join(f"`{a}`" for a in p["aliases"]) + "."
         rows.append(f"| `{p['name']}` | `{p['type']}` | {req} | {default} | {doc} |")
@@ -143,7 +168,9 @@ def _block(b: dict, cat: dict) -> str:
     where = b["domain"] or "any domain"
     out = [f"# {b['name']}", "", b["summary"], "",
            f"- **domain:** `{where}` · **from:** {b['kind']} `{b['component']}`"
-           + (" · read-only (safe inside `parallel`)" if b["read_only"] else ""),
+           + (" · read-only (safe inside `parallel`)"
+              if b["read_only"] and b["domain"] in ("web", None) else
+              " · read-only" if b["read_only"] else ""),
            ]
     if b["aliases"]:
         out.append(f"- **also named:** {', '.join(f'`{a}`' for a in b['aliases'])}")

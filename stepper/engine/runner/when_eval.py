@@ -136,6 +136,14 @@ class ConditionRegistry:
         """Every recognised key, combinators included."""
         return sorted([*self._evaluators, *COMBINATORS])
 
+    def describe(self) -> dict[str, dict]:
+        """name -> {domain, doc}: the first paragraph of each evaluator's docstring."""
+        out = {}
+        for name, (evaluator, domain) in self._evaluators.items():
+            doc = (evaluator.__doc__ or "").strip().split("\n\n")[0]
+            out[name] = {"domain": domain, "doc": " ".join(doc.split())}
+        return out
+
     def __contains__(self, name: object) -> bool:
         return name in self._evaluators or name in COMBINATORS
 
@@ -218,25 +226,29 @@ class ConditionRegistry:
 # None of these touches `session`: that is what makes them core.
 
 async def _context_equals(session, spec, context: ExecutionContext) -> bool:
+    """True when a stored value equals `value`: {"key": "status", "value": "done"}."""
     return context.get(spec.get("key", "")) == spec.get("value")
 
 
 async def _context_key_exists(session, spec, context: ExecutionContext) -> bool:
-    """Exists AND is non-empty — None, [], 0 and "" all skip the step."""
+    """True when the key is stored AND non-empty — None, [], 0 and "" are false: "collected_items"."""
     return bool(context.get(spec))
 
 
 async def _context_greater_than(session, spec, context: ExecutionContext) -> bool:
+    """True when a stored number is above `value` (missing counts as 0): {"key": "gap", "value": 0}."""
     actual = context.get(spec.get("key", ""), 0)
     return (actual if actual is not None else 0) > spec.get("value", 0)
 
 
 async def _context_less_than(session, spec, context: ExecutionContext) -> bool:
+    """True when a stored number is below `value` (missing counts as 0): {"key": "count", "value": 10}."""
     actual = context.get(spec.get("key", ""), 0)
     return (actual if actual is not None else 0) < spec.get("value", 0)
 
 
 async def _context_between(session, spec, context: ExecutionContext) -> bool:
+    """True when min <= the stored number <= max, ends included: {"key": "count", "min": 2, "max": 8}."""
     actual = context.get(spec.get("key", ""), 0)
     actual = actual if actual is not None else 0
     return spec.get("min", 0) <= actual <= spec.get("max", 0)

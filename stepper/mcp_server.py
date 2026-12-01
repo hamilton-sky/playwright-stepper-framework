@@ -28,7 +28,7 @@ TOOLS = {
              "Read a chapter of the Stepper book (markdown). Use when: starting out "
              "(no argument gives the contents; 'start-here' gives the five rules), or "
              "before using a block ('block/<name>' or just the name), a domain "
-             "('domain/db'), a site ('site/saucedemo'), 'types', 'recipes', "
+             "('domain/db'), a site ('site/saucedemo'), 'types', 'conditions' (for when), 'recipes', "
              "'recipe/<name>', 'errors'. Pitfalls: chapter ids are case-sensitive; an "
              "unknown id returns suggestions, not an error."),
     "find_blocks": (agent_api.find_blocks,

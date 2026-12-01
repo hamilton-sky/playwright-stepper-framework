@@ -22,7 +22,7 @@ from __future__ import annotations
 import difflib
 from dataclasses import asdict, dataclass, field
 
-from stepper.engine.params import MISSING, SELECTOR_KEYS, STEP_FIELDS, find_param
+from stepper.engine.params import MISSING, SELECTOR_KEYS, STEP_FIELDS, as_json, find_param
 
 #: Top-level step keys `dict_to_step_config` reads. Anything else at the top of
 #: a step that also has an `extra` is dropped on the floor at run time.
@@ -49,6 +49,45 @@ class Issue:
 
 def _close(name: str, options, n: int = 3) -> list[str]:
     return difflib.get_close_matches(name, list(options), n=n, cutoff=0.6)
+
+
+def _suggest_params(key: str, params) -> list[str]:
+    """
+    The declared params `key` was probably meant to be, by canonical name.
+
+    A close spelling of an alias suggests the param itself, so `zip_code`
+    suggests `zip`, not whatever alias happened to be nearest. A key that
+    contains a param's name, or is contained in it, counts too: difflib alone
+    misses `zip_code` -> `zip`, whose ratio is too low.
+    """
+    by_name = {n: p.name for p in params for n in p.names}
+    found = _close(key, by_name, n=5)
+    low = key.lower()
+    found += [n for n in by_name
+              if len(n) >= 3 and n != low and (n in low or (len(low) >= 3 and low in n))]
+    return list(dict.fromkeys(by_name[n] for n in found))[:3]
+
+
+def sub_step_problem(parent, child, child_name: str) -> str | None:
+    """
+    Why `child` may not run as a sub-step of `parent`, or None.
+
+    Only a dispatcher with `sub_steps_read_only` (parallel) restricts its
+    sub-steps: they run side by side, so each must be read_only and act on
+    the dispatcher's own domain or none. Shared by check_steps and
+    PlanValidator, so `validate`, `validate --json` and `run` agree.
+    """
+    if not getattr(parent, "sub_steps_read_only", False):
+        return None
+    pname = getattr(parent, "action_name", "this block")
+    if not getattr(child, "read_only", False):
+        return (f"{child_name} changes state, and {pname} runs only read-only "
+                "blocks side by side")
+    own, theirs = getattr(parent, "domain", None), getattr(child, "domain", None)
+    if theirs not in (own, None):
+        return (f"{child_name} acts on domain '{theirs}', and {pname} hands every "
+                f"sub-step a '{own}' session")
+    return None
 
 
 def _is_glue(action) -> bool:
@@ -111,7 +150,7 @@ def step_issues(action, name: str, *, extra: dict, element: dict | None = None,
                                     "selectors live in the POM's Locators, never in a flow",
                                     fix=f"remove '{key}'", see="rules"))
                 continue
-            close = _close(key, declared)
+            close = _suggest_params(key, params)
             msg = (f"{name} has no param '{key}'" +
                    (f" — did you mean {', '.join(repr(c) for c in close)}?" if close else
                     (f"; it takes {', '.join(sorted(declared))}" if declared
@@ -136,10 +175,16 @@ def step_issues(action, name: str, *, extra: dict, element: dict | None = None,
                 code = "bad_enum" if p.enum and "one of" in why else "bad_type"
                 issues.append(Issue(f"{ex_path}.{n}", code,
                                     f"{name}: extra.{n} {why}",
-                                    fix=(f"use one of {', '.join(map(repr, p.enum))}"
-                                         if p.enum else f"give a {p.type}"),
+                                    fix=(f"use one of {', '.join(map(as_json, p.enum))}"
+                                         if p.enum else f"give a value of type {p.type}"),
                                     did_you_mean=_close(str(extra[n]), map(str, p.enum))
                                     if p.enum else [], see=see))
+                continue
+            broken = p.check_rule(extra[n])
+            if broken:
+                issues.append(Issue(f"{ex_path}.{n}", "bad_value",
+                                    f"{name}: extra.{n} {broken}",
+                                    severity=p.rule_severity, fix=p.rule_doc, see=see))
     for group, members in groups.items():
         if not any(given for _, given in members):
             names = [p.name for p, _ in members]
@@ -149,8 +194,15 @@ def step_issues(action, name: str, *, extra: dict, element: dict | None = None,
     return issues
 
 
-def check_steps(steps, registry, path: str = "steps") -> list[Issue]:
-    """Every problem in a list of raw step dicts, sub-steps included."""
+def check_steps(steps, registry, path: str = "steps", conditions=None,
+                parent=None) -> list[Issue]:
+    """
+    Every problem in a list of raw step dicts, sub-steps included.
+
+    `conditions` is the ConditionRegistry `when` clauses are checked against;
+    None skips that check. `parent` is the dispatcher these steps are the
+    sub-steps of, if any.
+    """
     from stepper.engine.planner.domains import body_of
 
     issues: list[Issue] = []
@@ -185,6 +237,8 @@ def check_steps(steps, registry, path: str = "steps") -> list[Issue]:
             issues.append(Issue(f"{where}.description", "missing_description",
                                 "step has no 'description'",
                                 fix="say in words what the step does", see="rules"))
+        if conditions is not None and "when" in raw:
+            issues.extend(condition_issues(raw["when"], conditions, f"{where}.when"))
         if "extra" in raw:
             for key in raw:
                 if key not in TOP_LEVEL:
@@ -198,17 +252,116 @@ def check_steps(steps, registry, path: str = "steps") -> list[Issue]:
         if not name:
             continue
         action = registry.create(name)
-        extra = body_of(raw)
-        if "extra" not in raw:
-            extra = {k: v for k, v in raw.items() if k not in TOP_LEVEL}
+        if parent is not None:
+            why = sub_step_problem(parent, action, name)
+            if why:
+                issues.append(Issue(f"{where}.action", "not_allowed_here", why,
+                                    fix="move this step out of the "
+                                        f"{parent.action_name} block",
+                                    see=f"block/{parent.action_name}"))
+        # A non-object extra is reported as such, not as every required param missing.
+        extra = raw["extra"] if "extra" in raw else \
+            {k: v for k, v in raw.items() if k not in TOP_LEVEL}
         issues.extend(step_issues(action, name, extra=extra,
                                   element=raw.get("element") or None,
                                   domain=raw.get("domain"), path=where))
+        extra = body_of(raw)
         for key in getattr(action, "sub_step_keys", ()) or ():
             if key in extra:
                 prefix = f"{where}.extra.{key}" if "extra" in raw else f"{where}.{key}"
-                issues.extend(check_steps(extra[key], registry, prefix))
+                issues.extend(check_steps(extra[key], registry, prefix,
+                                          conditions, parent=action))
     return issues
+
+
+def condition_issues(when, conditions, path: str) -> list[Issue]:
+    """Unknown keys in a `when` clause, each with the conditions it may have meant."""
+    # The evaluator looks condition names up *in* the clause, so a string clause
+    # is substring-matched and then indexed — it fails the step at run time.
+    if not isinstance(when, dict):
+        return [Issue(path, "bad_type", "when must be an object such as "
+                      "{\"context_key_exists\": \"name\"}", see="conditions")]
+    out = []
+    elsewhere = _condition_domains()
+    for key in conditions.unknown_keys(when):
+        if elsewhere.get(key):
+            d = elsewhere[key]
+            out.append(Issue(path, "unknown_condition",
+                             f"'{key}' is a {d}-domain condition, and no step in this "
+                             f"flow acts on {d}, so the run has no {d} session to ask",
+                             fix=f"add a {d} step, or use a context_* condition",
+                             see="conditions"))
+            continue
+        close = _close(key, conditions.names())
+        if not close:
+            near = _close(key, elsewhere)
+            if near:
+                d = elsewhere[near[0]]
+                out.append(Issue(path, "unknown_condition",
+                                 f"unknown when-condition '{key}' — '{near[0]}' is close, "
+                                 f"but it is a {d}-domain condition and no step in this "
+                                 f"flow acts on {d}",
+                                 fix=f"add a {d} step, or use a context_* condition",
+                                 did_you_mean=near[:1], see="conditions"))
+                continue
+        out.append(Issue(path, "unknown_condition",
+                         f"unknown when-condition '{key}'" +
+                         (f" — did you mean {', '.join(repr(c) for c in close)}?"
+                          if close else ""),
+                         fix=f"use '{close[0]}'" if close else "see the conditions chapter",
+                         did_you_mean=close, see="conditions"))
+    return out
+
+
+def _condition_domains() -> dict[str, str]:
+    """Every domain condition's name -> its domain, across all registered domains."""
+    from stepper.engine.domain import domain_names, get_domain
+    found: dict[str, str] = {}
+    for name in domain_names():
+        try:
+            for cname, info in get_domain(name).conditions().describe().items():
+                if info["domain"]:
+                    found.setdefault(cname, info["domain"])
+        except Exception:
+            continue
+    return found
+
+
+def flow_conditions(steps, registry):
+    """
+    The `when` vocabulary a run of these steps has: the core conditions plus
+    those of every domain the steps act on — main.plan_conditions' rule, read
+    off raw step dicts. A flow of only session-free steps runs on the web
+    domain by default, so it gets web's.
+    """
+    from stepper.engine.domain import get_domain
+    from stepper.engine.runner.when_eval import core_conditions
+
+    merged = core_conditions()
+    for name in sorted(_domains_of(steps, registry) or {"web"}):
+        try:
+            merged.extend(get_domain(name).conditions())
+        except Exception:
+            continue                        # unregistered domain — reported elsewhere
+    return merged
+
+
+def _domains_of(steps, registry) -> set[str]:
+    from stepper.engine.planner.domains import body_of
+    found: set[str] = set()
+    for raw in steps if isinstance(steps, list) else []:
+        if not isinstance(raw, dict) or not isinstance(raw.get("action"), str):
+            continue
+        try:
+            action = registry.create(raw["action"])
+        except Exception:
+            continue
+        if getattr(action, "domain", None):
+            found.add(action.domain)
+        body = body_of(raw)
+        for key in getattr(action, "sub_step_keys", ()) or ():
+            found |= _domains_of(body.get(key), registry)
+    return found
 
 
 def check_flow(flow, registry=None) -> list[Issue]:
@@ -220,7 +373,7 @@ def check_flow(flow, registry=None) -> list[Issue]:
         from stepper.engine.catalog import full_registry
         registry = full_registry()
     if isinstance(flow, list):
-        return check_steps(flow, registry)
+        return check_steps(flow, registry, conditions=flow_conditions(flow, registry))
     if not isinstance(flow, dict):
         return [Issue("", "not_a_flow", "a workflow is an object with 'steps'")]
     issues: list[Issue] = []
@@ -239,7 +392,8 @@ def check_flow(flow, registry=None) -> list[Issue]:
         return issues
     if isinstance(flow["steps"], list) and not flow["steps"]:
         issues.append(Issue("steps", "no_steps", "'steps' is empty"))
-    issues.extend(check_steps(flow["steps"], registry))
+    issues.extend(check_steps(flow["steps"], registry,
+                              conditions=flow_conditions(flow["steps"], registry)))
     return issues
 
 
@@ -247,4 +401,5 @@ def errors(issues: list[Issue]) -> list[Issue]:
     return [i for i in issues if i.severity == "error"]
 
 
-__all__ = ["Issue", "step_issues", "check_steps", "check_flow", "errors", "MISSING"]
+__all__ = ["Issue", "step_issues", "check_steps", "check_flow", "condition_issues",
+           "flow_conditions", "sub_step_problem", "errors", "MISSING"]

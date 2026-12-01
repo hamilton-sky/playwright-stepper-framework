@@ -54,6 +54,27 @@ def _words(text: str) -> list[str]:
     return [w for w in re.split(r"[^a-z0-9]+", text.lower()) if len(w) > 1]
 
 
+#: Words that say nothing about which block is meant.
+_STOP = frozenset("""a an and are as at be by do for from get go has in into is it its
+    of on or the then to up use with my me i want need should can step steps flow""".split())
+
+
+def _query_words(query: str) -> list[str]:
+    """The words that pick a block, with "log in" / "sign in" read as one word."""
+    words = _words(query)
+    joined: list[str] = []
+    i = 0
+    while i < len(words):
+        pair = words[i] + words[i + 1] if i + 1 < len(words) else ""
+        if pair in ("login", "logout", "signin", "signout", "setup", "checkout"):
+            joined.append(pair)
+            i += 2
+            continue
+        joined.append(words[i])
+        i += 1
+    return list(dict.fromkeys(w for w in joined if w not in _STOP))
+
+
 def find_blocks(query: str = "", domain: str | None = None,
                 component: str | None = None, limit: int = 15) -> dict:
     """
@@ -64,7 +85,7 @@ def find_blocks(query: str = "", domain: str | None = None,
     if domain and domain not in cat["domains"]:
         return {"blocks": [], "error": f"no domain '{domain}'",
                 "domains": [d for d in cat["domains"]]}
-    words = _words(query)
+    words = _query_words(query)
     scored = []
     for b in cat["blocks"].values():
         if domain and (b["domain"] or "any") != domain:
@@ -74,20 +95,47 @@ def find_blocks(query: str = "", domain: str | None = None,
         name_words = set(_words(b["name"])) | {w for a in b["aliases"] for w in _words(a)}
         summary = set(_words(b["summary"]))
         rest = set(_words(b["doc"])) | {w for p in b["params"] for w in _words(p["name"])}
-        score = 0
+        # A word in the name is worth most; then the summary, then the rest.
+        # Each further query word the block answers adds a bonus, so a block
+        # matching two words outranks one matching a single word twice over.
+        score, matched, hits = 0, 0, set()
         for w in words:
+            hit = 0
             if w in name_words:
-                score += 5
-            elif any(n.startswith(w) for n in name_words):
-                score += 3
+                hit += 5
+            elif any(n.startswith(w) or w.startswith(n) for n in name_words if len(n) > 2):
+                hit += 3
             if w in summary:
-                score += 3
+                hit += 3
             elif w in rest:
-                score += 1
+                hit += 1
+            score += hit
+            matched += bool(hit)
+            if hit:
+                hits.add(w)
         if words and not score:
             continue
-        scored.append((-score, b["name"], b))
-    scored.sort()
+        score += 4 * max(0, matched - 1)
+        # Every word of the name (bar its site prefix) asked for: the block is named.
+        own = set(_words(b["name"]))
+        if b["kind"] != "engine":
+            own.discard(b["name"].split("_")[0])
+        if words and own and own <= set(words):
+            score += 6
+        if b["component"] and b["component"] in words:
+            score += 4                          # "sd login" names the site
+        scored.append([-score, b["name"], b, hits])
+    # A component that answers two or more of the words is likely the app the
+    # query is about: "checkout cart login" puts SauceDemo's login ahead of
+    # every other site's.
+    covered: dict[str, set] = {}
+    for _, _, b, hits in scored:
+        if b["component"]:
+            covered.setdefault(b["component"], set()).update(hits)
+    for row in scored:
+        if row[2]["component"]:
+            row[0] -= 2 * max(0, len(covered[row[2]["component"]]) - 1)
+    scored.sort(key=lambda r: (r[0], r[1]))
     return {
         "blocks": [{
             "name": b["name"],
@@ -100,7 +148,7 @@ def find_blocks(query: str = "", domain: str | None = None,
                        | ({"enum": p["enum"]} if p.get("enum") else {})
                        for p in b["params"]],
             "chapter": f"block/{b['name']}",
-        } for _, _, b in scored[:max(1, limit)]],
+        } for _, _, b, _ in scored[:max(1, limit)]],
         "total": len(scored),
     }
 
@@ -118,7 +166,7 @@ def make_step(action: str, description: str, extra: dict | None = None, *,
     even with issues, so the caller can see what it built.
     """
     from stepper.engine.catalog import resolve_name
-    from stepper.engine.flowcheck import check_steps
+    from stepper.engine.flowcheck import check_steps, flow_conditions
 
     cat = _catalog()
     canonical = resolve_name(action, cat)
@@ -132,9 +180,15 @@ def make_step(action: str, description: str, extra: dict | None = None, *,
         if value is not None:
             step[key] = value
     if extra:
-        step["extra"] = extra
+        step["extra"] = copy.deepcopy(extra)
+        if canonical:
+            body = step["extra"] if isinstance(step["extra"], dict) else {}
+            for key in cat["blocks"][canonical]["sub_step_keys"]:
+                _stamp_domains(body.get(key), cat)
 
-    issues = [i.to_dict() for i in check_steps([step], _registry())]
+    registry = _registry()
+    issues = [i.to_dict() for i in check_steps(
+        [step], registry, conditions=flow_conditions([step], registry))]
     for i in issues:
         i["path"] = i["path"].replace("steps[0]", "step", 1)
     return {"step": step, "ok": not any(i["severity"] == "error" for i in issues),

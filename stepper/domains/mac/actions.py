@@ -199,7 +199,7 @@ class MacActions(PageModule):
         action_name = "mac_run_script"
         params = (
             Param("script", "text", required=True, doc="AppleScript to run."),
-            Param("confirm", "bool", required=True,
+            Param("confirm", "bool", required=True, enum=(True,),
                   doc="Must be true: running a script is code execution on the Mac."),
             Param("timeout_s", "number", default=30, doc="Seconds before the OS call is abandoned."),
             Param("expect", "object",
@@ -239,10 +239,12 @@ class MacActions(PageModule):
 
         action_name = "mac_click"
         params = (
-            Param("x", "int", doc="Screen (or window-relative) x. Give x and y, or element."),
+            Param("x", "int", one_of="aim",
+                  doc="Screen (or window-relative) x. Give x and y, or element."),
             Param("y", "int", doc="Screen (or window-relative) y."),
-            Param("element", "object",
-                  doc="Aim by Accessibility label: {text, match, role, wait_s}, or just the text."),
+            Param("element", "text_or_object", one_of="aim",
+                  doc="Aim by Accessibility label: {text, match, role, wait_s}, or just the text.",
+                  example="Send"),
             Param("relative", "text", enum=("window", "screen"), default="screen",
                   doc="window makes the coordinates offsets from the app window's top-left."),
             Param("app", "text", doc="The app whose window is aimed at. Default the frontmost app."),

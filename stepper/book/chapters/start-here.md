@@ -28,6 +28,7 @@ generated from the code, so it cannot be out of date.
 | `start-here` | you are new — this page | `book` |
 | `rules` | before you save your first flow | `book` |
 | `types` | a param's type is unclear (`context_key`, `dot_path`, …) | `book` |
+| `conditions` | a step should run only sometimes (`when`) | `book`, `make_step` |
 | `domain/<name>` | you are working in one domain (web, db, http, mac, noop) | `book`, `find_blocks` |
 | `site/<name>` | you are automating one web app (saucedemo, openlibrary, …) | `book`, `find_blocks` |
 | `block/<name>` | you are about to use a block | `book`, `make_step` |
@@ -36,3 +37,18 @@ generated from the code, so it cannot be out of date.
 | `errors` | `validate_flow` returned an issue code you do not know | `book` |
 
 A bare block, domain or site name works as an id too: `book sd_checkout`.
+
+## Where the tools are
+
+The same five functions, three ways:
+
+| | MCP (`python -m stepper mcp`) | CLI (`python stepper/main.py …`) | Python (`stepper.agent_api`) |
+|---|---|---|---|
+| read the book | `book` | `book <chapter>` | `book()` |
+| search blocks | `find_blocks` | `blocks <words> [--domain d]` | `find_blocks()` |
+| build a step | `make_step` | — | `make_step()` |
+| check a flow | `validate_flow` | `validate --json <name or ->` | `validate_flow()` |
+| save a flow | `save_flow` | — | `save_flow()` |
+
+`schema --format json-schema` prints the JSON Schema a workflow file follows,
+for an editor or a structured-output model.

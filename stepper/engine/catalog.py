@@ -141,7 +141,29 @@ def _build(root: str) -> dict:
         "domains": dict(sorted(domains.items())),
         "types": {t.name: {"doc": t.doc, "schema": t.schema} for t in TYPES.values()},
         "step_fields": dict(STEP_FIELDS),
+        "conditions": _conditions(),
     }
+
+
+def _conditions() -> dict[str, dict]:
+    """Every `when` condition: the core ones and each registered domain's."""
+    from stepper.engine.domain import domain_names, get_domain
+    from stepper.engine.runner.when_eval import COMBINATORS, core_conditions
+
+    merged = core_conditions().describe()
+    for name in domain_names():
+        for cname, info in get_domain(name).conditions().describe().items():
+            merged.setdefault(cname, info)
+    merged.update({
+        "not": {"domain": None, "doc": "True when the condition inside is false: "
+                                       "{\"not\": {\"context_key_exists\": \"error\"}}."},
+        "all": {"domain": None, "doc": "True when every condition in the list is: "
+                                       "{\"all\": [ {...}, {...} ]}."},
+        "any": {"domain": None, "doc": "True when at least one condition in the list is: "
+                                       "{\"any\": [ {...}, {...} ]}."},
+    })
+    assert set(COMBINATORS) <= set(merged)
+    return merged
 
 
 def build_catalog(stepper_root: Path | None = None) -> dict:
@@ -170,7 +192,7 @@ def _step_schema(block: dict, catalog: dict) -> dict:
         "action": {"enum": names} if len(names) > 1 else {"const": names[0]},
         "description": {"type": "string", "minLength": 1},
         "domain": {"const": block["domain"]} if block["domain"] else {"type": "null"},
-        "when": {"type": ["object", "string"]},
+        "when": {"type": "object"},
         "retry": {"type": "integer", "minimum": 0},
         "retry_delay_ms": {"type": "integer", "minimum": 0},
         "continue_on_failure": {"type": "boolean"},
@@ -186,7 +208,9 @@ def _step_schema(block: dict, catalog: dict) -> dict:
     extra_props: dict = {}
     required: list[str] = []
     for pd in block["params"]:
-        p = Param(**{k: (tuple(v) if k in ("enum", "aliases") else v)
+        # The rule itself is code and not in the catalog; its words are.
+        p = Param(**{("rule_doc" if k == "rule" else k):
+                     (tuple(v) if k in ("enum", "aliases") else v)
                      for k, v in pd.items()})
         for n in p.names:
             extra_props[n] = p.json_schema()
@@ -248,6 +272,8 @@ def _param_line(pd: dict) -> str:
         bits.append(f"one of group {pd['one_of']}")
     if pd.get("aliases"):
         bits.append("also " + ", ".join(pd["aliases"]))
+    if pd.get("rule"):
+        bits.append(("should " if pd.get("rule_severity") == "warning" else "must ") + pd["rule"])
     return ", ".join(bits)
 
 
@@ -271,4 +297,10 @@ def prompt_block(catalog: dict | None = None, domains: set[str] | None = None) -
             out.append(head)
             for pd in b["params"]:
                 out.append(f"    extra.{_param_line(pd)}")
+    out.append("\n## when conditions — \"when\" is an object; a domain's conditions "
+               "need a step in that domain")
+    for name, c in cat["conditions"].items():
+        if domains and c["domain"] and c["domain"] not in domains:
+            continue
+        out.append(f"- {name}" + (f" ({c['domain']})" if c["domain"] else "") + f": {c['doc']}")
     return "\n".join(out)

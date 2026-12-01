@@ -9,6 +9,12 @@ shared HTTP transport (PR #47). The two plans behind the domain model,
 [`mixed-domain-plan.md`](mixed-domain-plan.md), completed at `6347371` and
 `62acef0`; their file paths predate the move.
 
+Since then: PR #49 (docs audit), #50 (hooks and heal use the step's own
+session), #51 (typed params, the catalog, the book, the agent API and MCP
+server — flows are built by tools now), #52 (`db_assert_count` reads a
+`COUNT(*)`), and the pass after it that ran a flow in every domain and turned
+what the runs found into `validate` checks.
+
 This is the orientation document: what the framework is now, what changed under
 it, what is verified, and what is known to be wrong. It is written to be read
 before touching anything.
@@ -104,7 +110,8 @@ own directory. `web` alone has no `register.py`; importing
 | Sites | `openlibrary`, `saucedemo`, `phptravels`, `ti`, `pathly` — in `stepper/sites/`, all on `web` |
 | Actions | 78 registered names — 77 instances, because `collect_items` is an alias bound to the same object as `ol_collect_books`. 23 are the engine's; `load_test_data` and `run_workflow` declare no domain and are handed no session |
 | Workflows | 31, all valid (`python stepper/main.py validate`). The `ti`, `phptravels`, `saucedemo`, `db`, `http` and `noop` flows need no account, no API key and no network — at most a loopback fixture server, a `--vars` page path, or fixture credentials that are nobody's account |
-| Unit tests | ~2,350, no browser / network / credentials, under a minute |
+| Unit tests | ~2,470, no browser / network / credentials, under a minute |
+| Flow tools | `book`, `find_blocks`, `make_step`, `validate_flow`, `save_flow` — `stepper/agent_api.py`, served over MCP by `python -m stepper mcp` |
 | Source | ~24,000 lines under `stepper/` + `poms/`, excluding tests |
 | Tests | ~24,000 lines |
 
@@ -168,6 +175,14 @@ domains. `SessionSet` with lazy open and reverse-order close, per-domain hooks
 and conditions, sub-step routing, plan-time domain discovery and preflight,
 and the `db` domain that proved the abstraction was not browser-shaped.
 
+**The flow tools (PR #51 and after)** — every action declares its `params`;
+the catalog, the book, the JSON Schema and the planner prompt are generated
+from them, and `engine/flowcheck.py` checks a flow against them. See
+[ARCHITECTURE.md](../ARCHITECTURE.md#blocks-params-and-the-flow-tools). A flow
+built only with `make_step` was run in each domain against the local fixtures —
+the-internet 9/9, phpTravels 4/4, db 5/5, http 9/9, noop 3/3, web engine
+blocks 6/6; the mac flow validates but needs a Mac to run.
+
 ---
 
 ## What is verified, and how
@@ -228,7 +243,8 @@ it, which is why there are now five.
 ### 2. `db_execute` runs unvalidated SQL from workflow JSON
 
 Values are bound, so there is no injection through *data*. The statement itself
-is whatever the workflow says. Reasonable for a test framework whose workflows
+is whatever the workflow says — `validate` now holds it to one statement per
+step, which is what sqlite3 runs anyway, but does not judge what it does. Reasonable for a test framework whose workflows
 are authored by the person running them, but it should be a decision rather
 than an accident.
 
@@ -273,6 +289,8 @@ only as good as the app's accessibility tree): [mac-domain.md](mac-domain.md).
     openlibrary/ saucedemo/ phptravels/ ti/ pathly/
   stepper/
     main.py · cli.py           composition root — plan, preflight, open, run
+    agent_api.py · mcp_server.py   the five flow tools, and the same over MCP
+    book/                      the manual agents read; mostly generated
     bootstrap/                 discovery, settings, infra, reporting
     engine/                    imports no domain and no site
       domain.py                the Domain contract and registry
@@ -286,6 +304,8 @@ only as good as the app's accessibility tree): [mac-domain.md](mac-domain.md).
       planner/                 JSON planner, validator, domain discovery
       reporter/                observers and the report manager
       transport.py             shared HTTP transport
+      params.py · catalog.py   what each action reads; everything generated from it
+      flowcheck.py             a flow checked against those declarations
     domains/
       web/                     Playwright — launch, or attach over CDP
       db/                      SQLite
