@@ -151,7 +151,7 @@ class AssertVisibleAction(ActionStrategy):
 
         if not result.found:
             if hidden:
-                logger.info(f"✓ assert_visible(hidden): element absent, treated as hidden")
+                logger.info("✓ assert_visible(hidden): element absent, treated as hidden")
                 return StepResult(step=step, status="passed")
             return StepResult(step=step, status="failed",
                               error=f"assert_visible: element not found → {step.element}")

@@ -138,6 +138,9 @@ class BrightSkyClient:
             headers["Content-Type"] = "application/json"
         url = self._config.api_url + path
 
+        # Always replaced by attempt 1 before attempt 2 reads it; set here so
+        # that is visible without tracing every branch of the loop.
+        failure = BrightSkyHttpError(0, "no request was sent")
         for attempt in (1, 2):
             if attempt == 2:
                 self._sleep(1.0 + random.uniform(0, 0.5))

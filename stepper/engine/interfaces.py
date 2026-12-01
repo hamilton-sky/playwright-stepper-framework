@@ -16,7 +16,7 @@ from __future__ import annotations
 import inspect
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Optional, Any, ClassVar, TYPE_CHECKING
+from typing import Any, ClassVar
 
 
 def _require_class_attrs(cls, *names: str) -> None:
@@ -50,7 +50,7 @@ def _require_class_attrs(cls, *names: str) -> None:
 # Engine-only thresholds are declared here.
 # ──────────────────────────────────────────────────────────
 from stepper.engine.browser.human_behaviour import HumanBehaviour
-from poms.shared.constants import CONFIDENCE_AUTO, CONFIDENCE_WARN  # re-exported
+from poms.shared.constants import CONFIDENCE_AUTO, CONFIDENCE_WARN  # noqa: F401  (re-exported)
 
 CONFIDENCE_SEMANTIC:    float = 0.80   # semantic resolver min score to count as match
 CONFIDENCE_AI_PICK:     float = 0.70   # AI picker min score to accept a candidate

@@ -17,7 +17,6 @@ import logging
 import time
 from pathlib import Path
 
-import copy
 import dataclasses
 
 from stepper.engine.interfaces import (

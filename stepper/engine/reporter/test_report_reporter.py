@@ -5,7 +5,6 @@ Integrates with TestReportManager to organize outputs by test ID.
 """
 
 from __future__ import annotations
-import json
 import logging
 from datetime import datetime
 from pathlib import Path

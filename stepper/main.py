@@ -7,8 +7,6 @@ Two modes:
 """
 
 from __future__ import annotations
-import asyncio
-import argparse
 import json
 import re
 import logging
@@ -33,7 +31,7 @@ _repo_root = str(Path(__file__).resolve().parent.parent)
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from stepper.bootstrap.settings  import load_env, load_settings_safe
+from stepper.bootstrap.settings  import load_env, load_settings_safe  # noqa: F401  (load_env: cli.py calls pipeline.load_env)
 from stepper.bootstrap.infra     import build_resolver, register_all_sites
 from stepper.bootstrap.reporting import build_reporters, serve_allure
 from stepper.bootstrap.session   import (DomainNotReadyError, domain_names,

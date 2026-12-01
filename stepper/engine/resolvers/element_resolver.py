@@ -14,7 +14,6 @@ SRP: Only decides WHICH element to act on, never performs the action itself.
 from __future__ import annotations
 import asyncio
 import logging
-from typing import Optional
 
 from stepper.engine.interfaces import (
     ResolveResult, ResolverFactory,

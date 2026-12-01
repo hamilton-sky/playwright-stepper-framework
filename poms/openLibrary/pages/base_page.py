@@ -11,7 +11,6 @@ Resolver is accepted as an optional duck-typed argument — injected by the
 Stepper glue layer at runtime. BasePage never imports from src/.
 """
 from __future__ import annotations
-import asyncio
 import logging
 
 from poms.shared.base_page import BasePage as SharedBasePage

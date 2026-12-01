@@ -180,7 +180,7 @@ class AiHealer(HealerStrategy):
         except json.JSONDecodeError as e:
             raise HealingError(
                 f"AI returned invalid JSON for '{action_name}': {e} — raw: {raw[:300]}"
-            )
+            ) from e
 
         # Tolerate a single dict (AI forgot the outer array)
         if isinstance(data, dict):

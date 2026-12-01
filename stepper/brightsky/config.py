@@ -70,7 +70,7 @@ def load_config(environ: Mapping[str, str]) -> BrightSkyConfig:
     try:
         parts = urlsplit(api_url)
         host = parts.hostname
-        parts.port  # raises ValueError on a non-numeric or out-of-range port
+        _ = parts.port  # raises ValueError on a non-numeric or out-of-range port
     except ValueError:
         raise BrightSkyConfigError(f"{API_URL_VAR} is not a valid URL") from None
     scheme = parts.scheme.lower()

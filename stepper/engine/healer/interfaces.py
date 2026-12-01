@@ -9,8 +9,8 @@ Design Patterns:
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing import Optional, Any, TYPE_CHECKING
+from dataclasses import dataclass
+from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from stepper.engine.interfaces import StepConfig
