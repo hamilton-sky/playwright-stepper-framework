@@ -11,10 +11,11 @@ Everything below was verified by building a site from scratch against these
 steps and running it: `2/2 passed`. If a step here does not work, it is a bug in
 this document.
 
-**You will not edit a single existing file.** Discovery is by convention: the
-engine globs `stepper/sites/*/register.py` for actions,
-`stepper/sites/*/workflows/*.json` for flows, and `poms/*/config.py` for
-settings. Adding directories is the whole registration mechanism.
+**You will not edit a single existing file.** Discovery is by convention,
+through `stepper/bootstrap/discovery.py`: every `stepper/sites/*/register.py`
+for actions, every `stepper/sites/*/workflows/*.json` for flows, and
+`poms/*/config.py` for settings. (Domains are found the same way under
+`stepper/domains/`.) Adding directories is the whole registration mechanism.
 
 ---
 

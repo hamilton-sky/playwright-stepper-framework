@@ -48,7 +48,7 @@ dataclass with this site's own fields, `DEFAULTS`, `ENV_MAP`, and a
 Credentials are fields on `Settings` read from the environment — never literals
 in the generated file, and never values carried over from the trace.
 
-**`stepper/sites/<site>/register.py`** — site registration entry point. The engine's `register_all_sites()` auto-discovers this file via `stepper/sites/*/register.py` glob. Without it, all generated actions are invisible at runtime.
+**`stepper/sites/<site>/register.py`** — site registration entry point. The engine's `register_all_sites()` auto-discovers this file through `stepper/bootstrap/discovery.py`, which finds every `stepper/sites/*/register.py` (and every `stepper/domains/*/register.py` before them). Without it, all generated actions are invisible at runtime.
 
 Generate it after all glue files are written, importing every `PageModule` subclass and calling `.register(registry)`:
 

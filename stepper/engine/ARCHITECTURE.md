@@ -7,7 +7,7 @@ StepRunner          Iterates steps, evaluates when-guards, dispatches actions,
                     notifies observers, handles retry + continue_on_failure.
                     Knows nothing about selectors or what each action does.
 
-ActionFactory       Registry of action_name → ActionStrategy.
+ActionRegistry      Registry of action_name → ActionStrategy (actions/factory.py).
                     create(name) returns the registered strategy or raises.
 
 ActionStrategy      One action, one job. execute() is the template method and must
@@ -53,7 +53,7 @@ main.py
           for each step:
             ├─ evaluate_when(step.when, ctx, page)   → skip if False
             ├─ _resolve_context_vars(step, ctx)       → runtime {{key}} substitution
-            ├─ ActionFactory.create(step.action)      → ActionStrategy
+            ├─ ActionRegistry.create(step.action)     → ActionStrategy
             ├─ action.execute(page, step, resolver, ctx, behaviour)
             │       └─ writes to ExecutionContext (collected_items, counts, …)
             ├─ auto-screenshot
@@ -150,6 +150,8 @@ action which domain it belongs to and looks that domain's session up.
   action.domain ──► sessions.get(domain) ──► the object the action receives
        "web"                                  a Playwright Page
        "db"                                   a sqlite3 Connection
+       "http"                                 an HttpClient for the app's API
+       "mac"                                  a MacHandle onto the user's Mac
        "noop"                                 a bare object
         None                                  None — declared session-agnostic
 ```
@@ -161,7 +163,9 @@ a database step in the same run.
 
 Sessions open on first use and close in reverse order, so a workflow that
 never reaches a db step never opens a connection. A domain declares itself
-from its own `sites/*/register.py`; no central file lists them.
+from its own `stepper/domains/<name>/register.py` (the `web` domain from
+`stepper/domains/web/session.py`); no central file lists them. Web apps are
+not domains: they are sites under `stepper/sites/`, all on the `web` domain.
 
 See [../../ARCHITECTURE.md](../../ARCHITECTURE.md) for the diagram and
 [../../docs/mixed-domain-plan.md](../../docs/mixed-domain-plan.md) for how it
@@ -188,17 +192,18 @@ Actions communicate exclusively through context — never via return values.
 ## Adding a new site
 
 ```
-1. Create sites/<site>/pages/<action>.py
+1. Create stepper/sites/<site>/pages/<action>.py
        class MyAction(GlueAction):              # GlueAction, not ActionStrategy
            action_name = "xx_my_action"         # must start with the site prefix
            async def _execute(self, page, step, resolver, ctx, behaviour=None): ...
 
 2. Wrap it in a PageModule whose register(registry) adds the action
 
-3. Call that PageModule from sites/<site>/register.py, which main.py invokes once
+3. Call that PageModule from stepper/sites/<site>/register.py, which
+   register_all_sites (bootstrap/infra.py) finds and invokes once
 
 4. Call the action by name in any workflow JSON:
-       { "action": "my_action", "extra": { ... } }
+       { "action": "xx_my_action", "extra": { ... } }
 ```
 
 No changes to the engine. Zero edits to existing code.
