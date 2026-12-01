@@ -19,6 +19,7 @@ from stepper.engine.interfaces import (
     ActionStrategy, StepConfig, StepResult, ExecutionContext,
 )
 from stepper.engine.utils import dict_to_step_config as _dict_to_step_config
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,14 @@ class RunWorkflowAction(ActionStrategy):
       base_dir: str    # optional base dir for relative paths
     """
     action_name = "run_workflow"
+    params = (
+        Param("path", "path", required=True, aliases=("workflow",),
+              doc="The workflow JSON file to run."),
+        Param("vars", "object", default={}, doc="Variables for the sub-workflow."),
+        Param("base_dir", "path", doc="Base for a relative path."),
+    )
+    example = {"action": "run_workflow", "description": "Log in first",
+               "extra": {"path": "stepper/sites/saucedemo/workflows/sd_smoke_test.json"}}
     domain      = None  # session-agnostic
 
     def __init__(self, run_steps_callable=None, base_dir: Path | None = None):

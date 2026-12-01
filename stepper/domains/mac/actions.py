@@ -40,6 +40,7 @@ from stepper.engine.interfaces import (
 )
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.domains.mac.session import DEFAULT_TIMEOUT_S
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -196,6 +197,15 @@ class MacActions(PageModule):
         """Run arbitrary AppleScript. Requires extra.confirm: true."""
 
         action_name = "mac_run_script"
+        params = (
+            Param("script", "text", required=True, doc="AppleScript to run."),
+            Param("confirm", "bool", required=True,
+                  doc="Must be true: running a script is code execution on the Mac."),
+            Param("timeout_s", "number", default=30, doc="Seconds before the OS call is abandoned."),
+            Param("expect", "object",
+                  doc="What must hold afterwards: {front_app, window_title_contains, element, "
+                      "timeout_s}. Retried until it holds or times out."),
+        )
         read_only   = False
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -228,6 +238,22 @@ class MacActions(PageModule):
         """
 
         action_name = "mac_click"
+        params = (
+            Param("x", "int", doc="Screen (or window-relative) x. Give x and y, or element."),
+            Param("y", "int", doc="Screen (or window-relative) y."),
+            Param("element", "object",
+                  doc="Aim by Accessibility label: {text, match, role, wait_s}, or just the text."),
+            Param("relative", "text", enum=("window", "screen"), default="screen",
+                  doc="window makes the coordinates offsets from the app window's top-left."),
+            Param("app", "text", doc="The app whose window is aimed at. Default the frontmost app."),
+            Param("raise", "bool", default=True, doc="Bring the window to the front first."),
+            Param("timeout_s", "number", default=30, doc="Seconds before the OS call is abandoned."),
+            Param("expect", "object",
+                  doc="What must hold afterwards: {front_app, window_title_contains, element, "
+                      "timeout_s}. Retried until it holds or times out."),
+        )
+        example = {"action": "mac_click", "description": "Click Send",
+                   "extra": {"app": "Mail", "element": {"text": "Send"}}}
         read_only   = False
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -248,6 +274,14 @@ class MacActions(PageModule):
         """Type text into the frontmost app. Needs Accessibility permission."""
 
         action_name = "mac_type"
+        params = (
+            Param("text", "text", required=True, doc="The text to type."),
+            Param("timeout_s", "number", default=30, doc="Seconds before the OS call is abandoned."),
+            Param("expect", "object",
+                  doc="What must hold afterwards: {front_app, window_title_contains, element, "
+                      "timeout_s}. Retried until it holds or times out."),
+        )
+        example = {"action": "mac_type", "description": "Type a greeting", "extra": {"text": "hello"}}
         read_only   = False
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -276,6 +310,15 @@ class MacActions(PageModule):
         """
 
         action_name = "mac_keypress"
+        params = (
+            Param("key", "text", required=True, doc="return, t, cmd+t, cmd+shift+left, pagedown ..."),
+            Param("modifiers", "text_list", default=[], doc="cmd, shift, option, control."),
+            Param("timeout_s", "number", default=30, doc="Seconds before the OS call is abandoned."),
+            Param("expect", "object",
+                  doc="What must hold afterwards: {front_app, window_title_contains, element, "
+                      "timeout_s}. Retried until it holds or times out."),
+        )
+        example = {"action": "mac_keypress", "description": "New tab", "extra": {"key": "cmd+t"}}
         read_only   = False
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -331,6 +374,21 @@ class MacActions(PageModule):
         """
 
         action_name = "mac_drag"
+        params = (
+            Param("x1", "int", required=True, doc="Start x."),
+            Param("y1", "int", required=True, doc="Start y."),
+            Param("x2", "int", required=True, doc="End x."),
+            Param("y2", "int", required=True, doc="End y."),
+            Param("steps", "int", default=20, doc="Intermediate mouse moves."),
+            Param("relative", "text", enum=("window", "screen"), default="screen",
+                  doc="window makes the coordinates offsets from the app window's top-left."),
+            Param("app", "text", doc="The app whose window is aimed at. Default the frontmost app."),
+            Param("raise", "bool", default=True, doc="Bring the window to the front first."),
+            Param("timeout_s", "number", default=30, doc="Seconds before the OS call is abandoned."),
+            Param("expect", "object",
+                  doc="What must hold afterwards: {front_app, window_title_contains, element, "
+                      "timeout_s}. Retried until it holds or times out."),
+        )
         read_only   = False
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -373,6 +431,10 @@ class MacActions(PageModule):
         """
 
         action_name = "mac_screenshot"
+        params = (
+            Param("path", "path", required=True, doc="Where the PNG is written."),
+            Param("timeout_s", "number", default=30, doc="Seconds before the OS call is abandoned."),
+        )
         read_only   = False
 
         async def _execute(self, page, step: StepConfig, resolver,

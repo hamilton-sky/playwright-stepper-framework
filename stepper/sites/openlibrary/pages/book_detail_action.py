@@ -36,6 +36,7 @@ class OLBookDetailPage(PageModule):
           { "action": "ol_add_to_shelf" }
         """
         action_name = "ol_add_to_shelf"
+        params = ()
 
         def __init__(self, screenshots_dir: Path) -> None:
             self._screenshots_dir = screenshots_dir

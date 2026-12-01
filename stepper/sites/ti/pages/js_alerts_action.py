@@ -21,6 +21,7 @@ class TiJsAlertsPage(PageModule):
         """
 
         action_name = "ti_handle_alerts"
+        params = ()
 
         @staticmethod
         def _dialog_handler(respond: str):

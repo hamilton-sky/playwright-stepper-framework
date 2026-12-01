@@ -25,6 +25,7 @@ from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,13 @@ class SDCheckoutPage(PageModule):
             "extra": { "first_name": "Jane", "last_name": "Doe", "zip": "90210" } }
         """
         action_name = "sd_checkout"
+        params = (
+            Param("first_name", "text", doc="Shipping first name."),
+            Param("last_name", "text", doc="Shipping last name."),
+            Param("zip", "text", aliases=("postal_code",), doc="Postal code."),
+        )
+        example = {"action": "sd_checkout", "description": "Check out",
+                   "extra": {"first_name": "Ada", "last_name": "Lovelace", "zip": "12345"}}
 
         async def _execute(
             self, page, step: StepConfig,

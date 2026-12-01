@@ -19,6 +19,7 @@ from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ class PTHotelResultsPage(PageModule):
           { "action": "pt_select_hotel" }
         """
         action_name = "pt_select_hotel"
+        params = (Param("hotel_name", "text", default="", doc="The hotel to open; the first when empty."),)
 
         async def _execute(
             self, page, step: StepConfig,

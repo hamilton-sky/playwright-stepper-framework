@@ -5,6 +5,7 @@ import logging
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,10 @@ class TiLoginPage(PageModule):
         """
 
         action_name = "ti_login"
+        params = (
+            Param("username", "text", doc="Default from the site's settings."),
+            Param("password", "text", doc="Default from the site's settings."),
+        )
 
         async def _execute(
             self, page, step: StepConfig,

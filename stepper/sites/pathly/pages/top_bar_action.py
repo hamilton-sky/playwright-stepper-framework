@@ -11,6 +11,7 @@ import logging
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,10 @@ class PathlyTopBar(PageModule):
         """Switch to the flow, monitor or settings panel."""
 
         action_name = "pathly_navigate_panel"
+        params = (
+            Param("panel", "text", required=True, enum=("flow", "monitor", "settings"),
+                  doc="The panel to switch to."),
+        )
 
         async def _execute(
             self, page, step: StepConfig,
@@ -54,6 +59,7 @@ class PathlyTopBar(PageModule):
         """Toggle the chat panel."""
 
         action_name = "pathly_toggle_chat"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,

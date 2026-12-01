@@ -11,6 +11,7 @@ import logging
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ class PathlySettings(PageModule):
         """Select the routing engine in settings."""
 
         action_name = "pathly_set_routing"
+        params = (Param("engine", "text", required=True, doc="The routing engine to select."),)
 
         async def _execute(
             self, page, step: StepConfig,
@@ -54,6 +56,7 @@ class PathlySettings(PageModule):
         """Read the selected routing engine into the context."""
 
         action_name = "pathly_read_routing"
+        params = (Param("key", "context_key", doc="Where the engine name is stored."),)
         read_only   = True
 
         #: Where the value lands when the step does not name a key. A later
@@ -89,6 +92,7 @@ class PathlySettings(PageModule):
         """Save the settings panel."""
 
         action_name = "pathly_save_settings"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,

@@ -25,6 +25,7 @@ from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,13 @@ class SDInventoryPage(PageModule):
           { "action": "sd_collect_products" }
         """
         action_name = "sd_collect_products"
+        params = (
+            Param("filter", "object", default={},
+                  doc="{price_min, price_max} — keep products in that price range."),
+            Param("limit", "int", doc="At most this many products."),
+        )
+        example = {"action": "sd_collect_products", "description": "Collect cheap products",
+                   "extra": {"filter": {"price_max": 20}, "limit": 2}}
         read_only   = True
 
         async def _execute(
@@ -99,6 +107,12 @@ class SDInventoryPage(PageModule):
             "extra": { "products": ["Sauce Labs Backpack"] } }
         """
         action_name = "sd_add_to_cart"
+        params = (
+            Param("products", "text_list",
+                  doc="Exact product names. Default: the products sd_collect_products stored."),
+        )
+        example = {"action": "sd_add_to_cart", "description": "Add the backpack",
+                   "extra": {"products": ["Sauce Labs Backpack"]}}
 
         async def _execute(
             self, page, step: StepConfig,
@@ -163,6 +177,12 @@ class SDInventoryPage(PageModule):
           { "action": "sd_sort_products", "extra": { "sort": "lohi" } }
         """
         action_name = "sd_sort_products"
+        params = (
+            Param("sort", "text", default="az", enum=("az", "za", "lohi", "hilo"),
+                  doc="Name A-Z, Z-A, price low-high, high-low."),
+        )
+        example = {"action": "sd_sort_products", "description": "Cheapest first",
+                   "extra": {"sort": "lohi"}}
         read_only   = True
 
         async def _execute(

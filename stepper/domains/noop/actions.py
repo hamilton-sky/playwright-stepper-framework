@@ -23,6 +23,7 @@ from stepper.engine.interfaces import (
     ActionStrategy, ExecutionContext, StepConfig, StepResult,
 )
 from stepper.engine.glue.base_page_module import PageModule
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,12 @@ class NoopActions(PageModule):
         """Store a named integer in the execution context."""
 
         action_name = "noop_set"
+        params = (
+            Param("key", "context_key", required=True, doc="Where the value is stored."),
+            Param("value", "json", default=0, doc="The value."),
+        )
+        example = {"action": "noop_set", "description": "Set a value",
+                   "extra": {"key": "n", "value": 1}}
         read_only   = False          # writes shared context
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -56,6 +63,10 @@ class NoopActions(PageModule):
         """Read a named value back out of the context and report it."""
 
         action_name = "noop_echo"
+        params = (
+            Param("key", "context_key", required=True, doc="The stored value to log."),
+        )
+        example = {"action": "noop_echo", "description": "Log the value", "extra": {"key": "n"}}
         read_only   = True           # safe inside ParallelAction
 
         async def _execute(self, page, step: StepConfig, resolver,

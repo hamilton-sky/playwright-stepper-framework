@@ -82,6 +82,7 @@ class StepConfig:
     skip_screenshot: bool = False               # if True, auto-screenshot is suppressed (useful inside for_each loops)
     heal: bool = True                           # set False to opt this step out of the healing loop
     heal_assert: dict | None = None             # optional post-heal assertion spec (url_contains, element_visible, …)
+    domain: str | None = None                   # optional; must match the action's own domain (validated, never routed on)
 
 
 @dataclass
@@ -278,6 +279,26 @@ class ActionStrategy(ABC):
     #: Glue actions do not set this: PageModule.register_actions() stamps it
     #: from the PageModule's own `domain`.
     domain: ClassVar[str | None] = None
+
+    #: The keys this action reads from `step.extra`, as Param declarations
+    #: (stepper/engine/params.py). The validator, catalog, JSON Schema, planner
+    #: prompt and book are all generated from them;
+    #: test_action_params_declared.py keeps them in step with `_execute`.
+    #: None only on a class that has not been declared yet — the test refuses it.
+    params: ClassVar[tuple] = None  # type: ignore[assignment]
+
+    #: The top-level step fields this action reads besides action/description
+    #: — "element", "url", "input_value", "wait_for". "element" is what lets a
+    #: step carry an element cfg; a site or domain action never takes one.
+    fields: ClassVar[tuple[str, ...]] = ()
+
+    #: True when `extra` is deliberately open (run_workflow's vars, a JSON
+    #: body): unknown keys are not reported.
+    extra_open: ClassVar[bool] = False
+
+    #: One complete step using this action, shown in the catalog and book.
+    #: Every example is validated by the unit suite.
+    example: ClassVar[dict | None] = None
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)

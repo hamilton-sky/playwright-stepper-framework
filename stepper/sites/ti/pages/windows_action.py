@@ -17,6 +17,7 @@ class TiWindowsPage(PageModule):
         """Open the new-window link and switch to the window it opens."""
 
         action_name = "ti_open_new_window"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,

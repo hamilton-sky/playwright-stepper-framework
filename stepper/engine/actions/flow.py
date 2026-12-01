@@ -24,6 +24,7 @@ from stepper.engine.interfaces import (
 )
 from stepper.engine.utils import dict_to_step_config as _dict_to_step_config
 from stepper.engine.actions.sub_step_mixin import SubStepRunnerMixin
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,13 @@ class ForEachItemAction(SubStepRunnerMixin, ActionStrategy):
     reporting it passed.
     """
     action_name   = "for_each_item"
+    params = (
+        Param("steps", "steps", required=True,
+              doc="Steps run once per collected item; {{item}} is the item."),
+    )
+    example = {"action": "for_each_item", "description": "Open each book",
+               "extra": {"steps": [{"action": "navigate", "description": "Open the book",
+                                    "url": "{{item}}"}]}}
     domain        = "web"
     sub_step_keys = ("steps",)
 
@@ -152,6 +160,15 @@ class EnsureLoginAction(SubStepRunnerMixin, ActionStrategy):
       logged_in_selector: str   # selector to confirm logged-in state (optional)
     """
     action_name   = "ensure_login"
+    params = (
+        Param("login_steps", "steps", required=True, doc="Steps that log in."),
+        Param("check_url", "url", doc="Visit this first to see whether already logged in."),
+        Param("login_url_fragment", "text", default="/account/login",
+              doc="A URL containing this means not logged in."),
+        Param("logged_in_selector", "selector", doc="Present only when logged in."),
+        Param("form_ready_selector", "selector",
+              doc="Wait for this before running login_steps."),
+    )
     establishes_session = True
     domain        = "web"
     sub_step_keys = ("login_steps",)
@@ -252,6 +269,14 @@ class PaginateAction(ActionStrategy):
     Stores result in context["paginated_data"] = [accumulated values]
     """
     action_name = "paginate"
+    params = (
+        Param("extract_config", "object", required=True,
+              doc="extract_data's params for each page; must include selector."),
+        Param("next_button_selector", "selector", doc="The next-page button."),
+        Param("next_url_pattern", "text", doc="A URL with {page} for the next page."),
+        Param("max_pages", "int", default=10, doc="Stop after this many pages."),
+        Param("max_items", "int", default=1000, doc="Stop after this many items."),
+    )
     domain      = "web"
 
     def __init__(self, action_factory):
@@ -391,6 +416,11 @@ class ParallelAction(ActionStrategy):
     ALL sub-steps pass. First failure is reported as the parallel step error.
     """
     action_name   = "parallel"
+    params = (
+        Param("steps", "steps", required=True, doc="Read-only steps to run at once."),
+        Param("mode", "text", default="tabs", enum=("tabs", "isolated_browser"),
+              doc="One tab per step, or one browser per step."),
+    )
     MODES         = ("tabs", "isolated_browser")
     domain        = "web"
     read_only     = True   # parallel itself is read-only (enforces it on children)

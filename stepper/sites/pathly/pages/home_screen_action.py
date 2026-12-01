@@ -12,6 +12,7 @@ import logging
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ class PathlyHomeScreen(PageModule):
         """Open a project from the home screen by name."""
 
         action_name = "pathly_open_project"
+        params = (Param("project_name", "text", required=True, doc="The project to open."),)
 
         async def _execute(
             self, page, step: StepConfig,
@@ -54,6 +56,7 @@ class PathlyHomeScreen(PageModule):
         """Click the new-project button on the home screen."""
 
         action_name = "pathly_new_project"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,
@@ -83,6 +86,10 @@ class PathlyHomeScreen(PageModule):
         """Assert which projects the home screen lists."""
 
         action_name = "pathly_assert_projects"
+        params = (
+            Param("expected_names", "text_list", required=True,
+                  doc="Project names that must all be listed."),
+        )
         read_only   = True
 
         async def _execute(

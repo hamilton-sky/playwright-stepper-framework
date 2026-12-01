@@ -24,6 +24,7 @@ from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,14 @@ class PTHotelSearchPage(PageModule):
             "checkin": "25-05-2026", "checkout": "27-05-2026" } }
         """
         action_name = "pt_search_hotels"
+        params = (
+            Param("destination", "text", required=True, doc="City or hotel to search."),
+            Param("checkin", "text", default="", doc="Check-in date."),
+            Param("checkout", "text", default="", doc="Check-out date."),
+            Param("adults", "int", default="2", doc="Number of adults."),
+        )
+        example = {"action": "pt_search_hotels", "description": "Search Dubai hotels",
+                   "extra": {"destination": "Dubai"}}
 
         async def _execute(
             self, page, step: StepConfig,

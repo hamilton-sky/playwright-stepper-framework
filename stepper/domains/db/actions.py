@@ -37,6 +37,7 @@ from stepper.engine.interfaces import (
 )
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.domains.db.params import resolve_params
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,14 @@ class DbActions(PageModule):
         """Run a statement that changes the database, and commit it."""
 
         action_name = "db_execute"
+        params = (
+            Param("sql", "sql", required=True, doc="One SQL statement, with ? for each value."),
+            Param("params", "sql_params", default=[],
+                  doc="Values bound to the ? placeholders. A {{name}} reads the context; "
+                      "an unresolved one fails the step."),
+        )
+        example = {"action": "db_execute", "description": "Add a book",
+                   "extra": {"sql": "INSERT INTO books(title) VALUES (?)", "params": ["Dune"]}}
         read_only   = False
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -83,6 +92,15 @@ class DbActions(PageModule):
         """Read the first column of the first row into the execution context."""
 
         action_name = "db_query"
+        params = (
+            Param("sql", "sql", required=True, doc="One SQL statement, with ? for each value."),
+            Param("params", "sql_params", default=[],
+                  doc="Values bound to the ? placeholders. A {{name}} reads the context; "
+                      "an unresolved one fails the step."),
+            Param("store_as", "context_key", required=True, doc="Where the rows are stored."),
+        )
+        example = {"action": "db_query", "description": "Read the books",
+                   "extra": {"sql": "SELECT title FROM books", "store_as": "books"}}
         read_only   = True           # safe inside ParallelAction
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -122,6 +140,15 @@ class DbActions(PageModule):
         """Count rows and compare against extra.expected."""
 
         action_name = "db_assert_count"
+        params = (
+            Param("sql", "sql", required=True, doc="One SQL statement, with ? for each value."),
+            Param("params", "sql_params", default=[],
+                  doc="Values bound to the ? placeholders. A {{name}} reads the context; "
+                      "an unresolved one fails the step."),
+            Param("expected", "int", required=True, doc="The row count expected."),
+        )
+        example = {"action": "db_assert_count", "description": "One book stored",
+                   "extra": {"sql": "SELECT * FROM books", "expected": 1}}
         read_only   = True
 
         async def _execute(self, page, step: StepConfig, resolver,

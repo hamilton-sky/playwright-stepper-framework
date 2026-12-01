@@ -17,6 +17,7 @@ from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,14 @@ class OLBookSearchPage(PageModule):
             "extra": { "query": "Dune", "filter": { "year_max": 1980 }, "limit": 5 } }
         """
         action_name = "ol_collect_books"
+        params = (
+            Param("query", "text", required=True, doc="The search query."),
+            Param("filter", "object", default={},
+                  doc="Filters on the results: {year_max: 1999} keeps books published by then."),
+            Param("limit", "int", default=5, doc="At most this many books."),
+        )
+        example = {"action": "ol_collect_books", "description": "Find Dune books",
+                   "extra": {"query": "dune", "limit": 3}}
         read_only   = True
 
         async def _execute(

@@ -16,6 +16,7 @@ from stepper.engine.interfaces import (
     ActionStrategy, StepConfig, StepResult, ExecutionContext,
 )
 from stepper.engine.actions._common import _fetch_attr
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,23 @@ class ExtractDataAction(ActionStrategy):
     Stores result in context["extracted_data"] = [list of values]
     """
     action_name = "extract_data"
+    params = (
+        Param("selector", "selector", required=True, doc="The elements to read."),
+        Param("attrs", "text_list", default=["innerText"],
+              doc="What to read from each element: innerText, href, or any attribute."),
+        Param("limit", "int", default=1000, doc="At most this many items."),
+        Param("wait_for_state", "text", default="visible",
+              enum=("attached", "detached", "visible", "hidden"),
+              doc="The state to wait for before reading."),
+        Param("context_key", "context_key", default="extracted_data",
+              doc="Where the list is stored."),
+        Param("url_prefix", "text", default="", doc="Prefixed to every value read."),
+        Param("dedupe", "bool", default=False, doc="Drop repeated values."),
+        Param("allow_empty", "bool", default=False,
+              doc="Pass with an empty list when nothing matches."),
+    )
+    example = {"action": "extract_data", "description": "Collect the product names",
+               "extra": {"selector": ".inventory_item_name", "context_key": "names"}}
     domain      = "web"
     read_only   = True
 
@@ -139,6 +157,11 @@ class LoadTestDataAction(ActionStrategy):
       path: str   # path to a JSON file containing a list of dicts
     """
     action_name = "load_test_data"
+    params = (
+        Param("path", "path", required=True, doc="A JSON file of test data."),
+    )
+    example = {"action": "load_test_data", "description": "Load the users",
+               "extra": {"path": "data/users.json"}}
     domain      = None  # session-agnostic
 
     async def _execute(self, page, step: StepConfig, resolver,
