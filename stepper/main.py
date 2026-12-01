@@ -752,6 +752,9 @@ async def _save_session_if_logged_in(cfg: RunConfig, settings, context, results,
     if not any(_establishes_session(r.step.action, registry) for r in results):
         logger.debug("Skipping storage_state write — no login action ran")
         return
+    if context is None:
+        logger.warning("Login ran but no browser context is open — session not saved")
+        return
     Path(str(settings.storage_state_path)).parent.mkdir(parents=True, exist_ok=True)
     await context.storage_state(path=str(settings.storage_state_path))
     logger.info(f"Session saved to {settings.storage_state_path}")
@@ -777,9 +780,25 @@ async def execute_pipeline(pipeline: Pipeline) -> list:
     if cfg.shadow and drift_log is not None:
         drift_log.flush()
 
-    await _save_session_if_logged_in(cfg, prepared.settings, pipeline.context, results,
-                                     prepared.registry)
+    await _save_session_if_logged_in(cfg, prepared.settings, _browser_context(pipeline),
+                                     results, prepared.registry)
     return results
+
+
+def _browser_context(pipeline: Pipeline):
+    """
+    The web session's browser context, read after the run rather than at build.
+
+    `Pipeline.context` is fixed when the pipeline is built, and `run()` passes a
+    SessionSet, which leaves it None — and the web session may not open until a
+    later step anyway. A login step then made `_save_session_if_logged_in` call
+    `None.storage_state`. Asking the set for the web adapter now covers both.
+    """
+    if pipeline.context is not None:
+        return pipeline.context
+    sessions = pipeline.sessions
+    adapter = sessions.adapter("web") if sessions is not None else None
+    return getattr(adapter, "context", None)
 
 
 async def run(

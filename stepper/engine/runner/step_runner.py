@@ -191,6 +191,29 @@ class StepRunner:
             return []
         return self._hooks.get(domain, ())
 
+    async def _session_for(self, step: StepConfig):
+        """
+        The session this step's action acts on, opened if this is its first use.
+
+        Hooks and the heal loop used to read the run's *primary* session, so in
+        a run whose primary was http or db a web step's screenshot hook and DOM
+        snapshot were handed an HTTP client or a database connection — and the
+        error was swallowed. Falls back to the primary only when the action
+        cannot be resolved or its session cannot open; the retry loop is about
+        to report that with a better message.
+        """
+        try:
+            domain = self._factory.create(step.action).domain
+        except Exception:
+            return self._page
+        if domain is None:
+            return self._page
+        try:
+            return await self._sessions.get(domain)
+        except Exception as _e:
+            log_swallowed(f"StepRunner._session_for[{step.action}]", _e, logger)
+            return self._page
+
     @property
     def _page(self):
         """
@@ -328,9 +351,11 @@ class StepRunner:
         # returning a result; the web domain's CaptchaHook is the one that does.
         # A hook that raises is logged and ignored: a broken hook must not take
         # the run down.
-        for hook in self._hooks_for(step):
+        hooks = self._hooks_for(step)
+        target = await self._session_for(step) if hooks else None
+        for hook in hooks:
             try:
-                aborted = await hook.before(self._page, step, idx)
+                aborted = await hook.before(target, step, idx)
             except Exception as _e:
                 log_swallowed(f"StepRunner[{type(hook).__name__}.before, step {idx+1}]",
                               _e, logger)
@@ -360,9 +385,9 @@ class StepRunner:
 
         # Post-step hooks. They see the final result — after retries and after
         # the heal loop — and may amend it; ScreenshotHook attaches its path here.
-        for hook in self._hooks_for(step):
+        for hook in hooks:
             try:
-                await hook.after(self._page, step, result, idx)
+                await hook.after(target, step, result, idx)
             except Exception as _e:
                 log_swallowed(f"StepRunner[{type(hook).__name__}.after, step {idx+1}]",
                               _e, logger)
@@ -408,6 +433,9 @@ class StepRunner:
         result: StepResult, ctx: ExecutionContext
     ) -> tuple[StepResult, list[dict], ExecutionContext]:
         new_suggestions: list[dict] = []
+        # The step's own session — a run whose first step was http or db still
+        # heals a web step against the browser, not against that client.
+        page = await self._session_for(step)
         strict = self._strict_heal_order
         heal_attempt = 0      # every iteration, what StepResult.heal_attempts reports
         counted = 0           # iterations that use up one of max_heal_attempts
@@ -437,7 +465,7 @@ class StepRunner:
                     # resolved skipped the one guard written to catch exactly
                     # that — and reported the step healed anyway.
                     if _heal_succeeded(rep_results) and await _heal_assert_passed(
-                        self._page, step
+                        page, step
                     ):
                         healed_confidence = rep_results[0].confidence if rep_results else 0.0
                         result = dataclasses.replace(
@@ -460,7 +488,7 @@ class StepRunner:
                             f"[HealCache] stale entry for '{step.action}' — falling through to cascade"
                         )
 
-                bridge_result = await VisualBridge.check(self._page, step)
+                bridge_result = await VisualBridge.check(page, step)
                 if bridge_result == "hidden":
                     self._notify_log(
                         "⚕ Visual bridge: element hidden — injecting scroll_to step", "warning"
@@ -468,7 +496,7 @@ class StepRunner:
                     inject_result = await self._try_inject_pre_step("scroll_to", step, ctx)
                     if inject_result is not None:
                         orig_result, ctx = inject_result
-                        if await self._injection_healed(orig_result, step):
+                        if await self._injection_healed(orig_result, step, page):
                             result = self._healed_by_injection(result, orig_result, heal_attempt)
                             self._notify_log(
                                 f"⚕ Step {idx+1} healed via scroll_to injection", "warning"
@@ -484,7 +512,7 @@ class StepRunner:
                     inject_result = await self._try_inject_pre_step("wait", step, ctx)
                     if inject_result is not None:
                         orig_result, ctx = inject_result
-                        if await self._injection_healed(orig_result, step):
+                        if await self._injection_healed(orig_result, step, page):
                             result = self._healed_by_injection(result, orig_result, heal_attempt)
                             self._notify_log(
                                 f"⚕ Step {idx+1} healed via wait injection", "warning"
@@ -498,7 +526,7 @@ class StepRunner:
                     break
 
                 if not strict:
-                    dom = await DOMSnapshotCascade.capture(self._page, step)
+                    dom = await DOMSnapshotCascade.capture(page, step)
                     assert self._healer is not None
                     replacement_steps = await self._healer.heal(
                         step, result.error, dom,
@@ -509,10 +537,10 @@ class StepRunner:
                 else:
                     if FREE_TIER in tried:
                         dom = await DOMSnapshotCascade.capture(
-                            self._page, step, skip_direct=True
+                            page, step, skip_direct=True
                         )
                     else:
-                        dom = await DOMSnapshotCascade.capture(self._page, step)
+                        dom = await DOMSnapshotCascade.capture(page, step)
                     assert self._healer is not None
                     tier = self._healer.tier_for(dom, tuple(tried))
                     if tier == FREE_TIER and not free_used:
@@ -531,7 +559,7 @@ class StepRunner:
                 if _heal_succeeded(rep_results):
                     # Optional post-heal assertion
                     if step.heal_assert and not await _run_heal_assert(
-                        self._page, step.heal_assert
+                        page, step.heal_assert
                     ):
                         self._notify_log(
                             f"⚕ Heal attempt {heal_attempt} ran but assertion failed — retrying",
@@ -546,7 +574,7 @@ class StepRunner:
                     annotated_path = None
                     if self._screenshots_dir and healed_cfg:
                         annotated_path = await HealAnnotator.capture(
-                            self._page, healed_cfg,
+                            page, healed_cfg,
                             idx + 1, "healed",
                             self._screenshots_dir,
                         )
@@ -588,7 +616,7 @@ class StepRunner:
 
         return result, new_suggestions, ctx
 
-    async def _injection_healed(self, rerun: StepResult, step: StepConfig) -> bool:
+    async def _injection_healed(self, rerun: StepResult, step: StepConfig, page) -> bool:
         """
         Whether a re-run after an injected scroll_to / wait really healed the step.
 
@@ -597,7 +625,7 @@ class StepRunner:
         found ("skipped") counted as healed, and it never read `heal_assert` —
         the one guard a workflow writes to say what a real heal looks like.
         """
-        return _heal_succeeded([rerun]) and await _heal_assert_passed(self._page, step)
+        return _heal_succeeded([rerun]) and await _heal_assert_passed(page, step)
 
     @staticmethod
     def _healed_by_injection(result: StepResult, rerun: StepResult,
