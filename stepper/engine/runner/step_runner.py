@@ -432,20 +432,7 @@ class StepRunner:
                     )
                     healed_step = dataclasses.replace(step, element=cached_cfg)
                     replacement_steps = [healed_step]
-                    replacement_runner = StepRunner(
-                        sessions=self._sessions,
-                        action_factory=self._factory,
-                        resolver=self._resolver,
-                        reporter=self._reporter,
-                        screenshots_dir=self._screenshots_dir,
-                        behaviour=self._behaviour,
-                        healer=None,
-                        hooks=self._hooks,
-                        conditions=self._conditions,
-                    )
-                    for obs in self._observers:
-                        replacement_runner.add_observer(obs)
-                    rep_results, ctx = await replacement_runner.run(replacement_steps, ctx)
+                    rep_results, ctx = await self._sub_runner().run(replacement_steps, ctx)
                     # heal_assert is checked here too. It used to be applied only
                     # on the cascade path, so a cached cfg that no longer
                     # resolved skipped the one guard written to catch exactly
@@ -540,22 +527,7 @@ class StepRunner:
                         tried=tuple(tried),
                     )
 
-                # Run replacements without healer to prevent infinite recursion
-                replacement_runner = StepRunner(
-                    sessions=self._sessions,
-                    action_factory=self._factory,
-                    resolver=self._resolver,
-                    reporter=self._reporter,
-                    screenshots_dir=self._screenshots_dir,
-                    behaviour=self._behaviour,
-                    healer=None,
-                    hooks=self._hooks,
-                    conditions=self._conditions,
-                )
-                for obs in self._observers:
-                    replacement_runner.add_observer(obs)
-
-                rep_results, ctx = await replacement_runner.run(replacement_steps, ctx)
+                rep_results, ctx = await self._sub_runner().run(replacement_steps, ctx)
 
                 if _heal_succeeded(rep_results):
                     # Optional post-heal assertion
@@ -617,6 +589,30 @@ class StepRunner:
 
         return result, new_suggestions, ctx
 
+    def _sub_runner(self) -> StepRunner:
+        """
+        A runner for the steps the heal loop runs on this runner's behalf: a
+        cached cfg, the healer's replacements, an injected scroll_to / wait.
+
+        It shares everything — sessions, actions, resolver, reporter, hooks,
+        conditions, observers — except the healer, which it never has: a
+        replacement that fails must not start healing itself.
+        """
+        runner = StepRunner(
+            sessions=self._sessions,
+            action_factory=self._factory,
+            resolver=self._resolver,
+            reporter=self._reporter,
+            screenshots_dir=self._screenshots_dir,
+            behaviour=self._behaviour,
+            healer=None,
+            hooks=self._hooks,
+            conditions=self._conditions,
+        )
+        for obs in self._observers:
+            runner.add_observer(obs)
+        return runner
+
     async def _try_inject_pre_step(
         self, pre_action: str, step: StepConfig, ctx: ExecutionContext
     ) -> tuple[StepResult, ExecutionContext] | None:
@@ -634,20 +630,7 @@ class StepRunner:
                 element=step.element,
                 continue_on_failure=True,
             )
-            injection_runner = StepRunner(
-                sessions=self._sessions,
-                action_factory=self._factory,
-                resolver=self._resolver,
-                reporter=self._reporter,
-                screenshots_dir=self._screenshots_dir,
-                behaviour=self._behaviour,
-                healer=None,
-                hooks=self._hooks,
-                conditions=self._conditions,
-            )
-            for obs in self._observers:
-                injection_runner.add_observer(obs)
-            rep_results, ctx = await injection_runner.run([pre_step, step], ctx)
+            rep_results, ctx = await self._sub_runner().run([pre_step, step], ctx)
             return rep_results[-1], ctx
         except Exception as e:
             logger.warning(f"[StepRunner] pre-step injection ({pre_action}) failed: {e}")
