@@ -1,0 +1,14 @@
+{
+  "name": "db_seed_and_assert",
+  "use_when": "Setting up or checking data in SQLite, with values bound, never pasted.",
+  "description": "Create a table, insert a row, count it.",
+  "steps": [
+    {"action": "db_execute", "domain": "db", "description": "create the table",
+     "extra": {"sql": "CREATE TABLE IF NOT EXISTS books (title TEXT)"}},
+    {"action": "db_execute", "domain": "db", "description": "add a book",
+     "extra": {"sql": "INSERT INTO books (title) VALUES (?)", "params": ["{{title}}"]}},
+    {"action": "db_assert_count", "domain": "db", "description": "it is there",
+     "extra": {"sql": "SELECT * FROM books WHERE title = ?", "params": ["{{title}}"],
+               "expected": 1}}
+  ]
+}

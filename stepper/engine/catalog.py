@@ -170,7 +170,7 @@ def _step_schema(block: dict, catalog: dict) -> dict:
         "action": {"enum": names} if len(names) > 1 else {"const": names[0]},
         "description": {"type": "string", "minLength": 1},
         "domain": {"const": block["domain"]} if block["domain"] else {"type": "null"},
-        "when": {"type": "string"},
+        "when": {"type": ["object", "string"]},
         "retry": {"type": "integer", "minimum": 0},
         "retry_delay_ms": {"type": "integer", "minimum": 0},
         "continue_on_failure": {"type": "boolean"},

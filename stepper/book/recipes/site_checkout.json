@@ -1,0 +1,13 @@
+{
+  "name": "site_checkout",
+  "use_when": "Automating a web app that has a site module: use its blocks, never selectors.",
+  "description": "SauceDemo: log in, add a product, check out.",
+  "steps": [
+    {"action": "sd_login", "domain": "web", "description": "log in as the standard user"},
+    {"action": "sd_add_to_cart", "domain": "web", "description": "add the backpack",
+     "extra": {"products": ["Sauce Labs Backpack"]}},
+    {"action": "sd_view_cart", "domain": "web", "description": "open the cart"},
+    {"action": "sd_checkout", "domain": "web", "description": "check out",
+     "extra": {"first_name": "Ada", "last_name": "Lovelace", "zip": "12345"}}
+  ]
+}

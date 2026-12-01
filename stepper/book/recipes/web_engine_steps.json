@@ -1,0 +1,14 @@
+{
+  "name": "web_engine_steps",
+  "use_when": "A page no site module covers: drive it with engine blocks and element cfgs.",
+  "description": "Open a page, fill a field, click, and assert what the page shows.",
+  "steps": [
+    {"action": "navigate", "domain": "web", "description": "open the page",
+     "url": "{{base_url}}/"},
+    {"action": "fill", "domain": "web", "description": "type the search query",
+     "element": {"placeholder": "Search"}, "input_value": "{{query}}",
+     "extra": {"press_enter": true}},
+    {"action": "assert_visible", "domain": "web", "description": "results are shown",
+     "element": {"role": "list", "name": "Results"}}
+  ]
+}

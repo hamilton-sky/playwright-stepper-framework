@@ -1,0 +1,55 @@
+{
+  "name": "mixed_web_db",
+  "use_when": "A value read in one domain is checked in another: one run, one context.",
+  "description": "Read a value off a page, write it to SQLite, assert it through SQL.",
+  "steps": [
+    {
+      "action": "navigate",
+      "domain": "web",
+      "description": "open the page",
+      "url": "{{page_url}}"
+    },
+    {
+      "action": "store",
+      "domain": "web",
+      "description": "read the sku",
+      "element": {
+        "css": "#sku"
+      },
+      "extra": {
+        "key": "sku"
+      }
+    },
+    {
+      "action": "db_execute",
+      "domain": "db",
+      "description": "create the table",
+      "extra": {
+        "sql": "CREATE TABLE IF NOT EXISTS seen (sku TEXT)"
+      }
+    },
+    {
+      "action": "db_execute",
+      "domain": "db",
+      "description": "record it",
+      "extra": {
+        "sql": "INSERT INTO seen (sku) VALUES (?)",
+        "params": [
+          "{{sku}}"
+        ]
+      }
+    },
+    {
+      "action": "db_assert_count",
+      "domain": "db",
+      "description": "it was recorded",
+      "extra": {
+        "sql": "SELECT * FROM seen WHERE sku = ?",
+        "params": [
+          "{{sku}}"
+        ],
+        "expected": 1
+      }
+    }
+  ]
+}
