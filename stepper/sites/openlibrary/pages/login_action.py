@@ -36,6 +36,7 @@ class OLLoginPage(PageModule):
         (env vars / config.yaml). JSON callers need only name the action.
         """
         action_name = "ol_ensure_login"
+        establishes_session = True
         read_only   = True
 
         async def _execute(

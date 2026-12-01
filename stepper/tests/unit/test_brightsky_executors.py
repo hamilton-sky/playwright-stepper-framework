@@ -457,7 +457,7 @@ async def test_pipeline_limits_the_runners_healer_to_element_changes(pipeline):
 async def test_pipeline_refuses_a_temp_dir_that_names_a_site(pipeline, tmp_path, monkeypatch):
     import tempfile
 
-    site_tmp = tmp_path / "sites" / "openlibrary" / "tmp"
+    site_tmp = tmp_path / "stepper" / "sites" / "openlibrary" / "tmp"
     site_tmp.mkdir(parents=True)
     monkeypatch.setattr(tempfile, "tempdir", str(site_tmp))
 

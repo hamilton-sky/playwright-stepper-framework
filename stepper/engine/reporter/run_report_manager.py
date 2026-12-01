@@ -1,5 +1,5 @@
 """
-test_report_manager.py — Manages per-test report directories and outputs.
+run_report_manager.py — Manages per-test report directories and outputs.
 
 Pattern: Factory + Builder
   Creates test-specific report directories.
@@ -18,7 +18,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
-class TestReportManager:
+class RunReportManager:
     """
     Manages directory structure for reports organized by Test ID.
     

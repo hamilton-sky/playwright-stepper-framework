@@ -2,10 +2,10 @@
 test_workflow.py — Runs stepper JSON workflows as pytest tests.
 
 Usage:
-    cd stepper
-    pytest tests/ -v               # headless
-    pytest tests/ -v --headed      # visible browser
-    pytest tests/ --junitxml=reports/junit.xml   # CI/CD output
+    # from the repo root
+    pytest stepper/tests/test_workflow.py -v               # headless
+    pytest stepper/tests/test_workflow.py -v --headed      # visible browser
+    pytest stepper/tests/test_workflow.py --junitxml=reports/junit.xml
 """
 import sys
 from pathlib import Path

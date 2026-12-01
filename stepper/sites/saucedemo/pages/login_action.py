@@ -43,6 +43,7 @@ class SDLoginPage(PageModule):
           { "action": "sd_login", "extra": { "username": "problem_user", "password": "secret_sauce" } }
         """
         action_name = "sd_login"
+        establishes_session = True
 
         async def _execute(
             self, page, step: StepConfig,

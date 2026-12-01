@@ -58,6 +58,13 @@ exclude = ["stepper.tests*"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-log_cli = true
+# Without testpaths a bare `pytest` from the root collected plans/ (161
+# acceptance tests nothing else runs) and tried examples/. The integration
+# suite and examples/plain_pom are run by naming their paths.
+testpaths = ["stepper/tests/unit"]
+norecursedirs = ["plans", "examples", ".stepper", "reports", "node_modules", ".git"]
+# Live INFO logging and -s are opt-in (`-s --log-cli-level=INFO`): on by
+# default they streamed every log line of ~90 unit files into the terminal.
+log_cli = false
 log_cli_level = "INFO"
-addopts = "-s --alluredir=reports/allure-results"
+addopts = "--alluredir=reports/allure-results"

@@ -1,7 +1,7 @@
 """
-Enhanced reporters with TestReportReporter for per-test directory organization.
+Enhanced reporters with RunReportReporter for per-test directory organization.
 
-Integrates with TestReportManager to organize outputs by test ID.
+Integrates with RunReportManager to organize outputs by test ID.
 """
 
 from __future__ import annotations
@@ -11,14 +11,14 @@ from pathlib import Path
 from typing import Any
 
 from stepper.engine.interfaces import ReporterStrategy, StepResult
-from stepper.engine.reporter.test_report_manager import TestReportManager
+from stepper.engine.reporter.run_report_manager import RunReportManager
 
 logger = logging.getLogger(__name__)
 
 
-class TestReportReporter(ReporterStrategy):
+class RunReportReporter(ReporterStrategy):
     """
-    Organizes test reports in per-test directories using TestReportManager.
+    Organizes test reports in per-test directories using RunReportManager.
     
     Creates structure:
     reports/
@@ -40,7 +40,7 @@ class TestReportReporter(ReporterStrategy):
         browser: str = "chromium",
         headless: bool = True,
     ):
-        self.manager = TestReportManager(reports_base=reports_base)
+        self.manager = RunReportManager(reports_base=reports_base)
         self.test_name = test_name
         self.run_num = run_num
         self._browser = browser

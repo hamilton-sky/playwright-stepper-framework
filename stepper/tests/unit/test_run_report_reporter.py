@@ -1,7 +1,7 @@
 """
-TestReportReporter — the observer that turns a run into the reports/ tree.
+RunReportReporter — the observer that turns a run into the reports/ tree.
 
-It sits between StepRunner and TestReportManager: the manager knows how to write
+It sits between StepRunner and RunReportManager: the manager knows how to write
 files, this decides what goes in them. Four artifacts per run, and the numbers
 in them are what anyone later reads to decide whether a run was healthy.
 
@@ -19,10 +19,8 @@ import pytest
 
 from stepper.engine.interfaces import StepConfig, StepResult
 
-# Aliased: pytest tries to collect anything named Test* that it finds in a test
-# module, and this class has an __init__.
-from stepper.engine.reporter.test_report_reporter import (
-    TestReportReporter as ReportReporter,
+from stepper.engine.reporter.run_report_reporter import (
+    RunReportReporter as ReportReporter,
 )
 
 

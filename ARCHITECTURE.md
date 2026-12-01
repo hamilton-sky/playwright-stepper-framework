@@ -489,7 +489,7 @@ flowchart LR
     CR --> C["ConsoleReporter"]
     CR --> J["JsonReporter → report.json"]
     CR --> A["AllureReporter → allure-results/"]
-    CR --> T["TestReportReporter → reports/&lt;run&gt;/"]
+    CR --> T["RunReportReporter → reports/&lt;run&gt;/"]
 ```
 
 | Artifact | Location |

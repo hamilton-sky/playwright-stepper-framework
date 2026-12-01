@@ -8,8 +8,8 @@ logger = logging.getLogger(__name__)
 
 def build_reporters(run_label: str, cfg_browser: str, headless: bool, stepper_root: Path):
     from stepper.engine.reporter.reporters import CompositeReporter, ConsoleReporter, AllureReporter
-    from stepper.engine.reporter.test_report_reporter import TestReportReporter
-    test_reporter = TestReportReporter(
+    from stepper.engine.reporter.run_report_reporter import RunReportReporter
+    test_reporter = RunReportReporter(
         reports_base=str(stepper_root / "reports"),
         test_name=run_label,
         browser=cfg_browser,

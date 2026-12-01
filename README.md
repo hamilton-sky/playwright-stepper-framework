@@ -967,7 +967,7 @@ credentials. See [.github/workflows/ci.yml](.github/workflows/ci.yml).
 |---|---|---|
 | Allure report | `reports/allure-results/` | `AllureReporter` |
 | JSON report | `report.json` | `JsonReporter` |
-| Test run folder | `reports/<timestamp>_<name>/` | `TestReportReporter` |
+| Test run folder | `reports/<timestamp>_<name>/` | `RunReportReporter` |
 | Step results | `reports/<run>/results.json` | includes `heal_attempts` on healed steps |
 | Heal suggestions | `reports/<run>/heal_suggestions.json` | `StepRunner` |
 | Screenshots | `reports/<run>/screenshots/` | auto after each step |

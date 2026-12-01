@@ -260,6 +260,12 @@ class ActionStrategy(ABC):
     #: is executable would reject an action that uses the name for its own data.
     sub_step_keys: ClassVar[tuple[str, ...]] = ()
 
+    #: True when a passed run of this action leaves a logged-in session worth
+    #: saving. The run saves the browser's storage state only if one did and
+    #: the site persists sessions (``PERSIST_SESSION`` in its package). This
+    #: used to be a hard-coded set of three action names in main.py.
+    establishes_session: ClassVar[bool] = False
+
     #: Which domain's session this action acts on — the key StepRunner looks up
     #: in the run's SessionSet. Every browser action declares "web".
     #:

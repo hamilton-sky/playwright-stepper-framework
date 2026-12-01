@@ -1,5 +1,5 @@
 """
-TestReportManager — where a run's artifacts end up on disk.
+RunReportManager — where a run's artifacts end up on disk.
 
 Nothing here decides whether a test passes, which is exactly why it goes
 untested and exactly why a defect in it is expensive: it is only noticed when
@@ -18,12 +18,8 @@ import json
 
 import pytest
 
-# Imported under an alias: the class is named TestReportManager, and pytest
-# tries to collect anything called Test* that it finds in a test module. It has
-# an __init__, so collection warns and skips — noise on every run for a class
-# that is not a test.
-from stepper.engine.reporter.test_report_manager import (
-    TestReportManager as ReportManager,
+from stepper.engine.reporter.run_report_manager import (
+    RunReportManager as ReportManager,
 )
 
 
