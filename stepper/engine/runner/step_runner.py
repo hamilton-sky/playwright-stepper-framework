@@ -25,7 +25,7 @@ from stepper.engine.interfaces import (
     ActionFactory, ReporterStrategy, ExecutionContext
 )
 from stepper.engine.runner.interpolation import (context_lookup, has_reference,
-                                                 names_in, resolve)
+                                                 resolve, unresolved_message)
 from stepper.engine.runner.when_eval import ConditionRegistry, core_conditions
 from stepper.engine.runner.hooks import StepHook
 from stepper.engine.resolvers.null_resolver import NullResolver
@@ -721,12 +721,11 @@ def _resolve_context_vars(
 
 
 def _unresolved_error(missing: list[str], ctx: ExecutionContext) -> str:
-    known = names_in(ctx)
-    return (
-        f"unresolved reference(s) {missing}. The context holds: "
-        f"{known or '(nothing yet)'}. A {{{{name}}}} left at run time reads a "
-        f"value an earlier step stored; the workflow's own `variables` are "
-        f"substituted by the planner before the run instead."
+    return unresolved_message(
+        missing, ctx,
+        hint=("A {{name}} left at run time reads a value an earlier step stored; "
+              "the workflow's own `variables` are substituted by the planner "
+              "before the run instead."),
     )
 
 

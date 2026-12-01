@@ -155,3 +155,37 @@ def names_in(context) -> list[str]:
 
     named = [n for n in ExecutionContext._NAMED if getattr(context, n, None)]
     return sorted({*context.counts, *context._data, *named})
+
+
+# ── The strict pass, as one call ──────────────────────────────────────────────
+
+#: What a `{{name}}` left at run time is, said once for every error message.
+DEFAULT_HINT = "A {{name}} reads a value an earlier step stored."
+
+
+def unresolved_message(missing: list[str], context, *, what: str = "reference(s)",
+                       where: str = "", hint: str = DEFAULT_HINT) -> str:
+    """
+    The error for references a context could not answer: what is missing,
+    where it was, and every name the context *can* answer.
+
+    The runner, the db domain and the http domain all fail a step on an
+    unresolved reference, and each used to spell this message itself.
+    """
+    known = names_in(context)
+    at = f" in {where}" if where else ""
+    return (f"unresolved {what} {missing}{at}. "
+            f"The context holds: {known or '(nothing yet)'}. {hint}")
+
+
+def resolve_strict(value: Any, context, **message: str) -> tuple[Any, str]:
+    """
+    `value` with every `{{name}}` read from the context, and "" — or, when a
+    name is missing, the partly resolved value and an error naming it.
+
+    `message` is passed to `unresolved_message` (what / where / hint).
+    """
+    resolved, missing = resolve(value, context_lookup(context))
+    if missing:
+        return resolved, unresolved_message(list(dict.fromkeys(missing)), context, **message)
+    return resolved, ""

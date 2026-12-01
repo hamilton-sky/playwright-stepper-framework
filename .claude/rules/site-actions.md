@@ -192,8 +192,14 @@ the checks' business. A request that could not be sent — no base URL, a path
 without a leading `/`, an unreachable host — fails the step.
 
 **A `json` body is the request body**, serialised with `json.dumps`; nothing from
-it is pasted into the URL. An unresolved `{{name}}` in `path` or `json` fails the
-step, for the reason `stepper/sites/db/params.py` gives.
+it is pasted into the URL. `extra.headers` adds request headers (and may override
+the defaults); a value may hold a `{{name}}`, so a token an earlier step stored can
+go in `Authorization`. An unresolved `{{name}}` in `path`, `json` or `headers` fails
+the step, for the reason `stepper/sites/db/params.py` gives.
+
+Requests go through the shared transport, `stepper/engine/transport.py` — the one
+BrightSky's client uses: loopback skips the proxy, redirects are not followed, and
+a body over 4 MiB, or one cut short, fails the request.
 
 **The checks fail on the absent fact**: no request yet, a body that is not JSON,
 a path that is not in the body, a step that names no check.

@@ -26,18 +26,20 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from stepper.engine.interfaces import (
     ActionStrategy, ExecutionContext, StepConfig, StepResult,
 )
 from stepper.engine.pages.base_page_module import PageModule
-from stepper.engine.runner.interpolation import context_lookup, names_in, resolve
-from stepper.sites.http.session import NOT_JSON, HttpRequestError, base_url_problem
+from stepper.engine.runner.interpolation import resolve_strict
+from stepper.sites.http.json_path import as_int, lookup, same
+from stepper.sites.http.session import NOT_JSON, HttpRequestError
 
 logger = logging.getLogger(__name__)
 
 METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
-CHECKS = ("equals", "contains", "length", "exists")
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -49,14 +51,7 @@ def _failed(step: StepConfig, error: str, output: dict | None = None) -> StepRes
 
 def _resolve(value, context: ExecutionContext, where: str) -> tuple[object, str]:
     """`value` with every `{{name}}` read from the context, or an error naming what is missing."""
-    resolved, missing = resolve(value, context_lookup(context))
-    if missing:
-        known = names_in(context)
-        return resolved, (
-            f"unresolved reference(s) {missing} in {where}. "
-            f"The context holds: {known or '(nothing yet)'}. "
-            f"A {{{{name}}}} reads a value an earlier step stored.")
-    return resolved, ""
+    return resolve_strict(value, context, where=where)
 
 
 def _remember(context: ExecutionContext, key: str, value) -> None:
@@ -65,49 +60,6 @@ def _remember(context: ExecutionContext, key: str, value) -> None:
         context.set_count(key, value)
     else:
         context.store(key, value)
-
-
-def _int(value) -> int | None:
-    """An integer from an int or a string of digits; None for anything else, bool included."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip())
-    return None
-
-
-def _lookup(body, path: str) -> tuple[bool, object]:
-    """Walk a dot path (`items.0.title`; "" is the whole body). Returns (found, value)."""
-    if path == "":
-        return True, body
-    node = body
-    for part in path.split("."):
-        if isinstance(node, dict):
-            if part not in node:
-                return False, None
-            node = node[part]
-        elif isinstance(node, list):
-            if not part.isdigit() or int(part) >= len(node):
-                return False, None
-            node = node[int(part)]
-        else:
-            return False, None
-    return True, node
-
-
-def _same(a, b) -> bool:
-    """JSON equality: true is not 1, and 1 equals 1.0, at every depth."""
-    if isinstance(a, bool) or isinstance(b, bool):
-        return isinstance(a, bool) and isinstance(b, bool) and a == b
-    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return a == b
-    if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
-    if isinstance(a, list) and isinstance(b, list):
-        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
-    return type(a) is type(b) and a == b
 
 
 def _where(path: str) -> str:
@@ -137,6 +89,76 @@ def _path(step: StepConfig, action: str) -> tuple[str, str]:
     return path, ""
 
 
+# ── http_assert_json's checks ─────────────────────────────────────────────────
+#
+# One entry per check, so a new one is a row here rather than another branch
+# in the action. `judge` returns why the value fails, or "" when it holds; it
+# is called with the value only when `needs_value` (the action has already
+# failed a path that is not in the body), and always for `exists`.
+
+@dataclass(frozen=True)
+class _Check:
+    accepts: Callable[[object], bool]           # is extra.<check> well-formed
+    expects: str                                # ... and if not, what it must be
+    judge: Callable[[bool, object, object], str]
+    needs_value: bool = True
+
+
+def _judge_equals(found, value, want) -> str:
+    return "" if same(value, want) else f"is {value!r}, expected {want!r}"
+
+
+def _judge_contains(found, value, want) -> str:
+    if not isinstance(value, str):
+        return f"is {value!r}, not a string, so it cannot contain {want!r}"
+    return "" if want in value else f"is {value!r}, which does not contain {want!r}"
+
+
+def _judge_length(found, value, want) -> str:
+    if not isinstance(value, (list, dict, str)):
+        return f"is {value!r}, which has no length"
+    return "" if len(value) == want else f"has length {len(value)}, expected {want}"
+
+
+def _judge_exists(found, value, want) -> str:
+    if found == want:
+        return ""
+    state = f"is there ({value!r})" if found else "is not in the body"
+    return f"{state}, expected exists={want}"
+
+
+CHECKS: dict[str, _Check] = {
+    "equals":   _Check(lambda w: True, "any JSON value", _judge_equals),
+    "contains": _Check(lambda w: isinstance(w, str), "text", _judge_contains),
+    "length":   _Check(lambda w: isinstance(w, int) and not isinstance(w, bool),
+                       "an integer", _judge_length),
+    "exists":   _Check(lambda w: isinstance(w, bool), "true or false", _judge_exists,
+                       needs_value=False),
+}
+
+
+def _headers(step: StepConfig, context: ExecutionContext) -> tuple[dict[str, str], str]:
+    """
+    extra.headers, resolved, or an error. Names and values must be text; a
+    value may hold a `{{name}}` (a token an earlier step stored), and neither
+    may carry a line break, which would let a value forge another header.
+    """
+    raw = step.extra.get("headers")
+    if raw is None:
+        return {}, ""
+    if not isinstance(raw, dict) or not all(
+            isinstance(k, str) and k and isinstance(v, str) for k, v in raw.items()):
+        return {}, f"extra.headers must map header names to text values; got {raw!r}"
+    resolved, bad = _resolve(raw, context, "extra.headers")
+    if bad:
+        return {}, bad
+    headers = {k: str(v) for k, v in resolved.items()}
+    for k, v in headers.items():
+        if any(c in k for c in "\r\n:") or any(c in v for c in "\r\n"):
+            return {}, f"extra.headers: {k!r} has a line break (or a ':' in its name)"
+    return headers, ""
+
+
 class HttpPage(PageModule):
     """The whole of the http domain's action surface."""
 
@@ -147,9 +169,9 @@ class HttpPage(PageModule):
         """
         Send one request to the app and keep its response for the checks.
 
-        extra: method, path (starts with "/"), json (optional body), store_as
-        (optional: stores the parsed JSON body). Any status passes; the
-        assertions judge it.
+        extra: method, path (starts with "/"), json (optional body), headers
+        (optional: name → value, added to the defaults), store_as (optional:
+        stores the parsed JSON body). Any status passes; the assertions judge it.
         """
 
         action_name = "http_request"
@@ -161,11 +183,9 @@ class HttpPage(PageModule):
             name = self.action_name
             page.last = None        # a failed step must not leave the previous answer to check
 
+            # The client judged its settings and base URL once, when it was built.
             if page.settings_error:
                 return _failed(step, f"{name}: {page.settings_error}")
-            problem = base_url_problem(page.base_url)
-            if problem:
-                return _failed(step, f"{name}: {problem}")
 
             method = step.extra.get("method")
             if not isinstance(method, str) or method.strip().upper() not in METHODS:
@@ -198,12 +218,16 @@ class HttpPage(PageModule):
                 except (TypeError, ValueError) as exc:
                     return _failed(step, f"{name}: extra.json is not JSON: {exc}")
 
+            headers, bad = _headers(step, context)
+            if bad:
+                return _failed(step, f"{name}: {bad}")
+
             store_as = step.extra.get("store_as")
             if store_as is not None and (not isinstance(store_as, str) or not store_as):
                 return _failed(step, f"{name}: extra.store_as must be a non-empty name")
 
             try:
-                response = page.send(method, path, body)
+                response = page.send(method, path, body, headers=headers)
             except HttpRequestError as exc:
                 return _failed(step, f"{name}: {exc}")
 
@@ -228,7 +252,7 @@ class HttpPage(PageModule):
                            context: ExecutionContext,
                            behaviour=None) -> StepResult:
             name = self.action_name
-            expected = _int(step.extra.get("expected"))
+            expected = as_int(step.extra.get("expected"))
             if expected is None:
                 return _failed(step, f"{name}: extra.expected must be an integer status; "
                                      f"got {step.extra.get('expected')!r}")
@@ -267,46 +291,24 @@ class HttpPage(PageModule):
                 return _failed(step, f"{name}: give exactly one of {', '.join(CHECKS)}; "
                                      f"got {given or 'none'}")
             check = given[0]
+            rule = CHECKS[check]
             want = step.extra[check]
-            if check == "contains" and not isinstance(want, str):
-                return _failed(step, f"{name}: extra.contains must be text; got {want!r}")
-            if check == "length" and (_int(want) is None or isinstance(want, str)):
-                return _failed(step, f"{name}: extra.length must be an integer; got {want!r}")
-            if check == "exists" and not isinstance(want, bool):
-                return _failed(step, f"{name}: extra.exists must be true or false; got {want!r}")
+            if not rule.accepts(want):
+                return _failed(step, f"{name}: extra.{check} must be {rule.expects}; "
+                                     f"got {want!r}")
 
             body, bad = _last_json(page, name)
             if bad:
                 return _failed(step, bad)
-            found, value = _lookup(body, path)
+            found, value = lookup(body, path)
             output = {"path": path, check: want}
 
-            if check == "exists":
-                if found != want:
-                    state = f"is there ({value!r})" if found else "is not in the body"
-                    return _failed(step, f"{name} FAILED: {_where(path)} {state}, "
-                                         f"expected exists={want}", output)
-            elif not found:
+            if rule.needs_value and not found:
                 return _failed(step, f"{name} FAILED: {_where(path)} is not in the body "
                                      f"{_excerpt(page.last.text)!r}", output)
-            elif check == "equals":
-                if not _same(value, want):
-                    return _failed(step, f"{name} FAILED: {_where(path)} is {value!r}, "
-                                         f"expected {want!r}", output)
-            elif check == "contains":
-                if not isinstance(value, str):
-                    return _failed(step, f"{name} FAILED: {_where(path)} is {value!r}, "
-                                         f"not a string, so it cannot contain {want!r}", output)
-                if want not in value:
-                    return _failed(step, f"{name} FAILED: {_where(path)} is {value!r}, "
-                                         f"which does not contain {want!r}", output)
-            else:  # length
-                if not isinstance(value, (list, dict, str)):
-                    return _failed(step, f"{name} FAILED: {_where(path)} is {value!r}, "
-                                         f"which has no length", output)
-                if len(value) != want:
-                    return _failed(step, f"{name} FAILED: {_where(path)} has length "
-                                         f"{len(value)}, expected {want}", output)
+            problem = rule.judge(found, value, want)
+            if problem:
+                return _failed(step, f"{name} FAILED: {_where(path)} {problem}", output)
 
             logger.info(f"✓ {name}: {_where(path)} {check} {want!r}")
             return StepResult(step=step, status="passed", output=output)
@@ -331,7 +333,7 @@ class HttpPage(PageModule):
             body, bad = _last_json(page, name)
             if bad:
                 return _failed(step, bad)
-            found, value = _lookup(body, path)
+            found, value = lookup(body, path)
             if not found:
                 return _failed(step, f"{name}: {_where(path)} is not in the body "
                                      f"{_excerpt(page.last.text)!r}, so nothing was stored")

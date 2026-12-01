@@ -531,7 +531,7 @@ nothing but the standard library. `page` is a client that sends to
 
 | Action | Description |
 |---|---|
-| `http_request` | Send one request (`method`, `path`, optional `json`); any status is an answer |
+| `http_request` | Send one request (`method`, `path`, optional `json` and `headers`); any status is an answer |
 | `http_assert_status` | The last answer's status equals `extra.expected` |
 | `http_assert_json` | A dotted `path` in the last JSON body `equals`, `contains`, has `length`, or `exists` |
 | `http_store` | Copy a value from the last JSON body into the context as `store_as` |
