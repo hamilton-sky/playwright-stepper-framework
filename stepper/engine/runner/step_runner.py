@@ -469,8 +469,8 @@ class StepRunner:
                     inject_result = await self._try_inject_pre_step("scroll_to", step, ctx)
                     if inject_result is not None:
                         orig_result, ctx = inject_result
-                        if orig_result.status != "failed":
-                            result = dataclasses.replace(result, status="healed", error="")
+                        if await self._injection_healed(orig_result, step):
+                            result = self._healed_by_injection(result, orig_result, heal_attempt)
                             self._notify_log(
                                 f"⚕ Step {idx+1} healed via scroll_to injection", "warning"
                             )
@@ -485,8 +485,8 @@ class StepRunner:
                     inject_result = await self._try_inject_pre_step("wait", step, ctx)
                     if inject_result is not None:
                         orig_result, ctx = inject_result
-                        if orig_result.status != "failed":
-                            result = dataclasses.replace(result, status="healed", error="")
+                        if await self._injection_healed(orig_result, step):
+                            result = self._healed_by_injection(result, orig_result, heal_attempt)
                             self._notify_log(
                                 f"⚕ Step {idx+1} healed via wait injection", "warning"
                             )
@@ -588,6 +588,24 @@ class StepRunner:
                     tried.append(tier)
 
         return result, new_suggestions, ctx
+
+    async def _injection_healed(self, rerun: StepResult, step: StepConfig) -> bool:
+        """
+        Whether a re-run after an injected scroll_to / wait really healed the step.
+
+        The same two tests the cache and cascade paths apply. This path used to
+        accept any status but "failed", so a re-run whose element was still not
+        found ("skipped") counted as healed, and it never read `heal_assert` —
+        the one guard a workflow writes to say what a real heal looks like.
+        """
+        return _heal_succeeded([rerun]) and await _heal_assert_passed(self._page, step)
+
+    @staticmethod
+    def _healed_by_injection(result: StepResult, rerun: StepResult,
+                             heal_attempt: int) -> StepResult:
+        return dataclasses.replace(result, status="healed", error="",
+                                   confidence=rerun.confidence,
+                                   heal_attempts=heal_attempt)
 
     def _sub_runner(self) -> StepRunner:
         """
