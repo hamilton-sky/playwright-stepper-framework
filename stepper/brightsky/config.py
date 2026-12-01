@@ -16,13 +16,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from stepper.engine.transport import LOOPBACK_HOSTS
+
 API_URL_VAR = "BRIGHTSKY_API_URL"
 TOKEN_VAR = "BRIGHTSKY_BRIDGE_TOKEN"
 
-#: Hosts plain http may go to. urlsplit lowercases the host and drops the
-#: brackets around an IPv6 literal, so `http://[::1]:3001` gives "::1".
-LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
-
+# Plain http may go only to LOOPBACK_HOSTS (shared with the transport, which
+# sends those direct). urlsplit lowercases the host and drops the brackets
+# around an IPv6 literal, so `http://[::1]:3001` gives "::1".
 _HTTPS_ONLY = (
     f"{API_URL_VAR} must be an https URL (http is allowed only for "
     "localhost, 127.0.0.1 and ::1): the bridge token is only sent over https"
