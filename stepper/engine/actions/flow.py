@@ -366,7 +366,8 @@ class ParallelAction(ActionStrategy):
 
     Modes (extra.mode):
       "tabs"             — one new page per sub-step, shared browser context
-                           (same session, fastest, default)
+                           (same session, fastest, default). Each tab opens
+                           blank: a sub-step that reads a page names its url.
       "isolated_browser" — one new browser instance per sub-step, each loads
                            storage_state.json for auth (full isolation)
 
@@ -390,6 +391,7 @@ class ParallelAction(ActionStrategy):
     ALL sub-steps pass. First failure is reported as the parallel step error.
     """
     action_name   = "parallel"
+    MODES         = ("tabs", "isolated_browser")
     domain        = "web"
     read_only     = True   # parallel itself is read-only (enforces it on children)
     sub_step_keys = ("steps",)
@@ -402,6 +404,14 @@ class ParallelAction(ActionStrategy):
                        context: ExecutionContext, behaviour=None) -> StepResult:
         sub_steps_raw = step.extra.get("steps", [])
         mode          = step.extra.get("mode", "tabs")
+
+        if mode not in self.MODES:
+            # A typo ("isolated", "tab") used to fall through to tabs mode, so the
+            # step ran — with less isolation than its author asked for — and
+            # passed. A mode that does not exist is a malformed step.
+            return StepResult(step=step, status="failed",
+                              error=f"parallel: extra.mode must be one of "
+                                    f"{', '.join(self.MODES)}; got {mode!r}")
 
         if not sub_steps_raw:
             # A step that cannot run as written is malformed, and a malformed

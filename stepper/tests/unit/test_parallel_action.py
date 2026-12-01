@@ -178,6 +178,21 @@ def test_no_sub_steps_is_a_configuration_failure(page):
     assert "no sub-steps" in result.error
 
 
+@pytest.mark.parametrize("mode", ["isolated", "tab", "TABS", None])
+def test_an_unknown_mode_is_a_configuration_failure(page, mode):
+    """A typo used to fall through to tabs mode and run with the wrong isolation."""
+    reader = recording_action("screenshot", read_only=True)
+    action = ParallelAction(FakeFactory({"screenshot": reader}))
+    step = parallel_step([{"action": "screenshot"}])
+    step.extra["mode"] = mode
+
+    result = run(action, page, step)
+
+    assert result.status == "failed"
+    assert "extra.mode must be one of tabs, isolated_browser" in result.error
+    assert reader.pages == []
+
+
 # ── tabs mode ─────────────────────────────────────────────────────────────────
 
 def test_tabs_mode_gives_each_sub_step_its_own_tab(page):
