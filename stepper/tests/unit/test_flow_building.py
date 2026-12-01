@@ -289,3 +289,21 @@ def test_the_mcp_server_lists_the_five_tools():
         return sorted(t.name for t in await build_server().list_tools())
     assert asyncio.run(names()) == sorted(
         ["book", "find_blocks", "make_step", "validate_flow", "save_flow"])
+
+
+def test_the_db_recipe_runs_against_sqlite():
+    """
+    Shape is not enough: the first version of this recipe validated and then
+    failed at run time, because db_assert_count reads a COUNT(*), not rows.
+    Run every db step of the recipe against a real in-memory database.
+    """
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    variables = {"title": "Dune"}
+    for step in recipes()["db_seed_and_assert"]["steps"]:
+        extra = step["extra"]
+        params = [variables.get(p[2:-2], p) if isinstance(p, str) and p.startswith("{{") else p
+                  for p in extra.get("params", [])]
+        row = conn.execute(extra["sql"], params).fetchone()
+        if step["action"] == "db_assert_count":
+            assert int(row[0]) == extra["expected"]

@@ -44,7 +44,7 @@
       "domain": "db",
       "description": "it was recorded",
       "extra": {
-        "sql": "SELECT * FROM seen WHERE sku = ?",
+        "sql": "SELECT COUNT(*) FROM seen WHERE sku = ?",
         "params": [
           "{{sku}}"
         ],

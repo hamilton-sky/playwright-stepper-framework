@@ -8,7 +8,7 @@
     {"action": "db_execute", "domain": "db", "description": "add a book",
      "extra": {"sql": "INSERT INTO books (title) VALUES (?)", "params": ["{{title}}"]}},
     {"action": "db_assert_count", "domain": "db", "description": "it is there",
-     "extra": {"sql": "SELECT * FROM books WHERE title = ?", "params": ["{{title}}"],
+     "extra": {"sql": "SELECT COUNT(*) FROM books WHERE title = ?", "params": ["{{title}}"],
                "expected": 1}}
   ]
 }
