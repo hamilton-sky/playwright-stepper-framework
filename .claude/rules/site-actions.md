@@ -171,6 +171,39 @@ plan uses (`main.plan_conditions`), not just the primary domain's.
 Its settings come from `stepper/sites/db/config.py` — `STEPPER_DB_PATH`, and
 `STEPPER_DB_TIMEOUT`. Deliberately not under `poms/`: a database has no pages.
 
+### http (`stepper/sites/http/pages/`) — not a browser site
+
+A non-browser domain on the pattern of db: an app checked through its HTTP API,
+with `urllib` from the standard library — no dependency, no credentials. Its
+actions subclass `ActionStrategy` directly; an API has no selectors.
+
+`page` here is the `HttpClient` the domain's session hands over. It sends to
+`STEPPER_HTTP_BASE_URL` and keeps the last answer for the checks.
+
+| Action name | Glue file | POM(s) used |
+|---|---|---|
+| `http_request` | `http_page.py` | none |
+| `http_assert_status` | `http_page.py` | none |
+| `http_assert_json` | `http_page.py` | none |
+| `http_store` | `http_page.py` | none |
+
+**`http_request` passes when an answer arrived, whatever its status.** A 404 is
+the checks' business. A request that could not be sent — no base URL, a path
+without a leading `/`, an unreachable host — fails the step.
+
+**A `json` body is the request body**, serialised with `json.dumps`; nothing from
+it is pasted into the URL. An unresolved `{{name}}` in `path` or `json` fails the
+step, for the reason `stepper/sites/db/params.py` gives.
+
+**The checks fail on the absent fact**: no request yet, a body that is not JSON,
+a path that is not in the body, a step that names no check.
+
+Its settings come from `stepper/sites/http/config.py` — `STEPPER_HTTP_BASE_URL`
+(no default) and `STEPPER_HTTP_TIMEOUT` (seconds, default 10). Preflight refuses
+a run whose base URL is malformed or whose timeout is not a positive number; a
+base URL that is not set at all fails the first `http_request`, naming the variable.
+`stepper/sites/http/fixtures/server.py` is a stdlib todo API for `http_smoke`.
+
 ### mac (`stepper/sites/mac/pages/`) — the logged-in user's Mac
 
 The domain stepper-mailbox runs its jobs through. Like db and noop, its actions
@@ -223,6 +256,7 @@ directly, not `GlueAction`, because there is no POM layer to protect — see
 | the-internet | `stepper/sites/ti/workflows/` |
 | Pathly Studio | `stepper/sites/pathly/workflows/` |
 | db | `stepper/sites/db/workflows/` |
+| http | `stepper/sites/http/workflows/` |
 | noop | `stepper/sites/_noop/workflows/` |
 
 Run any workflow from the repo root:

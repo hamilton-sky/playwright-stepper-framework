@@ -9,7 +9,8 @@ engine and the JSON.
 
 Each action declares the **domain** it acts on, and the engine hands it that domain's
 session. For the browser sites that is a Playwright `Page` — launched, or attached to a
-running Electron app over CDP; for the `db` domain it is a `sqlite3.Connection`. One
+running Electron app over CDP; for the `db` domain it is a `sqlite3.Connection`; for
+the `http` domain it is a client for your app's API. One
 workflow can use both: a step can read a value off a rendered page and a later step can
 assert it through SQL, sharing one context and one report.
 
@@ -25,12 +26,14 @@ flowchart LR
     A["<b>JSON Workflow</b><br/>WHAT to do"] --> B["<b>Stepper Engine</b><br/>HOW to run it"]
     B --> W["<b>web</b><br/>POM layer → Playwright"]
     B --> D["<b>db</b><br/>sqlite3 connection"]
-    B --> X["<b>your domain</b><br/>HTTP, AWS, a queue"]
+    B --> H["<b>http</b><br/>your app's API"]
+    B --> X["<b>your domain</b><br/>AWS, a queue"]
 
     style A fill:#e8f0fe,stroke:#4285f4,color:#111
     style B fill:#e6f4ea,stroke:#34a853,color:#111
     style W fill:#fef7e0,stroke:#fbbc04,color:#111
     style D fill:#fef7e0,stroke:#fbbc04,color:#111
+    style H fill:#fef7e0,stroke:#fbbc04,color:#111
     style X fill:#f1f3f4,stroke:#9aa0a6,stroke-dasharray:4 3,color:#111
 ```
 
@@ -75,11 +78,11 @@ cp stepper/.env.example .env
 python stepper/main.py run sd_happy_path
 ```
 
-**12 of the 30 workflows need no account, no API key and no network** — every
-the-internet flow, the phpTravels booking flow, both database workflows and the
-no-browser one. Two of them (`noop_smoke`, `db_smoke`) run bare. The other ten
+**13 of the 31 workflows need no account, no API key and no network** — every
+the-internet flow, the phpTravels booking flow, both database workflows, the
+API one and the no-browser one. Two of them (`noop_smoke`, `db_smoke`) run bare. The other eleven
 each want one line of local setup, and the commands here show it: a fixture
-server on loopback for the-internet and phpTravels, a `--vars` page path for
+server on loopback for the-internet, phpTravels and `http_smoke`, a `--vars` page path for
 `db_web_mixed`, and two fixture credentials — not anyone's account — for
 `hotel_booking`. They are what CI runs on every push, and what to reach for when
 you want to see the engine work before deciding whether to wire up your own app.
@@ -234,6 +237,7 @@ them** and adding one edits nothing outside its own directory.
   OK    sd_happy_path     6 steps  [web]
   OK    db_smoke          6 steps  [db]
   OK    db_web_mixed      8 steps  [db, web]
+  OK    http_smoke       16 steps  [http]
   OK ?  sd_smoke_test     5 steps  [web]     ← valid, but no browser here
 ```
 
@@ -519,6 +523,23 @@ unresolved one fails the step rather than being written as a literal.
 The db domain also registers one `when` condition, `db_row_exists`. Full tables
 for every site and domain: [.claude/rules/site-actions.md](.claude/rules/site-actions.md).
 
+The **http** domain (`stepper/sites/http/`) checks an app through its API, with
+nothing but the standard library. `page` is a client that sends to
+`STEPPER_HTTP_BASE_URL` and keeps the last answer for the checks:
+
+| Action | Description |
+|---|---|
+| `http_request` | Send one request (`method`, `path`, optional `json`); any status is an answer |
+| `http_assert_status` | The last answer's status equals `extra.expected` |
+| `http_assert_json` | A dotted `path` in the last JSON body `equals`, `contains`, has `length`, or `exists` |
+| `http_store` | Copy a value from the last JSON body into the context as `store_as` |
+
+A `json` body is sent as the request body, never pasted into the URL, and an
+unresolved `{{name}}` in `path` or `json` fails the step. The checks fail on the
+absent fact: no request yet, a body that is not JSON, a path that is not there.
+A workflow can mix it with `web`: create a record through the UI, then check it
+through the API in the same run.
+
 The **mac** domain (`stepper/sites/mac/`) drives the logged-in user's Mac. `page`
 is a handle whose methods run AppleScript, CoreGraphics mouse events and
 Accessibility lookups in subprocesses:
@@ -541,7 +562,7 @@ reached: [docs/mac-domain.md](docs/mac-domain.md).
 
 ## Workflows
 
-Thirty ready-to-run workflows — `python stepper/main.py list` prints this table
+Thirty-one ready-to-run workflows — `python stepper/main.py list` prints this table
 live from disk, and `python stepper/main.py validate` adds the domains each one
 opens. The ones marked **hermetic** need no network and no credentials. Run any of them from the repo root:
 
@@ -634,6 +655,12 @@ than the missing variable.
 |---|---|
 | `db_smoke.json` | SQLite only — seed, read back, assert, gate a step on `db_row_exists` |
 | `db_web_mixed.json` | **A browser session and a database connection in one run**, sharing a context and a report. Hermetic: a `file://` fixture page and a temp database |
+
+**http** — `stepper/sites/http/workflows/` · *hermetic with its fixture, no browser required*
+
+| Workflow | What it showcases |
+|---|---|
+| `http_smoke.json` | An API from create to gone — store an id, reuse it in a path, check status and JSON fields. Runs against `stepper/sites/http/fixtures/server.py`, a stdlib todo API on loopback, or any app with the same routes |
 
 **noop** — `stepper/sites/_noop/workflows/` · *hermetic, not a real site*
 
@@ -882,6 +909,10 @@ PHPTRAVELS_EMAIL=user@phptravels.com PHPTRAVELS_PASSWORD=demouser \
 python stepper/main.py run db_smoke
 python stepper/main.py run db_web_mixed \
   --vars "{\"page_url\": \"file://$PWD/stepper/sites/db/fixtures/inventory.html\"}"
+
+# http — an API, no browser
+python stepper/sites/http/fixtures/server.py --port 8096 &
+STEPPER_HTTP_BASE_URL=http://127.0.0.1:8096 python stepper/main.py run http_smoke
 ```
 
 Each site is pointed elsewhere through the base-URL environment variable it already
