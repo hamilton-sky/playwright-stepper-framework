@@ -1,5 +1,15 @@
 # Universal Runner — making the stepper domain-free
 
+> **Paths in this plan predate PR #48.** The domains it describes now live in
+> `stepper/domains/` (`stepper/sites/_noop` → `stepper/domains/noop`,
+> `stepper/sites/db` → `stepper/domains/db`), the web domain's session in
+> `stepper/domains/web/session.py` (was `stepper/bootstrap/session.py`), the
+> `Domain` contract in `stepper/engine/domain.py`, glue bases in
+> `stepper/engine/glue/` (was `engine/pages/`), and the web `when` conditions and
+> anti-detection in `stepper/domains/web/` (was `engine/browser/`). The text is
+> kept as the record of what landed; see
+> [state-of-the-stepper.md](state-of-the-stepper.md) for the current layout.
+
 **Status:** all eight tickets are implemented. **The plan's acceptance
 criterion is green**: a workflow of non-browser steps runs to completion
 through the shipped CLI, with reporting, `when` and context flow, and

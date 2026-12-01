@@ -122,7 +122,7 @@ spelling.
   Layer         Location                      Responsibility
   ────────────  ────────────────────────────  ──────────────────────────────────────────
   Flow (JSON)   stepper/sites/*/workflows/    Order, conditions, variables.
-                                              No selectors. No imperative logic.
+                stepper/domains/*/workflows/  No selectors. No imperative logic.
 
   Glue          stepper/sites/*/pages/        Wraps a POM into a named Stepper action.
                                               One action, one job.
@@ -155,12 +155,12 @@ and it is the axis that makes this more than a Playwright wrapper.
   │  knows nothing about browsers, pages or selectors          │
   └──────────────────────────┬─────────────────────────────────┘
                              │ per step: which domain?
-        ┌───────────────┬────┴──────────┬───────────────┐
-        ▼               ▼               ▼               ▼
-   ┌─────────┐    ┌───────────┐    ┌──────────┐    ┌──────────┐
-   │   web   │    │    db     │    │   mac    │    │   noop   │
-   │  Page   │    │Connection │    │ the Mac  │    │  object  │
-   └─────────┘    └───────────┘    └──────────┘    └──────────┘
+     ┌────────────┬────────────┼────────────┬────────────┐
+     ▼            ▼            ▼            ▼            ▼
+ ┌────────┐  ┌──────────┐  ┌────────┐  ┌─────────┐  ┌────────┐
+ │  web   │  │    db    │  │  http  │  │   mac   │  │  noop  │
+ │  Page  │  │Connection│  │ client │  │ the Mac │  │ object │
+ └────────┘  └──────────┘  └────────┘  └─────────┘  └────────┘
 ```
 
 ### One workflow, two domains
@@ -227,9 +227,13 @@ disconnected from and left running.
   preflight   what is missing here, checked before anything opens
 ```
 
-A domain declares itself from its own folder under `stepper/sites/`;
-`register_all_sites` globs `sites/*/register.py`, so **no central file lists
-them** and adding one edits nothing outside its own directory.
+A domain declares itself from its own folder under `stepper/domains/`
+(`web`, `db`, `http`, `mac`, `noop`); the web apps that run on the `web` domain
+live beside them under `stepper/sites/`. `register_all_sites` asks
+`stepper/bootstrap/discovery.py` for every `domains/*/register.py` and then every
+`sites/*/register.py`, so **no central file lists them** and adding one edits
+nothing outside its own directory. The `web` domain has no `register.py`: it
+registers when `stepper/domains/web/session.py` is imported.
 
 `validate` reports the domains each workflow needs before opening anything:
 
@@ -938,7 +942,7 @@ drift.
 ## Testing
 
 ```bash
-# Unit — no browser, no network, no credentials. 1590 tests, ~15s.
+# Unit — no browser, no network, no credentials. ~2,350 tests, under a minute.
 pytest stepper/tests/unit/
 
 # Stepper integration — real browser
@@ -985,7 +989,7 @@ allure serve reports/allure-results
 | Principle | Implementation |
 |---|---|
 | **SRP** | `StepRunner` runs steps, `ElementResolver` finds elements, `BookSearchPage` knows one page |
-| **OCP** | New site = new folder + register. New action = subclass + register. No edits to existing code |
+| **OCP** | New site or domain = new folder + `register.py`. New action = subclass + register. No edits to existing code |
 | **DIP** | `StepRunner` depends on the `ActionFactory` interface, never on a concrete action |
 | **POM** | Every selector lives in a `Locators` inner class — never duplicated in JSON or glue |
 | **Data-driven** | Logic is JSON, parameters are variables, env overrides config |

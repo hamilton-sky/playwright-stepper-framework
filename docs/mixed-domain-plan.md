@@ -1,5 +1,15 @@
 # Mixed-domain workflows — a browser step and a database step in one file
 
+> **Paths in this plan predate PR #48.** The domains it describes now live in
+> `stepper/domains/` (`stepper/sites/_noop` → `stepper/domains/noop`,
+> `stepper/sites/db` → `stepper/domains/db`), the web domain's session in
+> `stepper/domains/web/session.py` (was `stepper/bootstrap/session.py`), the
+> `Domain` contract in `stepper/engine/domain.py`, glue bases in
+> `stepper/engine/glue/` (was `engine/pages/`), and the web `when` conditions and
+> anti-detection in `stepper/domains/web/` (was `engine/browser/`). The text is
+> kept as the record of what landed; see
+> [state-of-the-stepper.md](state-of-the-stepper.md) for the current layout.
+
 **Status:** M1–M6 are implemented. The plan is complete.
 
 All four open questions in §9 are settled — see each one. Routing is live, and

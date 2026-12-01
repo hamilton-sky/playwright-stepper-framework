@@ -1,8 +1,13 @@
 # State of the Stepper
 
-**As of `62acef0`** — the merge of M6, which completes
-[`mixed-domain-plan.md`](mixed-domain-plan.md). The previous plan,
-[`universal-runner-plan.md`](universal-runner-plan.md), completed at `6347371`.
+**As of `c9ceea8`** — the merge of the structure review (PR #48), which moved
+the domains out of `stepper/sites/` into `stepper/domains/`, gave the engine its
+own contracts (`engine/domain.py`, `engine/glue/`) and lowercased the POM
+packages. It follows the `http` domain (PR #46) and a quality pass that added a
+shared HTTP transport (PR #47). The two plans behind the domain model,
+[`universal-runner-plan.md`](universal-runner-plan.md) and
+[`mixed-domain-plan.md`](mixed-domain-plan.md), completed at `6347371` and
+`62acef0`; their file paths predate the move.
 
 This is the orientation document: what the framework is now, what changed under
 it, what is verified, and what is known to be wrong. It is written to be read
@@ -15,8 +20,10 @@ before touching anything.
 Stepper runs declarative JSON workflows. A workflow names *actions*; the engine
 resolves each action, hands it whatever session its **domain** needs, and
 records the result. For the `web` domain that session is a Playwright `Page`;
-for `db` it is a `sqlite3.Connection`; for `mac` it is a handle onto the
-logged-in user's Mac; for `noop` it is a bare object. The engine itself knows none of that — it knows steps,
+for `db` it is a `sqlite3.Connection`; for `http` it is a client for an app's
+API; for `mac` it is a handle onto the logged-in user's Mac; for `noop` it is a
+bare object. Web apps — OpenLibrary, SauceDemo, phpTravels, the-internet,
+Pathly Studio — are *sites* on the `web` domain, not domains of their own. The engine itself knows none of that — it knows steps,
 results, retries, healing and observers. Selectors live only in POMs, flow
 control lives only in workflow JSON, and the layer between them is one action,
 one job.
@@ -27,7 +34,7 @@ one job.
 
 ```
   ┌──────────────────────────────────────────────────────────────────┐
-  │  FLOW      stepper/sites/*/workflows/*.json                       │
+  │  FLOW      stepper/{sites,domains}/*/workflows/*.json             │
   │            order, conditions, variables, loops. No selectors.     │
   └───────────────────────────────┬──────────────────────────────────┘
                                   │
@@ -58,12 +65,12 @@ changed is underneath it.
                       ┌─────────────┐
                       │ SessionSet  │  lazy open, reverse-order close
                       └──────┬──────┘
-          ┌──────────────────┼──────────────────┐
-          ▼                  ▼                  ▼
-    ┌──────────┐      ┌────────────┐      ┌──────────┐
-    │   web    │      │     db     │      │   noop   │
-    │   Page   │      │ Connection │      │  object  │
-    └──────────┘      └────────────┘      └──────────┘
+     ┌────────────┬──────────┼────────────┬────────────┐
+     ▼            ▼          ▼            ▼            ▼
+ ┌────────┐  ┌──────────┐ ┌────────┐ ┌─────────┐  ┌────────┐
+ │  web   │  │    db    │ │  http  │ │   mac   │  │  noop  │
+ │  Page  │  │Connection│ │ client │ │ the Mac │  │ object │
+ └────────┘  └──────────┘ └────────┘ └─────────┘  └────────┘
 
     Each domain supplies five things, all optional but session:
       session     what to open, and how to close it
@@ -79,9 +86,13 @@ is set — same DOM, same actions, same cascade, different source for the `Page`
 Teardown differs and that is the point: a launched browser is closed, an
 attached app is disconnected from and left alone.
 
-A domain declares itself from its own folder under `stepper/sites/`.
-`register_all_sites` finds it by globbing `sites/*/register.py`. **No central
-file lists the domains** — adding one edits nothing outside its own directory.
+A domain declares itself from its own folder under `stepper/domains/`; a web
+app's glue lives under `stepper/sites/`. `register_all_sites` asks
+`stepper/bootstrap/discovery.py` for every `domains/*/register.py`, then every
+`sites/*/register.py` — domains first, so a site can rely on its domain
+existing. **No central file lists them** — adding one edits nothing outside its
+own directory. `web` alone has no `register.py`; importing
+`stepper/domains/web/session.py` registers it.
 
 ---
 
@@ -89,12 +100,13 @@ file lists the domains** — adding one edits nothing outside its own directory.
 
 | | |
 |---|---|
-| Domains | `web`, `db`, `mac`, `noop` |
-| Actions | 73 registered names across eight sites — 67 instances, because `ol_collect_books` is an alias bound to the same object as `collect_items`. The 68 include `load_test_data` and `run_workflow`, which declare no domain and are handed no session |
-| Workflows | 30, all valid (`python stepper/main.py validate`). 12 need no account, no API key and no network; two of those run bare, the other ten want one line of local setup — a loopback fixture server, a `--vars` page path, or two fixture credentials that are nobody's account |
-| Unit tests | 1590, no browser / network / credentials, ~15s |
-| Source | ~18,600 lines under `stepper/` + `poms/`, excluding tests |
-| Tests | ~14,700 lines |
+| Domains | `web`, `db`, `http`, `mac`, `noop` — in `stepper/domains/` |
+| Sites | `openlibrary`, `saucedemo`, `phptravels`, `ti`, `pathly` — in `stepper/sites/`, all on `web` |
+| Actions | 78 registered names — 77 instances, because `collect_items` is an alias bound to the same object as `ol_collect_books`. 23 are the engine's; `load_test_data` and `run_workflow` declare no domain and are handed no session |
+| Workflows | 31, all valid (`python stepper/main.py validate`). The `ti`, `phptravels`, `saucedemo`, `db`, `http` and `noop` flows need no account, no API key and no network — at most a loopback fixture server, a `--vars` page path, or fixture credentials that are nobody's account |
+| Unit tests | ~2,350, no browser / network / credentials, under a minute |
+| Source | ~24,000 lines under `stepper/` + `poms/`, excluding tests |
+| Tests | ~24,000 lines |
 
 `python stepper/main.py validate` prints the domains each workflow opens:
 
@@ -102,6 +114,7 @@ file lists the domains** — adding one edits nothing outside its own directory.
   OK    sd_happy_path     6 steps  [web]
   OK    db_smoke          6 steps  [db]
   OK    db_web_mixed      8 steps  [db, web]
+  OK    http_smoke       16 steps  [http]
   OK    noop_smoke        3 steps  [noop]
 ```
 
@@ -146,7 +159,7 @@ shipped and where it deviated from the proposal. They are the real record.
 
 **[`universal-runner-plan.md`](universal-runner-plan.md)** — made the engine
 domain-free. `StepHook`, `NullResolver`, the `Domain` registry, per-domain
-`when` conditions, the driver factory, and `_noop`: a domain with no browser,
+`when` conditions, the driver factory, and `_noop` (now `stepper/domains/noop/`): a domain with no browser,
 no resolver and no POMs, whose test asserts Playwright never reaches
 `sys.modules`.
 
@@ -162,7 +175,7 @@ and the `db` domain that proved the abstraction was not browser-shaped.
 Every ticket in both plans was checked four ways, because each catches
 something the others cannot:
 
-1. **The unit suite** — 1263 tests, no browser, no network, no credentials.
+1. **The unit suite** — 1263 tests at the time, no browser, no network, no credentials.
 2. **The suite with Playwright made unimportable** — 1249 pass, 14 skip. This
    is what proves the engine does not secretly depend on it. The shim has to
    raise `ModuleNotFoundError`, not a bare `ImportError` — `pytest.importorskip`
@@ -226,13 +239,14 @@ where an ordinary user would get a warning. Deliberate — a false "not ready"
 blocks a run that would have worked — but it means the check is weakest in the
 environment most CI-adjacent tooling runs in.
 
-### 4. Every domain was written by one author, in one week
+### 4. Every domain was written by one author
 
 `web`, `db` and `noop` all exist to exercise the abstraction rather than
 because someone needed them. M6 found three bugs within an hour of a genuinely
 different domain existing, each having survived several tickets because `noop`
-was too weak to exercise it. A domain written by someone else — AWS, HTTP, a
-message queue — would likely find more.
+was too weak to exercise it. `http` (PR #46) was the next one, and still from
+the same hands. A domain written by someone else — AWS, a message queue —
+would likely find more.
 
 `mac` is the first domain written because someone needed it, and the first
 day of real use bore that out: its click "passed" while reaching nothing, and
@@ -255,21 +269,31 @@ only as good as the app's accessibility tree): [mac-domain.md](mac-domain.md).
 
 ```
   poms/                        selectors and raw page interaction
-    shared/                    Locator, BasePage, driver, interfaces
+    shared/                    Locator, BasePage, driver, interfaces, config
+    openlibrary/ saucedemo/ phptravels/ ti/ pathly/
   stepper/
-    main.py                    composition root — plan, preflight, open, run
-    bootstrap/                 Domain registry, WebSession, settings, infra
-    engine/
-      actions/                 basic / assertions / data / flow / measurement
+    main.py · cli.py           composition root — plan, preflight, open, run
+    bootstrap/                 discovery, settings, infra, reporting
+    engine/                    imports no domain and no site
+      domain.py                the Domain contract and registry
+      session.py               SessionAdapter, NullSession, SessionSet
+      glue/                    PageModule, GlueAction
+      actions/                 basic / assertions / data / flow / subflow /
+                               measurement
       resolvers/               the cascade, and NullResolver
+      healer/                  DOM snapshot cascade, heal cache
       runner/                  StepRunner, hooks, when_eval
       planner/                 JSON planner, validator, domain discovery
       reporter/                observers and the report manager
-      session.py               SessionAdapter, NullSession, SessionSet
+      transport.py             shared HTTP transport
+    domains/
+      web/                     Playwright — launch, or attach over CDP
+      db/                      SQLite
+      http/                    an app's HTTP API
+      mac/                     the logged-in user's Mac
+      noop/                    the engine's honesty test
     sites/
-      openlibrary/ saucedemo/ phptravels/    browser sites
-      db/                                     SQLite — the non-browser domain
-      _noop/                                  the engine's honesty test
+      openlibrary/ saucedemo/ phptravels/ ti/ pathly/    web apps
   examples/plain_pom/          POMs with no engine and no resolver
   docs/                        this file, the two plans, and the guides
 ```

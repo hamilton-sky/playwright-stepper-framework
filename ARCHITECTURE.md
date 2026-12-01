@@ -62,17 +62,23 @@ flowchart TD
     S["<b>SessionSet</b><br/>lazy open · reverse-order close"]
     W["<b>web</b><br/>Playwright Page"]
     D["<b>db</b><br/>sqlite3 Connection"]
+    H["<b>http</b><br/>HttpClient"]
+    M["<b>mac</b><br/>MacHandle"]
     N["<b>noop</b><br/>a bare object"]
 
     R -->|"which domain is this action?"| S
     S --> W
     S --> D
+    S --> H
+    S --> M
     S --> N
 
     style R fill:#e6f4ea,stroke:#34a853,color:#111
     style S fill:#e8f0fe,stroke:#4285f4,color:#111
     style W fill:#fef7e0,stroke:#fbbc04,color:#111
     style D fill:#fef7e0,stroke:#fbbc04,color:#111
+    style H fill:#fef7e0,stroke:#fbbc04,color:#111
+    style M fill:#fef7e0,stroke:#fbbc04,color:#111
     style N fill:#f1f3f4,stroke:#9aa0a6,color:#111
 ```
 
@@ -91,10 +97,13 @@ Four things that used to be global are now per-domain — the session, the hooks
 `ExecutionContext` is shared by every step of every domain. That is how a value a
 browser step scraped reaches a database step in the same run.
 
-A domain declares itself from its own folder. `register_all_sites` finds every
-`domains/*/register.py` and `sites/*/register.py` through `bootstrap/discovery.py`,
-so **no central file lists the domains** and adding one edits
-nothing outside its own directory:
+A domain declares itself from its own folder under `stepper/domains/`. Web apps
+are not domains: they are *sites* on the `web` domain and live under
+`stepper/sites/`. `register_all_sites` finds every `domains/*/register.py`, then
+every `sites/*/register.py`, through `bootstrap/discovery.py`, so **no central
+file lists the domains** and adding one edits nothing outside its own directory.
+(`web` is the exception with no `register.py`: importing
+`stepper/domains/web/session.py`, which `main.py` does, registers it.)
 
 ```python
 # stepper/domains/db/register.py
@@ -120,8 +129,8 @@ launches or a connection opens.
 **The POM layer stays browser-only.** A non-browser domain has no selectors, so it has
 no POMs, and its actions subclass `ActionStrategy` directly rather than `GlueAction` —
 `GlueAction` exists to enforce resolver injection into POMs, and there is nothing to
-inject into. The three-layer contract above is unchanged for every domain that does have
-pages.
+inject into. The three-layer contract above is unchanged for every site — every web app
+under `stepper/sites/`.
 
 How this came about, ticket by ticket, with what deviated from the plan:
 [docs/universal-runner-plan.md](docs/universal-runner-plan.md) ·
@@ -141,27 +150,34 @@ poms/                          POM layer — no dependency on stepper/
 │   ├── interfaces.py          IBrowserDriver, IElementHandle
 │   ├── constants.py           CONFIDENCE_AUTO / CONFIDENCE_WARN
 │   └── performance.py         Navigation-timing capture
-├── openlibrary/ saucedemo/ phptravels/
-│   ├── config.py              load_settings() — YAML + env
-│   ├── data/testdata.json     Data-driven cases
+│   ├── config.py              load_config_data() — the loader every site's config uses
+│   ├── diagnostics.py         log_swallowed() — swallowed exceptions, visible on demand
+├── openlibrary/ saucedemo/ phptravels/ ti/ pathly/
+│   ├── config.py              load_settings() — YAML + env (pathly has none)
+│   ├── data/testdata.json     Data-driven cases (where a site has them)
 │   └── pages/                 One class per page; selectors live here and nowhere else
 
 stepper/
-├── main.py                    CLI entry — RunConfig, prepare_run (plan + validate,
-│                              no browser), build_pipeline, execute
-├── bootstrap/                 discovery, settings, site registration, reporter wiring
+├── main.py                    Entry — RunConfig, prepare_run (plan + validate +
+│                              preflight, no browser), build_pipeline, execute
+├── cli.py · __main__.py       Subcommands: list, actions, run, validate, brightsky
+├── bootstrap/                 discovery, settings, infra (registration, resolver),
+│                              reporter wiring
 ├── engine/                    Imports no domain and no site
 │   ├── interfaces.py          ActionStrategy, ResolverStrategy, ReporterStrategy,
 │   │                          StepConfig, StepResult, ExecutionContext
 │   ├── domain.py              Domain contract + registry
+│   ├── session.py             SessionAdapter, NullSession, SessionSet
+│   ├── transport.py           Shared HTTP transport (http domain, BrightSky)
 │   ├── actions/               The 23 engine actions, grouped by what they do
 │   │   ├── factory.py         ActionRegistry + build_default_registry()
 │   │   ├── basic.py           navigate, click, fill, hover, select, wait,
 │   │   │                      scroll_to, keyboard_press, screenshot
 │   │   ├── assertions.py      assert_count/text/visible + store_count, store
 │   │   ├── data.py            extract_data, load_test_data
-│   │   ├── flow.py            for_each_item, ensure_login, paginate, parallel,
-│   │   │                      run_workflow — the ones that dispatch sub-steps
+│   │   ├── flow.py            for_each_item, ensure_login, paginate, parallel
+│   │   │                      — the ones that dispatch sub-steps
+│   │   ├── subflow.py         run_workflow — runs another workflow file
 │   │   ├── measurement.py     measure_performance, visual_compare
 │   │   ├── _common.py         helpers shared across the above
 │   │   ├── strategies.py      Re-export shim over all of them (import path kept)
@@ -176,15 +192,24 @@ stepper/
 │   ├── glue/                  PageModule ABC + GlueAction base
 │   ├── ai/                    Provider chain (Groq → Gemini → Claude)
 │   └── browser/               human_behaviour.py (part of the action contract)
-├── domains/<domain>/          web, db, http, mac, noop — register.py, session.py,
-│                              actions.py (web: launch.py, hooks.py, conditions.py,
-│                              anti_detection.py instead)
-├── sites/<site>/              Apps on the web domain
+├── domains/<domain>/          Kinds of session: web, db, http, mac, noop
+│   │                          register.py, session.py, actions.py, workflows/
+│   │                          (web: session.py, launch.py, hooks.py, conditions.py,
+│   │                          anti_detection.py — its actions are the engine's)
+├── sites/<site>/              Apps on the web domain: openlibrary, saucedemo,
+│   │                          phptravels, ti, pathly
 │   ├── pages/                 Glue — wraps POMs into named actions
 │   ├── workflows/*.json       Declarative flows
+│   ├── fixtures/              Local stand-in served on loopback (where present)
 │   └── register.py            Wires the site's PageModules into the registry
-├── models/all-MiniLM-L6-v2/   Local embedding model (Phase 2)
+├── brightsky/                 BrightSky verification adapter
+├── download_models.py         Pre-caches the ML models into stepper/models/
 └── tests/unit/                Fast, mocked, no browser
+
+The pre-#48 import paths — `stepper.sites.{db,http,mac,_noop}`,
+`stepper.bootstrap.session`, `stepper.engine.pages`,
+`stepper.engine.browser.{anti_detection,conditions}` — still import for one
+release as shims that point at the new modules. New code uses the paths above.
 
 examples/plain_pom/            POMs driven with no engine and no resolver
 docs/playwright-pitfalls.md    Failure modes the POM layer guards against
@@ -517,14 +542,14 @@ no engine change.
 
 | I want to… | Do this | Touches existing code? |
 |---|---|---|
-| Add a site | New `poms/<site>/` + `stepper/sites/<site>/`, then `register.py` | No |
+| Add a site (a web app) | New `poms/<site>/` + `stepper/sites/<site>/`, then `register.py` | No |
 | Add an engine action | Subclass `ActionStrategy`, register in `build_default_registry()` | One line |
 | Add a site action | Subclass `GlueAction` inside a `PageModule`, register it | No |
 | Add a resolver strategy | Implement `ResolverStrategy`, give it a priority, add to the chain | One line |
 | Add a report format | Implement `ReporterStrategy`, add to the composite | One line |
 | Add a planner | Implement `Planner`, inject at `StepRunner` construction | No |
 | Swap the browser adapter | Implement `IBrowserDriver`, pass it to `set_driver_factory()` | No |
-| Add a domain (non-browser) | New `sites/<name>/register.py` calling `register_domain()` | No |
+| Add a domain (non-browser) | New `domains/<name>/register.py` calling `register_domain()` | No |
 
 The patterns behind these seams — Strategy, Template Method, Factory + Registry,
 Observer, Chain of Responsibility, Adapter, Value Object, Mixin, Dependency Inversion —
