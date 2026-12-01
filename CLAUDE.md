@@ -34,6 +34,8 @@ playwright-stepper-framework/
 │       │                             #   fixtures/ serves it locally, no network
 │       ├── pathly/                   # Pathly Studio — Electron, attached over CDP
 │       ├── db/                       # Non-browser domain — SQLite, stdlib only
+│       ├── http/                     # Non-browser domain — an app's HTTP API, stdlib only;
+│       │                             #   fixtures/ serves a todo API locally, no network
 │       ├── mac/                      # Non-browser domain — the user's Mac: AppleScript,
 │       │                             #   real mouse events, Accessibility (docs/mac-domain.md)
 │       └── */workflows/*.json        # Declarative workflow definitions
@@ -111,6 +113,11 @@ python stepper/main.py run db_web_mixed \
 
 # The same domain with no browser at all
 python stepper/main.py run db_smoke
+
+# An app's API, checked with no browser. The http domain starts nothing: point
+# STEPPER_HTTP_BASE_URL at a running app. The fixture is a stdlib todo API.
+python stepper/sites/http/fixtures/server.py --port 8096 &
+STEPPER_HTTP_BASE_URL=http://127.0.0.1:8096 python stepper/main.py run http_smoke
 
 # Watch the healer work on deliberately broken selectors. No API key needed:
 # each broken element is a clear winner (the best match on the page, suits the
