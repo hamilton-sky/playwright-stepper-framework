@@ -145,10 +145,11 @@ class DbActions(PageModule):
             Param("params", "sql_params", default=[],
                   doc="Values bound to the ? placeholders. A {{name}} reads the context; "
                       "an unresolved one fails the step."),
-            Param("expected", "int", required=True, doc="The row count expected."),
+            Param("expected", "int", required=True,
+                  doc="The number the query's first column must hold."),
         )
         example = {"action": "db_assert_count", "description": "One book stored",
-                   "extra": {"sql": "SELECT * FROM books", "expected": 1}}
+                   "extra": {"sql": "SELECT COUNT(*) FROM books", "expected": 1}}
         read_only   = True
 
         async def _execute(self, page, step: StepConfig, resolver,
