@@ -183,6 +183,12 @@ class SessionSet:
         self._order.append(domain)
         return opened
 
+    def adapter(self, domain: str):
+        """The adapter registered for `domain`, opened or not; None if there is none."""
+        if self.is_single:
+            return self._single
+        return self._adapters.get(domain)
+
     def adopt(self, domain: str, adapter, opened) -> None:
         """
         Record a session someone else already opened, so this set closes it.
