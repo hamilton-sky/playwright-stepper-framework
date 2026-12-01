@@ -11,13 +11,18 @@ from __future__ import annotations
 __all__ = ["as_int", "lookup", "same"]
 
 
+def _digits(text: str) -> bool:
+    """ASCII digits only. `str.isdigit()` also accepts '²', which `int()` then refuses."""
+    return text.isascii() and text.isdigit()
+
+
 def as_int(value) -> int | None:
     """An integer from an int or a string of digits; None for anything else, bool included."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
         return value
-    if isinstance(value, str) and value.strip().isdigit():
+    if isinstance(value, str) and _digits(value.strip()):
         return int(value.strip())
     return None
 
@@ -33,7 +38,7 @@ def lookup(body, path: str) -> tuple[bool, object]:
                 return False, None
             node = node[part]
         elif isinstance(node, list):
-            if not part.isdigit() or int(part) >= len(node):
+            if not _digits(part) or int(part) >= len(node):
                 return False, None
             node = node[int(part)]
         else:
