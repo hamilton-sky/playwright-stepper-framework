@@ -34,6 +34,7 @@ class SDCartPage(PageModule):
           { "action": "sd_view_cart" }
         """
         action_name = "sd_view_cart"
+        params = ()
         read_only   = True
 
         async def _execute(

@@ -21,6 +21,7 @@ class TiDragAndDropPage(PageModule):
         """
 
         action_name = "ti_drag_and_drop"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,

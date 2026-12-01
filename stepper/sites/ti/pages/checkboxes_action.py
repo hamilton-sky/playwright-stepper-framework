@@ -16,6 +16,7 @@ class TiCheckboxesPage(PageModule):
         """Toggle both checkboxes and report their resulting states."""
 
         action_name = "ti_toggle_checkboxes"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,

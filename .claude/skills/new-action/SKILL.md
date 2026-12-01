@@ -29,6 +29,7 @@ from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 
 class <PageModuleClass>(PageModule):
@@ -37,6 +38,9 @@ class <PageModuleClass>(PageModule):
     class <ActionClass>(GlueAction):
         action_name = "<site-prefix>_<action-name>"
         read_only   = False                         # True → safe inside ParallelAction
+        # Every key _execute reads from step.extra, typed. `()` if none.
+        # test_action_params_declared.py fails if this and _execute disagree.
+        params      = (Param("<key>", "text", required=True, doc="<what it is>"),)
 
         async def _execute(self, page, step: StepConfig, resolver,
                            context: ExecutionContext,

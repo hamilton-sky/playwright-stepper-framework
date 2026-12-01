@@ -21,13 +21,21 @@ playwright-stepper-framework/
 │
 ├── stepper/                          # The Automation Engine
 │   ├── main.py                       # Entry point + the run pipeline
-│   ├── __main__.py · cli.py          # `python -m stepper`, subcommands (list, actions, run, validate)
+│   ├── __main__.py · cli.py          # `python -m stepper`, subcommands (list, actions, run, validate,
+│   │                                 #   book, blocks, schema, mcp)
+│   ├── agent_api.py                  # book, find_blocks, make_step, validate_flow, save_flow
+│   ├── mcp_server.py                 # the same five functions over MCP (stdio)
+│   ├── book/                         # the Stepper book: chapters/*.md + recipes/*.json;
+│   │                                 #   block, domain and type chapters are generated
 │   ├── bootstrap/                    # Startup wiring
 │   │   ├── discovery.py              # where domains, sites and workflows live — the only place
 │   │   ├── infra.py                  # register_all_sites, build_resolver
 │   │   ├── settings.py · reporting.py
 │   ├── engine/                       # Core framework — imports no domain and no site
 │   │   ├── interfaces.py             # ActionStrategy, StepConfig, StepResult, ExecutionContext
+│   │   ├── params.py                 # Param + datatypes: the extra keys each action declares
+│   │   ├── catalog.py                # blocks, JSON Schema, planner prompt — from the registry
+│   │   ├── flowcheck.py              # param / field / step-domain checks, as structured issues
 │   │   ├── domain.py                 # Domain contract + registry (register_domain, get_domain)
 │   │   ├── session.py                # SessionAdapter contract, NullSession, SessionSet
 │   │   ├── actions/                  # basic / assertions / data / flow /
@@ -134,6 +142,15 @@ python stepper/main.py run ol_smoke_test --show
 # no credentials — which `run` refuses but `validate` only reports.
 python stepper/main.py validate
 
+# Build a flow from blocks instead of writing JSON from memory. Block, domain
+# and type chapters are generated from the code; `validate --json` gives each
+# issue a path, a code, a fix and did_you_mean. `mcp` serves the same tools.
+python stepper/main.py book start-here
+python stepper/main.py blocks add to cart --domain web
+python stepper/main.py book sd_checkout
+python stepper/main.py validate --json sd_happy_path
+python -m stepper mcp                        # needs pip install -e '.[mcp]'
+
 # A browser session and a SQLite connection in one run, sharing one context.
 # No network and no credentials — the page is a checked-in file:// fixture.
 python stepper/main.py run db_web_mixed \
@@ -213,3 +230,4 @@ Full walkthrough with working code for all six files:
 4. Build POMs via `self._build_pom(..., page=page, resolver=resolver, behaviour=behaviour)` (see [glue-layer rules](.claude/rules/glue-layer.md))
 5. Register actions in each PageModule's `register(registry)` classmethod
 6. Wire that PageModule into `stepper/sites/<site>/register.py`
+7. Declare each action's `params` — `test_action_params_declared.py` fails without them

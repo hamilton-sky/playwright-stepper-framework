@@ -1,7 +1,6 @@
 {
   "name": "noop — domain-free smoke test",
   "description": "Proves the engine runs a workflow with no browser, no resolver and no POMs. Run it with: python stepper/main.py run noop_smoke",
-  "domain": "noop",
   "steps": [
     {
       "action": "noop_set",

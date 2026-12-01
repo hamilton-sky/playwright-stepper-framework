@@ -14,6 +14,7 @@ import logging
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,7 @@ class PathlyWizard(PageModule):
         """Open the FlowWizard from the sidebar."""
 
         action_name = "pathly_open_wizard"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,
@@ -54,6 +56,7 @@ class PathlyWizard(PageModule):
         """Choose a template tile in the wizard."""
 
         action_name = "pathly_wizard_select_template"
+        params = (Param("template_id", "text", required=True, doc="The template to pick."),)
 
         async def _execute(
             self, page, step: StepConfig,
@@ -89,6 +92,9 @@ class PathlyWizard(PageModule):
         """Type the flow name in the wizard."""
 
         action_name = "pathly_wizard_set_name"
+        params = (
+            Param("name", "text", required=True, aliases=("flow_name",), doc="The flow's name."),
+        )
 
         async def _execute(
             self, page, step: StepConfig,
@@ -124,6 +130,7 @@ class PathlyWizard(PageModule):
         """Advance the wizard one step."""
 
         action_name = "pathly_wizard_next"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,
@@ -153,6 +160,7 @@ class PathlyWizard(PageModule):
         """Save the flow the wizard has built."""
 
         action_name = "pathly_wizard_save"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,

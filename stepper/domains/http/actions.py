@@ -36,6 +36,7 @@ from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.runner.interpolation import resolve_strict
 from stepper.domains.http.json_path import as_int, lookup, same
 from stepper.domains.http.session import NOT_JSON, HttpRequestError
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -175,6 +176,17 @@ class HttpActions(PageModule):
         """
 
         action_name = "http_request"
+        params = (
+            Param("method", "text", required=True,
+                  enum=("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"),
+                  doc="The HTTP method."),
+            Param("path", "text", required=True, doc="Starts with /; joined to STEPPER_HTTP_BASE_URL."),
+            Param("json", "json", doc="The request body, sent as JSON."),
+            Param("headers", "object", doc="Extra request headers; values may hold {{name}}."),
+            Param("store_as", "context_key", doc="Also store the parsed body under this name."),
+        )
+        example = {"action": "http_request", "description": "Create a todo",
+                   "extra": {"method": "POST", "path": "/todos", "json": {"title": "milk"}}}
         read_only   = False
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -246,6 +258,11 @@ class HttpActions(PageModule):
         """Check that the last response has the expected status code."""
 
         action_name = "http_assert_status"
+        params = (
+            Param("expected", "int", required=True, doc="The status code expected."),
+        )
+        example = {"action": "http_assert_status", "description": "Created",
+                   "extra": {"expected": 201}}
         read_only   = True
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -277,6 +294,15 @@ class HttpActions(PageModule):
         """
 
         action_name = "http_assert_json"
+        params = (
+            Param("path", "dot_path", required=True, doc="Where in the body; \"\" is the whole body."),
+            Param("equals", "json", one_of="check", doc="The value must equal this."),
+            Param("contains", "text", one_of="check", doc="The text must contain this."),
+            Param("length", "int", one_of="check", doc="The list or text has this length."),
+            Param("exists", "bool", one_of="check", doc="The path is (true) or is not (false) there."),
+        )
+        example = {"action": "http_assert_json", "description": "The title came back",
+                   "extra": {"path": "title", "equals": "milk"}}
         read_only   = True
 
         async def _execute(self, page, step: StepConfig, resolver,
@@ -317,6 +343,12 @@ class HttpActions(PageModule):
         """Copy one value from the last response's JSON body into the context."""
 
         action_name = "http_store"
+        params = (
+            Param("path", "dot_path", required=True, doc="Where in the last body."),
+            Param("store_as", "context_key", required=True, doc="Where the value is stored."),
+        )
+        example = {"action": "http_store", "description": "Keep the new id",
+                   "extra": {"path": "id", "store_as": "todo_id"}}
         read_only   = True
 
         async def _execute(self, page, step: StepConfig, resolver,

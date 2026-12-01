@@ -5,6 +5,7 @@ import logging
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +17,8 @@ class TiSecurePage(PageModule):
         """Wait for the secure area and store its flash message."""
 
         action_name = "ti_view_secure"
+        params = (Param("key", "context_key", default="ti_secure_flash",
+                        doc="Where the flash message is stored."),)
 
         async def _execute(
             self, page, step: StepConfig,

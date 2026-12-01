@@ -1,7 +1,6 @@
 {
   "name": "db + web — one run, two sessions, one context",
   "description": "Reads a value off a rendered page, writes it to SQLite, asserts it through SQL, and gates a browser step on a db-tagged when-condition. The page is a checked-in file:// fixture, so this needs no network and no server. Run it with: python stepper/main.py run db_web_mixed --vars \"{\\\"page_url\\\": \\\"file://$PWD/stepper/domains/db/fixtures/inventory.html\\\"}\"",
-  "domain": "web",
   "variables": { "page_url": "" },
   "steps": [
     {

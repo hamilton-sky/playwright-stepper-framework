@@ -44,11 +44,33 @@ hooks fire, `behaviour` is forwarded, and no subclass defines its own `execute`.
 class MyAction(ActionStrategy):
     action_name = "my_action"
     read_only   = True            # True → safe inside ParallelAction
+    fields      = ("element",)    # top-level step fields it reads besides action/description
+    params      = (               # every key _execute reads from step.extra
+        Param("expected", "text", required=True, doc="The text expected."),
+        Param("contains", "bool", default=False, doc="Substring match."),
+    )
+    example     = {"action": "my_action", "description": "…", "extra": {"expected": "Hi"}}
 
     async def _execute(self, page, step, resolver, context, behaviour=None):
         ...
         return StepResult(step=step, status="passed")
 ```
+
+### Declare what `extra` holds
+
+`params` (a tuple of `Param` from `stepper/engine/params.py`) is the one record
+of what an action reads from `extra`. `PlanValidator` checks workflows against
+it — unknown and missing keys, types, enums, `one_of` groups — and the catalog,
+JSON Schema, planner prompt and book (`stepper book block/<name>`) are all
+generated from it. `test_action_params_declared.py` reads each class's source
+and fails if `_execute` reads a key the class does not declare, or declares one
+it never reads. Another spelling the code accepts is an `aliases=(…)` entry,
+not a second Param. `params = ()` declares an action that takes none;
+`extra_open = True` is for an action whose `extra` is deliberately open.
+
+Only an action that resolves an element lists `"element"` in `fields`. A step
+carrying an element for any other action fails validation — which is how a
+site action stays free of selectors.
 
 ### Which status to return
 

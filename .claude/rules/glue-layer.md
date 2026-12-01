@@ -15,6 +15,7 @@ class SDCartPage(PageModule):
     class SDViewCartAction(GlueAction):
         action_name = "sd_view_cart"
         read_only   = True           # True → safe inside ParallelAction
+        params      = ()             # the extra keys it reads — see design-patterns.md
 
         async def _execute(self, page, step, resolver, context, behaviour=None):
             ...

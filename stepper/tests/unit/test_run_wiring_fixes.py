@@ -64,12 +64,27 @@ def test_undeclared_domain_is_inferred_from_the_steps(tmp_path):
     assert report.domains == ["noop"]
 
 
-def test_a_declared_domain_still_wins(tmp_path):
+def test_a_top_level_domain_key_is_no_longer_read(tmp_path):
+    """
+    The key went stale whenever a flow's work moved to another domain, and
+    opened a session nothing used. The steps decide; validate warns on the key.
+    """
     path = _write(tmp_path, {"domain": "web", "steps": [
         {"action": "noop_set", "description": "set", "extra": {"key": "a", "value": 1}},
     ]})
     report = main.plan_report(RunConfig(workflow_path=path))
-    assert "web" in report.domains
+    assert report.domains == ["noop"]
+
+
+def test_the_primary_domain_is_the_first_step_s(tmp_path):
+    from stepper.engine.catalog import full_registry
+    from stepper.engine.utils import dict_to_step_config
+    steps = [dict_to_step_config(d) for d in (
+        {"action": "load_test_data", "description": "any", "extra": {"path": "x"}},
+        {"action": "db_execute", "description": "db", "extra": {"sql": "SELECT 1"}},
+        {"action": "navigate", "description": "web", "url": "about:blank"},
+    )]
+    assert main.primary_domain(RunConfig(task="x"), steps, full_registry()) == "db"
 
 
 # ── session saving is declared, not listed ────────────────────────────────────

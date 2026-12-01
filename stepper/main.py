@@ -43,7 +43,7 @@ from stepper.engine.session      import SessionSet
 from stepper.engine.actions.factory      import build_default_registry
 from stepper.engine.actions.sub_step_mixin import SubStepRunnerMixin
 from stepper.engine.runner.when_eval   import ConditionRegistry, core_conditions
-from stepper.engine.planner.domains      import domains_used
+from stepper.engine.planner.domains      import domains_in_step, domains_used
 from stepper.engine.planner.validator    import PlanValidator
 from stepper.engine.actions.strategies   import RunWorkflowAction
 from stepper.engine.runner.step_runner   import StepRunner, LoggingObserver
@@ -51,36 +51,6 @@ from stepper.engine.runner.step_runner   import StepRunner, LoggingObserver
 logger = logging.getLogger(__name__)
 
 _stepper_root = Path(__file__).resolve().parent
-
-
-def _workflow_domain(workflow_path: str | None) -> str | None:
-    """
-    The domain a workflow file declares, or None if it declares none.
-
-    A workflow says which kind of session it needs with a top-level
-    ``"domain"`` key; everything shipped omits it and gets "web". Read
-    defensively — this runs before the planner has validated anything, and a
-    malformed file should fail with the planner's error, not this one.
-    """
-    if not workflow_path:
-        return None
-    try:
-        raw = json.loads(Path(workflow_path).read_text(encoding="utf-8"))
-    except Exception:
-        return None
-    if isinstance(raw, dict):
-        declared = raw.get("domain")
-        if isinstance(declared, str) and declared:
-            return declared
-    return None
-
-
-def _with_workflow_domain(cfg: RunConfig) -> RunConfig:
-    """Let the workflow's own ``domain`` key decide which session opens."""
-    declared = _workflow_domain(cfg.workflow_path)
-    if declared is None or declared == cfg.domain:
-        return cfg
-    return replace(cfg, domain=declared)
 
 
 def _extract_site(workflow_path: str | None) -> str:
@@ -456,6 +426,12 @@ class PlanReport:
         return not self.missing
 
 
+def _catalog_registry():
+    """Every registered action, for reading domains before a run is built."""
+    from stepper.engine.catalog import full_registry
+    return full_registry(_stepper_root)
+
+
 def plan_domains(cfg: RunConfig, steps, registry) -> list[str]:
     """
     Every domain this run opens a session for.
@@ -468,18 +444,20 @@ def plan_domains(cfg: RunConfig, steps, registry) -> list[str]:
 
 def primary_domain(cfg: RunConfig, steps, registry) -> str:
     """
-    The domain this run opens eagerly.
+    The domain this run opens eagerly: the first one a step acts on.
 
-    A workflow's own top-level ``"domain"`` key wins. Without one the run used
-    to default to web, so a db-only workflow that left the key out launched a
-    browser and demanded browser preflight for steps that never touch it.
-    Every action already declares its domain: when all the steps agree on one,
-    that is the primary. Mixed or session-agnostic plans keep the default.
+    A workflow used to name it with a top-level ``"domain"`` key, which then
+    went stale whenever a flow's work moved to another domain partway through —
+    db_web_mixed declared "web" and began with a db step. Every action already
+    declares its domain, so the steps say it. `validate` now warns on the key
+    and nothing reads it. A plan of only session-agnostic steps keeps
+    cfg.domain.
     """
-    if _workflow_domain(cfg.workflow_path) is not None:
-        return cfg.domain
-    used = domains_used(steps, registry)
-    return used[0] if len(used) == 1 else cfg.domain
+    for step in steps:
+        for _action, domain in domains_in_step(step, registry):
+            if domain:
+                return domain
+    return cfg.domain
 
 
 def preflight_domains(cfg: RunConfig, settings, domains) -> dict[str, list[str]]:
@@ -511,7 +489,6 @@ def plan_report(cfg: RunConfig, settings=None) -> PlanReport:
     Raises PlanValidationError when the plan is bad. An unready domain is not a
     bad plan: it lands in `missing` and the caller decides (see PlanReport).
     """
-    cfg      = _with_workflow_domain(cfg)
     settings = settings if settings is not None else build_settings(cfg)
     steps    = plan_steps(cfg)
     registry, _, _ = build_validated_registry(
@@ -544,7 +521,6 @@ def prepare_run(cfg: RunConfig, resolver=None) -> PreparedRun:
     any expensive resource is opened — and a caller that only wants to check a
     plan can stop after this call.
     """
-    cfg      = _with_workflow_domain(cfg)
     steps    = plan_steps(cfg)
     settings = build_settings(cfg)
 
@@ -1006,7 +982,6 @@ async def run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> lis
     Returns every row's step results, concatenated, so the caller can derive an
     exit code. It used to return None and the CLI exited 0 whatever the rows did.
     """
-    cfg      = _with_workflow_domain(cfg)
     settings = build_settings(cfg)
     resolver = build_resolver(settings.use_visual_ai)
     # Domains register themselves from each folder's register(), which
@@ -1014,6 +989,9 @@ async def run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> lis
     # domain but web was unknown: `run db_smoke --data rows.json` failed with
     # "Unknown domain: 'db'".
     register_domains()
+    # The shared resource belongs to the primary domain, which the steps name.
+    first = replace(cfg, variables={**rows[0], **cli_vars}) if rows else cfg
+    cfg      = replace(cfg, domain=primary_domain(cfg, plan_steps(first), _catalog_registry()))
     domain   = get_domain(cfg.domain)
     all_results: list = []
 

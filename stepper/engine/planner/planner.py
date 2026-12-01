@@ -20,33 +20,31 @@ logger = logging.getLogger(__name__)
 
 # ── System prompt ─────────────────────────────────────────────────────────────
 
-SYSTEM_PROMPT = """You are a browser automation planner.
+SYSTEM_PROMPT_HEAD = """You are a workflow planner for Stepper.
 
-Given a task, return a JSON array of steps.
+Given a task, return a JSON array of steps. Each step is an object:
+  "action"       a block name from the list below — no other names exist
+  "description"  what the step does, in words (required)
+  "domain"       optional; the domain the block is listed under
+  "extra"        the block's params, exactly as listed: no other keys
+  "url", "element", "input_value", "wait_for" — only on blocks that list them
+                 as fields. An element is {role, name, label, placeholder, text,
+                 id, css, xpath}. Site and domain blocks never take one.
+  "when", "retry", "continue_on_failure" — optional, on any step
 
-Each step:
-{
-  "action":      "navigate|click|fill|screenshot|wait|store_count|ol_collect_books|for_each_item|assert_count|measure_performance|extract_data|paginate|ensure_login",
-  "description": "short label",
-  "url":         "expected url or fragment",
-  "element": {
-    "text":        "visible text",
-    "role":        "ARIA role",
-    "label":       "aria-label",
-    "placeholder": "input placeholder",
-    "css":         "CSS selector",
-    "xpath":       "XPath",
-    "id":          "element id"
-  },
-  "input_value": "text to type (fill actions)",
-  "wait_for":    "selector or url fragment to wait for",
-  "extra":       {}   // action-specific keys (selectors, filter, limit, expected, threshold_ms;
-                      //  press_enter: true on a fill that should submit with Enter —
-                      //  fill only types by default)
-}
-
-Return ONLY valid JSON array. No markdown. No explanation.
+A value may be "{{name}}" to read a variable or a value an earlier step stored.
+Return ONLY a valid JSON array. No markdown. No explanation.
 """
+
+
+def system_prompt(domains: set[str] | None = None) -> str:
+    """
+    The planner's instructions plus every block it may use, generated from the
+    registry. It used to hard-code 13 of 78 actions, so the planner could not
+    plan a SauceDemo, db or http flow at all.
+    """
+    from stepper.engine.catalog import prompt_block
+    return SYSTEM_PROMPT_HEAD + "\n" + prompt_block(domains=domains)
 
 
 # ── Strategy interface ─────────────────────────────────────────────────────────
@@ -72,7 +70,7 @@ class ClaudePlanner(PlannerStrategy):
         response = self._client.messages.create(
             model=self._model,
             max_tokens=self._max_tokens,
-            system=SYSTEM_PROMPT,
+            system=system_prompt(),
             messages=[{"role": "user", "content": f"Task: {task}"}]
         )
 

@@ -15,6 +15,7 @@ from pathlib import Path
 from stepper.engine.interfaces import (
     ActionStrategy, StepConfig, StepResult, ExecutionContext,
 )
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,14 @@ class MeasurePerformanceAction(ActionStrategy):
     Exam bonus requirement.
     """
     action_name = "measure_performance"
+    fields = ("url", "input_value")
+    params = (
+        Param("threshold_ms", "number", default=3000, doc="Fail above this load time."),
+        Param("output_path", "path", default="artifacts/performance.json",
+              doc="Where the measurements are written."),
+    )
+    example = {"action": "measure_performance", "description": "Home page loads fast",
+               "url": "{{base_url}}/", "extra": {"threshold_ms": 3000}}
     domain      = "web"
     read_only   = True
 
@@ -111,6 +120,15 @@ class VisualCompareAction(ActionStrategy):
         }
     """
     action_name = "visual_compare"
+    params = (
+        Param("snapshot_name", "text", required=True,
+              doc="Unique name for this comparison point."),
+        Param("threshold", "number", default=0.01, doc="Max allowed diff ratio, 0 to 1."),
+        Param("full_page", "bool", default=False, doc="Capture the full page."),
+        Param("update", "bool", default=False, doc="Overwrite the baseline."),
+    )
+    example = {"action": "visual_compare", "description": "Shelf looks the same",
+               "extra": {"snapshot_name": "shelf"}}
     domain      = "web"
     read_only   = True
 

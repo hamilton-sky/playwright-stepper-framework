@@ -1,7 +1,6 @@
 {
   "name": "http — an API checked from create to gone, no browser",
   "description": "Creates a todo, keeps its id, reads it back, marks it done, deletes it and checks it is gone. No browser. Needs a todo API at STEPPER_HTTP_BASE_URL; the checked-in fixture is one: python stepper/domains/http/fixtures/server.py --port 8096 & then STEPPER_HTTP_BASE_URL=http://127.0.0.1:8096 python stepper/main.py run http_smoke",
-  "domain": "http",
   "steps": [
     {
       "action": "http_request",

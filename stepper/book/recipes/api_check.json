@@ -1,0 +1,17 @@
+{
+  "name": "api_check",
+  "use_when": "Checking an app's HTTP API with no browser: create, read back, assert.",
+  "description": "Create a resource, keep its id, read it back and check a field.",
+  "steps": [
+    {"action": "http_request", "domain": "http", "description": "create it",
+     "extra": {"method": "POST", "path": "/todos", "json": {"title": "milk"}}},
+    {"action": "http_assert_status", "domain": "http", "description": "it was created",
+     "extra": {"expected": 201}},
+    {"action": "http_store", "domain": "http", "description": "keep its id",
+     "extra": {"path": "id", "store_as": "todo_id"}},
+    {"action": "http_request", "domain": "http", "description": "read it back",
+     "extra": {"method": "GET", "path": "/todos/{{todo_id}}"}},
+    {"action": "http_assert_json", "domain": "http", "description": "the title survived",
+     "extra": {"path": "title", "equals": "milk"}}
+  ]
+}

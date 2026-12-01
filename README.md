@@ -99,7 +99,11 @@ anything that already exists.
 | `run WORKFLOW` | Run a workflow, or `--task` to plan one from natural language |
 | `list` | Every workflow on disk, grouped by site, with step counts |
 | `actions` | Every registered action and what it does |
-| `validate` | Check workflows without launching a browser — exits 1 if any is invalid |
+| `validate` | Check workflows without launching a browser — exits 1 if any is invalid. `--json` for machine-readable issues, `-` for stdin |
+| `book [CHAPTER]` | The Stepper book: rules, every block, domain, type and recipe |
+| `blocks [WORDS]` | Search the blocks a step can use (`--domain db`, `--component saucedemo`) |
+| `schema` | The block catalog, a JSON Schema (`--format json-schema`) or the planner prompt (`--format prompt`) |
+| `mcp` | Serve the flow-building tools over MCP (stdio) |
 | `heal apply WORKFLOW` | Review and apply the healer's selector fixes |
 
 `python stepper/main.py <command> --help` explains one command's options.
@@ -172,7 +176,6 @@ report, two sessions open at once:
 
 ```json
 {
-  "domain": "web",
   "steps": [
     { "action": "navigate", "description": "web: open the page",
       "url": "{{page_url}}" },
@@ -192,6 +195,12 @@ report, two sessions open at once:
   ]
 }
 ```
+
+There is no top-level `"domain"`: a run opens a session for each domain its
+steps' actions use, and the first step's domain opens first. A step may carry
+its own `"domain"` — the flow tools write it so the file reads clearly, and
+`validate` fails if it is not the action's own — but the action decides where
+it runs.
 
 `{{on_hand}}` is resolved from the run's context, and SQL values are bound as
 parameters rather than pasted into the statement. `db_row_exists` is the db
@@ -470,6 +479,47 @@ Override any variable without touching the JSON:
 ```bash
 python stepper/main.py run ol_regression_roundtrip \
   --vars '{"query":"Asimov","max_year":1960,"limit":2}'
+```
+
+---
+
+## Building a flow from blocks
+
+Every action is a **block** with typed **params**, declared on the class and
+generated into everything that describes it — the catalog, a JSON Schema, the
+planner's prompt and the book. An agent builds a flow by calling tools, not by
+writing JSON from memory:
+
+| Tool | Does |
+|---|---|
+| `book(chapter)` | Reads the manual. `start-here` gives the five rules; a block, domain or site name gives its chapter |
+| `find_blocks(query, domain)` | Which blocks fit — by words, domain or component |
+| `make_step(action, description, extra)` | One well-formed step with its `domain` filled in, and its issues |
+| `validate_flow(flow)` | Every problem, each with a `path`, a `code`, a `fix` and `did_you_mean` |
+| `save_flow(flow, name)` | Validates, writes into the right `workflows/` folder, refuses to overwrite |
+
+They live in `stepper/agent_api.py`; `stepper mcp` serves them over MCP
+(`pip install -e '.[mcp]'`), and the CLI reaches the same functions:
+
+```bash
+python stepper/main.py book start-here
+python stepper/main.py blocks add to cart
+python stepper/main.py book sd_checkout
+echo '{"steps":[{"action":"sd_checkout","description":"pay","extra":{"zip_cod":"1"}}]}' \
+  | python stepper/main.py validate --json -
+```
+
+`validate` checks params too: a misspelled key, a missing required one, a wrong
+type or enum value, an `element` or a selector on a site action, and a step
+`domain` that is not the action's own all fail, with a suggestion. A new action
+declares its params (`params = (Param("zip", "text", aliases=("postal_code",)),)`)
+and `test_action_params_declared.py` checks the declaration against the keys
+`_execute` reads.
+
+To add this server to an MCP client:
+
+```json
+{"command": "python", "args": ["-m", "stepper", "mcp"], "cwd": "<this repository>"}
 ```
 
 ---

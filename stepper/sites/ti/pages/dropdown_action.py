@@ -5,6 +5,7 @@ import logging
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,7 @@ class TiDropdownPage(PageModule):
         """
 
         action_name = "ti_select_dropdown"
+        params = (Param("option", "text", default="Option 1", doc="The option's visible text."),)
 
         async def _execute(
             self, page, step: StepConfig,

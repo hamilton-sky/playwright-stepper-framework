@@ -19,6 +19,7 @@ from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,11 @@ class SDLoginPage(PageModule):
           { "action": "sd_login", "extra": { "username": "problem_user", "password": "secret_sauce" } }
         """
         action_name = "sd_login"
+        params = (
+            Param("username", "text", doc="Default SAUCEDEMO_USERNAME."),
+            Param("password", "text", doc="Default SAUCEDEMO_PASSWORD."),
+        )
+        example = {"action": "sd_login", "description": "Log in as the standard user"}
         establishes_session = True
 
         async def _execute(

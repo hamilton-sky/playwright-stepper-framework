@@ -1,0 +1,54 @@
+# Rules of a workflow
+
+A workflow file is an object:
+
+```json
+{
+  "name": "what it proves, in words",
+  "description": "how to run it, what it needs",
+  "variables": { "query": "Dune" },
+  "steps": [ … ]
+}
+```
+
+`variables` are defaults; `--vars` on the command line overrides them. A
+string `"{{name}}"` anywhere in a step reads a variable, or a value an earlier
+step stored in the run's context. A pure `"{{n}}"` keeps the value's type.
+
+## A step
+
+| key | needed | meaning |
+|---|---|---|
+| `action` | always | the block name |
+| `description` | always | what the step does, in words — logs, reports and the healer read it |
+| `domain` | optional | the block's domain; `make_step` and `save_flow` write it, validate checks it |
+| `extra` | when the block has params | the block's params, and only those |
+| `url`, `element`, `input_value`, `wait_for` | only on blocks that list them as fields | |
+| `when` | optional | a condition; the step is skipped when it is false |
+| `retry`, `retry_delay_ms`, `continue_on_failure` | optional | |
+
+## Domains
+
+A run opens one session per domain its steps use. The **first** step that acts
+on a domain decides which session opens first. There is no top-level `domain`
+key any more: it named one domain for a whole flow, and went stale the moment
+a flow's work moved to another. `validate` warns if it finds one.
+
+The per-step `domain` is a label, not a router: the block decides where it
+runs. It is there so a person reading the flow sees it, and validate fails
+when it disagrees with the block.
+
+## The three layers
+
+Flow (this JSON) → glue (site blocks) → POM (selectors). A flow never holds a
+selector for a site block: `css`, `xpath`, `selector`, `selectors` and
+`locator` in a site block's `extra` are refused, and so is an `element`.
+Engine blocks are the exception — `click`, `fill`, `assert_visible` and the
+rest take an element cfg `{role, name, label, placeholder, text, id, css,
+xpath}`, semantic keys first.
+
+## What counts as a pass
+
+A step that did not act fails. An assertion with no expectation fails as a
+configuration error rather than passing vacuously. A misspelled param is a
+validation error, never a silent default.

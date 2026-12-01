@@ -34,7 +34,8 @@ from stepper.bootstrap import discovery
 
 logger = logging.getLogger(__name__)
 
-_COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky")
+_COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
+             "book", "blocks", "schema", "mcp")
 
 
 class CommandError(Exception):
@@ -229,6 +230,9 @@ def cmd_actions(args, pipeline) -> int:
 def cmd_validate(args, pipeline) -> int:
     from stepper.engine.planner.validator import PlanValidationError
 
+    if args.json:
+        return _validate_json(args, pipeline)
+
     root = pipeline._stepper_root
     if args.workflows:
         targets = [resolve_workflow(w, root) for w in args.workflows]
@@ -281,6 +285,71 @@ def cmd_validate(args, pipeline) -> int:
                 _out(f"  {name}: {reason}")
 
     return 1 if failed else 0
+
+
+def _validate_json(args, pipeline) -> int:
+    """
+    Every issue, as JSON, read from the raw files — the form an agent or CI
+    annotation reads. `-` reads one flow from stdin. Unlike the text form this
+    also sees keys the planner would drop and the deprecated top-level domain.
+    """
+    from stepper.agent_api import validate_flow
+
+    root = pipeline._stepper_root
+    names = args.workflows or [str(p) for g in workflow_files(root).values() for p in g]
+    report: dict[str, dict] = {}
+    for name in names:
+        if name == "-":
+            report["-"] = validate_flow(sys.stdin.read())
+            continue
+        path = resolve_workflow(name, root)
+        report[str(path)] = validate_flow(path.read_text(encoding="utf-8"))
+    print(json.dumps(report if len(report) > 1 else next(iter(report.values())), indent=2))
+    return 0 if all(r["ok"] for r in report.values()) else 1
+
+
+def cmd_book(args, pipeline) -> int:
+    from stepper.book import UnknownChapter, book
+    try:
+        _out(book(args.chapter))
+    except UnknownChapter as exc:
+        raise CommandError(str(exc)) from exc
+    return 0
+
+
+def cmd_blocks(args, pipeline) -> int:
+    from stepper.agent_api import find_blocks
+    found = find_blocks(" ".join(args.query), domain=args.domain,
+                        component=args.component, limit=args.limit)
+    if args.json:
+        print(json.dumps(found, indent=2))
+        return 0
+    if found.get("error"):
+        raise CommandError(found["error"])
+    for b in found["blocks"]:
+        params = ", ".join(p["name"] + ("*" if p.get("required") else "") for p in b["params"])
+        _out(f"  {b['name']:<30} {b['domain'] or 'any':<5} {b['summary']}")
+        if params:
+            _out(f"  {'':<30} {'':<5} extra: {params}")
+    _out(f"\n{len(found['blocks'])} of {found['total']} shown. * = required. "
+         "'book <block>' explains one.")
+    return 0
+
+
+def cmd_schema(args, pipeline) -> int:
+    from stepper.engine import catalog
+    if args.format == "prompt":
+        _out(catalog.prompt_block())
+    elif args.format == "json-schema":
+        print(json.dumps(catalog.json_schema(), indent=2))
+    else:
+        print(json.dumps(catalog.build_catalog(), indent=2, default=str))
+    return 0
+
+
+def cmd_mcp(args, pipeline) -> int:
+    from stepper.mcp_server import main as serve
+    return serve()
 
 
 def cmd_heal_apply(args, pipeline) -> int:
@@ -579,7 +648,49 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validate_p.add_argument("workflows", nargs="*", metavar="WORKFLOW",
                             help="Workflow names or paths (default: all of them)")
+    validate_p.add_argument("--json", action="store_true",
+                            help="Print every issue as JSON (path, code, fix, did_you_mean). "
+                                 "'-' as the workflow reads one from stdin.")
     validate_p.set_defaults(func=cmd_validate, quiet=True)
+
+    # ── book / blocks / schema / mcp — building flows ─────────────────────────
+    book_p = sub.add_parser(
+        "book", help="Read the Stepper book: rules, blocks, domains, recipes",
+        description="One entry point to everything an agent or a person needs to "
+                    "build a flow. Block, domain and type chapters are generated "
+                    "from the code.",
+        epilog="Examples\n  book                 contents\n  book start-here\n"
+               "  book sd_checkout     one block\n  book domain/db\n  book recipes\n",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    book_p.add_argument("chapter", nargs="?", default=None, metavar="CHAPTER")
+    book_p.set_defaults(func=cmd_book, quiet=True)
+
+    blocks_p = sub.add_parser(
+        "blocks", help="Search the blocks a step can use",
+        description="Find blocks (registered actions) by words, domain or component.",
+    )
+    blocks_p.add_argument("query", nargs="*", metavar="WORD")
+    blocks_p.add_argument("--domain", metavar="DOMAIN")
+    blocks_p.add_argument("--component", metavar="NAME")
+    blocks_p.add_argument("--limit", type=int, default=20)
+    blocks_p.add_argument("--json", action="store_true")
+    blocks_p.set_defaults(func=cmd_blocks, quiet=True)
+
+    schema_p = sub.add_parser(
+        "schema", help="Print the block catalog, a JSON Schema, or the planner prompt",
+        description="Everything here is generated from the action registry.",
+    )
+    schema_p.add_argument("--format", choices=("catalog", "json-schema", "prompt"),
+                          default="catalog")
+    schema_p.set_defaults(func=cmd_schema, quiet=True)
+
+    mcp_p = sub.add_parser(
+        "mcp", help="Serve the flow-building tools over MCP (stdio)",
+        description="book, find_blocks, make_step, validate_flow, save_flow. "
+                    "Needs the mcp extra.",
+    )
+    mcp_p.set_defaults(func=cmd_mcp, quiet=True)
 
     # ── heal ──────────────────────────────────────────────────────────────────
     heal_p = sub.add_parser(

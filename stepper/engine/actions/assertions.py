@@ -16,6 +16,7 @@ from stepper.engine.interfaces import (
     ActionStrategy, StepConfig, StepResult, ExecutionContext,
 )
 from stepper.engine.actions._common import _fetch_attr
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,20 @@ class AssertCountAction(ActionStrategy):
     Exam requirement: assert_reading_list_count.
     """
     action_name = "assert_count"
+    params = (
+        Param("expected", "int", one_of="expected",
+              doc="The count expected. 0 is a real expectation."),
+        Param("expected_from_context", "context_key", one_of="expected",
+              doc="Read the expected count from a count stored earlier."),
+        Param("delta", "int", default=0, doc="Added to the expected count."),
+        Param("selectors", "selector_list",
+              doc="Selectors to count; the first that matches anything is used. "
+                  "Required unless source is given."),
+        Param("source", "text", enum=("context.paginated_data",),
+              doc="Count a context list instead of the page."),
+    )
+    example = {"action": "assert_count", "description": "Three items in the cart",
+               "extra": {"selectors": [".cart_item"], "expected": 3}}
     domain      = "web"
     read_only   = True
 
@@ -95,6 +110,16 @@ class AssertCountAction(ActionStrategy):
 class AssertTextAction(ActionStrategy):
     """Assert that an element's text matches (or contains) an expected value."""
     action_name = "assert_text"
+    fields = ("element",)
+    params = (
+        Param("expected", "text", required=True,
+              doc="The text expected. \"\" is a real expectation."),
+        Param("contains", "bool", default=False,
+              doc="Pass when the element's text contains expected, not equals it."),
+    )
+    example = {"action": "assert_text", "description": "The heading says Products",
+               "element": {"role": "heading", "name": "Products"},
+               "extra": {"expected": "Products"}}
     domain      = "web"
     read_only   = True
 
@@ -138,6 +163,12 @@ class AssertTextAction(ActionStrategy):
 class AssertVisibleAction(ActionStrategy):
     """Assert that an element is visible (or hidden if extra.hidden=true)."""
     action_name = "assert_visible"
+    fields = ("element",)
+    params = (
+        Param("hidden", "bool", default=False, doc="Assert the element is hidden instead."),
+    )
+    example = {"action": "assert_visible", "description": "The cart badge is shown",
+               "element": {"css": ".shopping_cart_badge"}}
     domain      = "web"
     read_only   = True
 
@@ -177,6 +208,14 @@ class StoreCountAction(ActionStrategy):
     Useful for "count before + delta" assertions.
     """
     action_name = "store_count"
+    params = (
+        Param("selectors", "selector_list", required=True,
+              doc="Selectors to count; the first that matches anything is used."),
+        Param("context_key", "context_key", default="count_before",
+              doc="Where the count is stored, for assert_count's expected_from_context."),
+    )
+    example = {"action": "store_count", "description": "Remember how many rows there are",
+               "extra": {"selectors": ["tr.row"], "context_key": "rows_before"}}
     domain      = "web"
     read_only   = True
 
@@ -208,6 +247,14 @@ class StoreCountAction(ActionStrategy):
 class StoreAction(ActionStrategy):
     """Store an element's text (or attribute) in context under extra.key."""
     action_name = "store"
+    fields = ("element",)
+    params = (
+        Param("key", "context_key", required=True, doc="Where the value is stored."),
+        Param("attr", "text", default="innerText",
+              doc="What to read: innerText, or an attribute name."),
+    )
+    example = {"action": "store", "description": "Remember the order number",
+               "element": {"css": ".order-id"}, "extra": {"key": "order_id"}}
     domain      = "web"
     read_only   = True
 

@@ -64,3 +64,8 @@ calling `.locator()` / `.get_by_*()` / `.query_selector*()` itself, and a workfl
 passing `css` / `xpath` / `selector(s)` to a **site** action. Engine-level actions
 (`click`, `assert_visible`, …) may still take an element cfg from the flow — the
 heal-test workflows depend on it. `/verify-layers` remains the wider audit.
+
+`validate` enforces the flow half for any workflow, not just shipped ones: a
+site action's step carrying an `element`, or `css` / `xpath` / `selector(s)` /
+`locator` in its `extra`, is a validation error (`element_not_accepted`,
+`selector_in_flow`).

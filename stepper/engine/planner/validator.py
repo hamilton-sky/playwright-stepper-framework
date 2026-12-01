@@ -66,6 +66,12 @@ class PlanValidator:
                     f"unknown action '{step.action}'"
                     + _did_you_mean(step.action, known)
                 )
+            else:
+                # What the action declares it reads (engine/params.py): unknown
+                # and missing params, wrong types, an element or a selector
+                # where the action takes none, a domain that is not its own.
+                step_errors.extend(_param_errors(
+                    registry, step.action, step.extra, step.element, step.domain))
 
             # Sub-steps are steps, and get the same checks. They live in extra,
             # so the loop above never saw them: a typo inside a for_each_item
@@ -230,8 +236,32 @@ def _sub_step_errors(action_name, extra, known: list[str],
             if not raw.get("description"):
                 found.append((f"sub-step '{label}': missing 'description'", False))
 
+            if isinstance(action, str) and action in known:
+                found.extend((f"sub-step '{label}': {m}", False) for m in _param_errors(
+                    registry, action, _extra_of(raw), raw.get("element") or None,
+                    raw.get("domain")))
+
             found.extend(_sub_step_errors(action, body_of(raw), known, registry))
     return found
+
+
+def _extra_of(raw: dict) -> dict:
+    """A raw step's extra, as dict_to_step_config builds it."""
+    from stepper.engine.flowcheck import TOP_LEVEL
+    if "extra" in raw:
+        return raw["extra"] if isinstance(raw["extra"], dict) else {}
+    return {k: v for k, v in raw.items() if k not in TOP_LEVEL}
+
+
+def _param_errors(registry, action_name, extra, element, domain) -> list[str]:
+    from stepper.engine.flowcheck import step_issues
+    try:
+        action = registry.create(action_name)
+    except Exception:
+        return []
+    return [i.message for i in step_issues(action, action_name, extra=extra or {},
+                                           element=element or None, domain=domain)
+            if i.severity == "error"]
 
 
 def _did_you_mean(name: str, known: list[str], limit: int = 3) -> str:

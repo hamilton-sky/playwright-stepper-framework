@@ -22,6 +22,7 @@ from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ class OLReadingListPage(PageModule):
           { "action": "ol_clear_reading_list" }
         """
         action_name = "ol_clear_reading_list"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,
@@ -96,6 +98,10 @@ class OLReadingListPage(PageModule):
         context_key defaults to "count_before" when not specified.
         """
         action_name = "ol_store_count"
+        params = (
+            Param("context_key", "context_key", default="count_before",
+                  doc="Where the reading-list count is stored."),
+        )
         read_only   = True
 
         async def _execute(
@@ -137,6 +143,13 @@ class OLReadingListPage(PageModule):
           { "action": "ol_assert_count", "extra": { "delta": 5 } }
         """
         action_name = "ol_assert_count"
+        params = (
+            Param("expected_count", "int", one_of="expected", doc="The count expected."),
+            Param("delta", "int", one_of="expected",
+                  doc="Expected is the stored count_before plus this."),
+        )
+        example = {"action": "ol_assert_count", "description": "Two more books on the shelf",
+                   "extra": {"delta": 2}}
         read_only   = True
 
         async def _execute(self, page, step: StepConfig,
@@ -194,6 +207,10 @@ class OLReadingListPage(PageModule):
           { "action": "ol_ensure_count", "extra": { "target_count": 5 } }
         """
         action_name = "ol_ensure_count"
+        params = (
+            Param("target_count", "int", required=True,
+                  doc="Add or remove books until the reading list holds this many."),
+        )
 
         async def _execute(
             self, page, step: StepConfig,

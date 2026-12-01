@@ -16,6 +16,7 @@ class TiHoversPage(PageModule):
         """Hover each avatar and read the caption it reveals."""
 
         action_name = "ti_hover_user"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,

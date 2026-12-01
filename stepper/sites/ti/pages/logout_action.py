@@ -16,6 +16,7 @@ class TiLogoutPage(PageModule):
         """Log out of the secure area and confirm the flash message."""
 
         action_name = "ti_logout"
+        params = ()
 
         async def _execute(
             self, page, step: StepConfig,

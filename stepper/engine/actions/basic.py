@@ -33,6 +33,7 @@ from stepper.engine.interfaces import (
     CONFIDENCE_AUTO, CONFIDENCE_WARN,
 )
 from stepper.engine.actions._common import _wait_for, _checked_input_value, _strict
+from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,10 @@ class NavigateAction(ActionStrategy):
     Handles both absolute URLs and relative paths.
     """
     action_name = "navigate"
+    fields = ("url", "input_value", "wait_for")
+    params = ()
+    example = {"action": "navigate", "description": "Open the home page",
+               "url": "{{base_url}}/"}
     domain      = "web"
 
     async def _execute(self, page, step: StepConfig, resolver,
@@ -76,6 +81,17 @@ class ClickAction(ActionStrategy):
     Applies the confidence gate before acting.
     """
     action_name = "click"
+    fields = ("element", "wait_for")
+    params = (
+        Param("force", "bool", default=False,
+              doc="Click even when Playwright's actionability checks would wait."),
+        Param("js_click", "bool", default=False,
+              doc="Click through element.click() in the page, which reaches hidden elements."),
+        Param("strict", "bool", default=False,
+              doc="Resolve the element the way an assertion does: no fuzzy fallbacks."),
+    )
+    example = {"action": "click", "description": "Click the Login button",
+               "element": {"role": "button", "name": "Login"}}
     domain      = "web"
 
     async def _execute(self, page, step: StepConfig, resolver,
@@ -144,6 +160,14 @@ class FillAction(ActionStrategy):
     submits on Enter says so.
     """
     action_name = "fill"
+    fields = ("element", "input_value", "wait_for")
+    params = (
+        Param("press_enter", "bool", default=False, doc="Press Enter after filling."),
+        Param("strict", "bool", default=False,
+              doc="Resolve the element the way an assertion does: no fuzzy fallbacks."),
+    )
+    example = {"action": "fill", "description": "Type the search query",
+               "element": {"placeholder": "Search"}, "input_value": "dune"}
     domain      = "web"
 
     async def _execute(self, page, step: StepConfig, resolver,
@@ -177,6 +201,13 @@ class HoverAction(ActionStrategy):
     read_only because hover produces no side-effects on its own.
     """
     action_name = "hover"
+    fields = ("element", "wait_for")
+    params = (
+        Param("strict", "bool", default=False,
+              doc="Resolve the element the way an assertion does: no fuzzy fallbacks."),
+    )
+    example = {"action": "hover", "description": "Hover the account menu",
+               "element": {"role": "button", "name": "Account"}}
     domain      = "web"
     read_only   = True
 
@@ -217,6 +248,15 @@ class SelectAction(ActionStrategy):
         "extra": { "label": "Newest first" } }
     """
     action_name = "select"
+    fields = ("element", "input_value", "wait_for")
+    params = (
+        Param("label", "text", doc="Visible option text. Tried first."),
+        Param("index", "int", doc="0-based option index. Tried when no label is given."),
+        Param("strict", "bool", default=False,
+              doc="Resolve the element the way an assertion does: no fuzzy fallbacks."),
+    )
+    example = {"action": "select", "description": "Sort by newest",
+               "element": {"label": "Sort"}, "extra": {"label": "Newest first"}}
     domain      = "web"
 
     async def _execute(self, page, step: StepConfig, resolver,
@@ -256,6 +296,10 @@ class SelectAction(ActionStrategy):
 class WaitAction(ActionStrategy):
     """Wait for a selector, URL fragment, or fixed seconds."""
     action_name = "wait"
+    fields = ("wait_for", "input_value")
+    params = ()
+    example = {"action": "wait", "description": "Wait for the results list",
+               "wait_for": "#results"}
     domain      = "web"
 
     async def _execute(self, page, step: StepConfig, resolver,
@@ -271,6 +315,10 @@ class WaitAction(ActionStrategy):
 class ScrollToAction(ActionStrategy):
     """Scroll a located element into the viewport. Used by healer step injection."""
     action_name = "scroll_to"
+    fields = ("element",)
+    params = ()
+    example = {"action": "scroll_to", "description": "Scroll to the footer",
+               "element": {"role": "contentinfo"}}
     domain      = "web"
     read_only   = True
 
@@ -291,6 +339,13 @@ class ScrollToAction(ActionStrategy):
 class KeyboardPressAction(ActionStrategy):
     """Press a keyboard key, optionally focused on a resolved element."""
     action_name = "keyboard_press"
+    fields = ("element", "input_value")
+    params = (
+        Param("key", "text", doc="The key to press, e.g. Enter or Control+A. "
+              "input_value is used when this is absent."),
+    )
+    example = {"action": "keyboard_press", "description": "Press Escape",
+               "extra": {"key": "Escape"}}
     domain      = "web"
 
     async def _execute(self, page, step: StepConfig, resolver,
@@ -317,6 +372,12 @@ class KeyboardPressAction(ActionStrategy):
 class ScreenshotAction(ActionStrategy):
     """Take a screenshot and save it to screenshots/."""
     action_name = "screenshot"
+    params = (
+        Param("filename", "text", doc="File name for the screenshot. Default "
+              "screenshot_<label>.png."),
+    )
+    example = {"action": "screenshot", "description": "Capture the cart",
+               "extra": {"filename": "cart.png"}}
     domain      = "web"
     read_only   = True
 
