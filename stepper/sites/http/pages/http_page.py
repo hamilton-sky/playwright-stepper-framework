@@ -67,13 +67,18 @@ def _remember(context: ExecutionContext, key: str, value) -> None:
         context.store(key, value)
 
 
+def _digits(text: str) -> bool:
+    """ASCII digits only. `str.isdigit()` also accepts '²', which `int()` then refuses."""
+    return text.isascii() and text.isdigit()
+
+
 def _int(value) -> int | None:
     """An integer from an int or a string of digits; None for anything else, bool included."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
         return value
-    if isinstance(value, str) and value.strip().isdigit():
+    if isinstance(value, str) and _digits(value.strip()):
         return int(value.strip())
     return None
 
@@ -89,7 +94,7 @@ def _lookup(body, path: str) -> tuple[bool, object]:
                 return False, None
             node = node[part]
         elif isinstance(node, list):
-            if not part.isdigit() or int(part) >= len(node):
+            if not _digits(part) or int(part) >= len(node):
                 return False, None
             node = node[int(part)]
         else:

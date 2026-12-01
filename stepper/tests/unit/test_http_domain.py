@@ -464,7 +464,10 @@ async def test_assert_status_with_no_response_yet_fails(client):
     assert result.status == "failed" and "no request" in result.error
 
 
-@pytest.mark.parametrize("extra", [{}, {"expected": "two hundred"}, {"expected": True}])
+@pytest.mark.parametrize("extra", [
+    {}, {"expected": "two hundred"}, {"expected": True},
+    {"expected": "²"},                                   # isdigit() but not int()
+])
 async def test_assert_status_needs_an_integer_expected(client, extra):
     await _run("http_request", client, method="GET", path="/items")
 
@@ -507,6 +510,7 @@ async def test_assert_json_passes_when_the_body_matches(client, extra):
     ({"path": "0.missing", "exists": True}, "0.missing"),
     ({"path": "0.missing", "equals": "x"}, "0.missing"),
     ({"path": "title", "equals": "x"}, "title"),         # a list has no key
+    ({"path": "0.tags.²", "equals": "a"}, "0.tags.²"),   # isdigit() but not an index
 ])
 async def test_assert_json_fails_when_the_body_does_not_match(client, extra, needle):
     await _run("http_request", client, method="GET", path="/items")
