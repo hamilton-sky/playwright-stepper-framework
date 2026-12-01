@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from poms.shared.config import load_config_data
 
@@ -31,12 +32,12 @@ class Settings:
     #: The app's root URL, without a trailing slash. "" when none is configured.
     base_url: str
     #: Seconds to wait for one answer before the request fails.
-    timeout_s: float
+    timeout_s: float = 10.0
 
 
 DEFAULTS: dict = {
     "base_url":  "",
-    "timeout_s": 10,
+    "timeout_s": Settings.timeout_s,
 }
 
 ENV_MAP: dict[str, str] = {
@@ -70,3 +71,26 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
 
     base_url = str(data["base_url"] or "").strip().rstrip("/")
     return Settings(base_url=base_url, timeout_s=timeout)
+
+
+def base_url_problem(base_url: str) -> str:
+    """
+    What is wrong with a base URL, or "" when it can be used.
+
+    The one place a base URL is judged. `HttpClient` asks it once, when it is
+    built, and keeps the answer; preflight asks it before a run. An unset URL
+    is a problem too — it is preflight that chooses to leave that one to the
+    first `http_request`, so the failure names the step.
+    """
+    if not base_url:
+        return f"{BASE_URL_VAR} is not set, so there is no app to send requests to"
+    try:
+        parts = urlsplit(base_url)
+    except ValueError as exc:
+        return f"{BASE_URL_VAR}={base_url!r} is not a URL: {exc}"
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return (f"{BASE_URL_VAR}={base_url!r} is not an http(s) URL "
+                f"(for example http://127.0.0.1:3000)")
+    if parts.query or parts.fragment:
+        return f"{BASE_URL_VAR}={base_url!r} must not carry a query or a fragment"
+    return ""

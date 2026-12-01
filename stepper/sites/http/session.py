@@ -2,9 +2,8 @@
 sites/http/session.py — The http domain's SessionAdapter, its client, and its preflight.
 
 `open()` returns an `HttpClient`: the base URL, the timeout, and the last
-response. That is the whole of the domain's state. Requests are one-shot
-(`urllib.request`), so there is no connection to hold and nothing for
-`close()` to flush.
+response. That is the whole of the domain's state. Requests are one-shot, so
+there is no connection to hold and nothing for `close()` to flush.
 
 Two choices worth spelling out:
 
@@ -16,18 +15,25 @@ that is caught and becomes a response like any other. Whether a 404 is right is
 **Redirects are not followed.** A 302 is reported as a 302 with its
 `Location`, so a workflow can check a redirect rather than whatever answered
 at the end of it.
+
+Both rules, and the proxy bypass for loopback and the cap on the body, belong
+to the shared transport in stepper/engine/transport.py — the one BrightSky's
+client uses too.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import socket
-import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
-from http.client import HTTPException
-from urllib.parse import urlsplit
+
+from stepper.engine.transport import Transport, TransportResponse, UrllibTransport
+from stepper.sites.http.config import Settings, base_url_problem
+
+__all__ = [
+    "NOT_JSON", "ApiResponse", "HttpClient", "HttpRequestError", "HttpSession",
+    "base_url_problem", "http_preflight",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -36,8 +42,11 @@ NOT_JSON = object()
 
 
 @dataclass
-class HttpResponse:
-    """One answer: what was asked, the status, and the body as text and as JSON."""
+class ApiResponse:
+    """One answer: what was asked, the status, and the body as text and as JSON.
+
+    Named for the app's API rather than `HttpResponse`, which is the name
+    stepper/brightsky/client.py exports for the transport's raw answer."""
 
     method: str
     url: str
@@ -56,106 +65,86 @@ class HttpRequestError(Exception):
     """A request that produced no answer: unreachable host, timeout, broken URL."""
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Hands a 3xx back as an answer instead of following it."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def base_url_problem(base_url: str) -> str:
-    """What is wrong with a base URL, or "" when it can be used."""
-    from stepper.sites.http.config import BASE_URL_VAR
-
-    if not base_url:
-        return f"{BASE_URL_VAR} is not set, so there is no app to send requests to"
-    try:
-        parts = urlsplit(base_url)
-    except ValueError as exc:
-        return f"{BASE_URL_VAR}={base_url!r} is not a URL: {exc}"
-    if parts.scheme not in ("http", "https") or not parts.netloc:
-        return (f"{BASE_URL_VAR}={base_url!r} is not an http(s) URL "
-                f"(for example http://127.0.0.1:3000)")
-    if parts.query or parts.fragment:
-        return f"{BASE_URL_VAR}={base_url!r} must not carry a query or a fragment"
-    return ""
-
-
 def _parse(text: str) -> object:
     if not text.strip():
         return NOT_JSON
     try:
         return json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return NOT_JSON
+
+
+def _decode(answer: TransportResponse) -> str:
+    try:
+        return answer.body.decode(answer.charset or "utf-8", errors="replace")
+    except LookupError:                     # a charset Python does not know
+        return answer.body.decode("utf-8", errors="replace")
 
 
 class HttpClient:
     """
     The handle every http action receives.
 
-    `settings_error` is set when the settings could not be loaded; the request
-    action reports it instead of sending anything, so the message names the
-    step rather than surfacing as a crash while the session opens.
+    `settings_error` says why no request can be sent — settings that did not
+    load, or a base URL that is unset or malformed. It is worked out once,
+    here, and `http_request` reports it instead of sending anything, so the
+    message names the step rather than surfacing as a crash while the session
+    opens.
+
+    The `transport` does the sending (stepper/engine/transport.py); a test
+    passes a stub. It decides the rules every answer follows: any status is
+    an answer, redirects are not followed, loopback skips the proxy, and the
+    body is capped.
     """
 
-    def __init__(self, base_url: str, timeout_s: float, settings_error: str = ""):
+    def __init__(self, base_url: str, timeout_s: float = Settings.timeout_s,
+                 settings_error: str = "", *, transport: Transport | None = None):
         self.base_url = base_url
         self.timeout_s = timeout_s
-        self.settings_error = settings_error
-        self.last: HttpResponse | None = None
-        self._opener = urllib.request.build_opener(_NoRedirect())
+        self.settings_error = settings_error or base_url_problem(base_url)
+        self.last: ApiResponse | None = None
+        self._transport = transport if transport is not None else UrllibTransport()
 
     def url_for(self, path: str) -> str:
         return self.base_url + path
 
-    def send(self, method: str, path: str, body: bytes | None = None) -> HttpResponse:
+    def send(self, method: str, path: str, body: bytes | None = None,
+             headers: dict[str, str] | None = None) -> ApiResponse:
         """
         Send one request and keep its answer as `last`.
 
-        Raises HttpRequestError when no answer arrived. `last` is cleared first,
-        so a check after a failed request can never read the one before it.
+        `headers` are added to the defaults and may override them. Raises
+        HttpRequestError when no answer arrived. `last` is cleared first, so a
+        check after a failed request can never read the one before it.
         """
         self.last = None
         url = self.url_for(path)
-        headers = {"Accept": "application/json"}
+        sent = {"Accept": "application/json"}
         if body is not None:
-            headers["Content-Type"] = "application/json"
-        try:
-            request = urllib.request.Request(url, data=body, headers=headers, method=method)
-        except ValueError as exc:
-            raise HttpRequestError(f"{method} {url}: not a valid URL: {exc}") from exc
+            sent["Content-Type"] = "application/json"
+        sent.update(headers or {})
 
         try:
-            with self._opener.open(request, timeout=self.timeout_s) as answer:
-                response = self._read(method, url, answer.status, answer)
-        except urllib.error.HTTPError as answer:
-            # 4xx, 5xx and the 3xx _NoRedirect handed back: answers, not failures.
-            with answer:
-                response = self._read(method, url, answer.code, answer)
-        except urllib.error.URLError as exc:
-            raise HttpRequestError(f"{method} {url}: {exc.reason}") from exc
-        except (TimeoutError, socket.timeout) as exc:
+            answer = self._transport.send(method, url, sent, body, self.timeout_s)
+        except TimeoutError as exc:
             raise HttpRequestError(
                 f"{method} {url}: no answer within {self.timeout_s:g}s") from exc
-        except (HTTPException, OSError, ValueError) as exc:
-            raise HttpRequestError(f"{method} {url}: {type(exc).__name__}: {exc}") from exc
+        except OSError as exc:
+            # URLError carries the cause in .reason; a timeout inside it is still a timeout.
+            reason = getattr(exc, "reason", None)
+            if isinstance(reason, TimeoutError):
+                raise HttpRequestError(
+                    f"{method} {url}: no answer within {self.timeout_s:g}s") from exc
+            raise HttpRequestError(f"{method} {url}: {reason if reason is not None else exc}") from exc
+        except ValueError as exc:
+            raise HttpRequestError(f"{method} {url}: not a valid request: {exc}") from exc
 
+        text = _decode(answer)
+        response = ApiResponse(method=method, url=url, status=answer.status,
+                               headers=dict(answer.headers), text=text, body=_parse(text))
         self.last = response
         logger.info(f"http: {method} {url} -> {response.status}")
         return response
-
-    @staticmethod
-    def _read(method: str, url: str, status: int, answer) -> HttpResponse:
-        raw = answer.read()
-        charset = answer.headers.get_content_charset() or "utf-8"
-        try:
-            text = raw.decode(charset, errors="replace")
-        except LookupError:
-            text = raw.decode("utf-8", errors="replace")
-        return HttpResponse(method=method, url=url, status=status,
-                            headers=dict(answer.headers.items()),
-                            text=text, body=_parse(text))
 
 
 class HttpSession:
@@ -163,9 +152,11 @@ class HttpSession:
 
     domain = "http"
 
-    def __init__(self, cfg=None, settings=None, test_reporter=None, *, shared=None):
+    def __init__(self, cfg=None, settings=None, test_reporter=None, *, shared=None,
+                 transport: Transport | None = None):
         # `settings` is the run's; the http domain reads its own, as db does.
         self._client: HttpClient | None = None
+        self._transport = transport
 
     async def open(self) -> HttpClient:
         from stepper.sites.http.config import load_settings
@@ -173,9 +164,9 @@ class HttpSession:
         try:
             own = load_settings()
         except ValueError as exc:
-            self._client = HttpClient("", 10, settings_error=str(exc))
+            self._client = HttpClient("", settings_error=str(exc), transport=self._transport)
         else:
-            self._client = HttpClient(own.base_url, own.timeout_s)
+            self._client = HttpClient(own.base_url, own.timeout_s, transport=self._transport)
         return self._client
 
     async def close(self) -> None:

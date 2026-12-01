@@ -4,7 +4,6 @@ pages/reading_list_page.py — Pure POM for OpenLibrary reading list.
 Responsibility: navigate to reading list pages and count books.
 """
 from __future__ import annotations
-import asyncio
 import logging
 from urllib.parse import urlparse
 

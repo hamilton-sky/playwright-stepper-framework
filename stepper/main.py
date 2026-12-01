@@ -7,9 +7,8 @@ Two modes:
 """
 
 from __future__ import annotations
-import asyncio
-import argparse
 import json
+import re
 import logging
 import os
 import sys
@@ -32,7 +31,7 @@ _repo_root = str(Path(__file__).resolve().parent.parent)
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from stepper.bootstrap.settings  import load_env, load_settings_safe
+from stepper.bootstrap.settings  import load_env, load_settings_safe  # noqa: F401  (load_env: cli.py calls pipeline.load_env)
 from stepper.bootstrap.infra     import build_resolver, register_all_sites
 from stepper.bootstrap.reporting import build_reporters, serve_allure
 from stepper.bootstrap.session   import (DomainNotReadyError, domain_names,
@@ -807,15 +806,29 @@ async def run(
     return results
 
 
-def apply_heals(workflow_path: Path, auto_yes: bool) -> None:
-    """Read heal_suggestions.json, show diff, and optionally patch workflow JSON."""
-    stepper_root = Path(__file__).parent
-    reports_dir  = stepper_root / "reports"
+#: A run's report directory: <date>_<time>_<run label>_<run number>.
+_REPORT_DIR = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(?P<label>.+)_\d{3}$")
 
-    # Search reports/ for the most recent non-empty heal_suggestions.json,
-    # then fall back to legacy artifacts/ locations.
+
+def _report_label(name: str) -> str:
+    """The run label as TestReportManager writes it into a directory name."""
+    return name.lower().replace(" ", "_").replace("/", "_")
+
+
+def find_heal_suggestions(workflow_path: Path, reports_dir: Path) -> Path | None:
+    """
+    The newest non-empty heal_suggestions.json written by a run of *this* workflow.
+
+    It used to take the newest one under reports/ whatever workflow wrote it,
+    so `heal apply sd_heal_test` after a healed `ol_smoke_test` run read
+    OpenLibrary's suggestions and patched any step whose description matched.
+    Report directories are named after the workflow, so the label is matched
+    exactly — `heal_test` must not pick up `sd_heal_test`'s runs.
+    """
+    label = _report_label(workflow_path.stem)
     report_candidates = sorted(
-        reports_dir.glob("*/heal_suggestions.json"),
+        (p for p in reports_dir.glob("*/heal_suggestions.json")
+         if (m := _REPORT_DIR.match(p.parent.name)) and m["label"] == label),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     ) if reports_dir.exists() else []
@@ -825,22 +838,53 @@ def apply_heals(workflow_path: Path, auto_yes: bool) -> None:
         workflow_path.parent / "artifacts" / "heal_suggestions.json",
     ]
 
-    suggestions_path = None
     for p in report_candidates + legacy_candidates:
         if p.exists() and p.stat().st_size > 2:  # skip empty "[]" files
-            suggestions_path = p
-            break
+            return p
+    return None
 
+
+def _steps_for(suggestion: dict, steps: list[dict]) -> list[dict]:
+    """
+    The workflow steps a suggestion is about.
+
+    Matched on description, and also on action and the original element when
+    the suggestion records them: two steps may share a description ("Click
+    Login" on two pages) while only one of them was healed, and the other's
+    working element must not be overwritten with a cfg found for a different
+    page.
+    """
+    desc     = suggestion.get("description", "")
+    action   = suggestion.get("action")
+    original = suggestion.get("original")
+    return [
+        s for s in steps
+        if s.get("description") == desc
+        and (action is None or s.get("action") == action)
+        and (original is None or s.get("element") == original)
+    ]
+
+
+def apply_heals(workflow_path: Path, auto_yes: bool) -> int:
+    """
+    Read this workflow's heal_suggestions.json, show the diff, and optionally
+    patch the workflow JSON. Returns the exit code: 1 when there was nothing
+    to read, 0 otherwise (including a user who answers no).
+    """
+    reports_dir = Path(__file__).parent / "reports"
+
+    suggestions_path = find_heal_suggestions(workflow_path, reports_dir)
     if suggestions_path is None:
-        print("ERROR: no heal_suggestions.json found in reports/ or artifacts/.")
-        return
+        print(f"ERROR: no heal_suggestions.json from a run of {workflow_path.stem} "
+              f"found in reports/ or artifacts/.")
+        return 1
 
     print(f"Using heal suggestions from: {suggestions_path}")
 
     suggestions: list[dict] = json.loads(suggestions_path.read_text(encoding="utf-8"))
     if not suggestions:
         print("Nothing to apply.")
-        return
+        return 0
 
     raw = json.loads(workflow_path.read_text(encoding="utf-8"))
     if isinstance(raw, list):
@@ -853,18 +897,20 @@ def apply_heals(workflow_path: Path, auto_yes: bool) -> None:
         desc     = suggestion.get("description", "")
         original = suggestion.get("original", {})
         healed   = suggestion.get("healed", {})
-        matches  = [s for s in steps if s.get("description") == desc]
+        matches  = _steps_for(suggestion, steps)
         if not matches:
-            print(f"WARNING: no step found with description '{desc}' — skipping")
+            print(f"WARNING: no step matches '{desc}' with that action and element "
+                  f"— skipping (already applied, or edited since the run)")
             continue
         if len(matches) > 1:
-            print(f"WARNING: {len(matches)} steps match '{desc}' — patching all")
+            print(f"WARNING: {len(matches)} steps match '{desc}' with the same "
+                  f"element — patching all")
         for s in matches:
             patches.append((s, original, healed))
 
     if not patches:
         print("Nothing to apply.")
-        return
+        return 0
 
     for i, (s, original, healed) in enumerate(patches, 1):
         print(f"Step {i} \"{s.get('description', '')}\":")
@@ -875,7 +921,7 @@ def apply_heals(workflow_path: Path, auto_yes: bool) -> None:
         answer = input(f"Apply {len(patches)} heal(s) to {workflow_path}? [Y/n]: ").strip().lower()
         if answer == "n":
             print("Aborted.")
-            return
+            return 0
 
     for step, _original, healed in patches:
         step["element"] = healed
@@ -883,6 +929,7 @@ def apply_heals(workflow_path: Path, auto_yes: bool) -> None:
     updated = raw if isinstance(raw, list) else {**raw, "steps": steps}
     workflow_path.write_text(json.dumps(updated, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"{len(patches)} heal(s) applied to {workflow_path}. Commit to make permanent.")
+    return 0
 
 
 async def run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> list:

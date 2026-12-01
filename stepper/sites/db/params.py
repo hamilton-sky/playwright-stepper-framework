@@ -33,7 +33,7 @@ comparison against itself, is a test that cannot fail.
 from __future__ import annotations
 
 from stepper.engine.interfaces import ExecutionContext
-from stepper.engine.runner.interpolation import context_lookup, names_in, resolve
+from stepper.engine.runner.interpolation import resolve_strict
 
 
 def resolve_params(raw, context: ExecutionContext) -> tuple[list | dict, str]:
@@ -50,13 +50,9 @@ def resolve_params(raw, context: ExecutionContext) -> tuple[list | dict, str]:
     if not isinstance(raw, (list, dict)):
         raw = [raw]
 
-    params, missing = resolve(raw, context_lookup(context))
-    if missing:
-        known = names_in(context)
-        return params, (
-            f"unresolved parameter reference(s) {missing}. "
-            f"The context holds: {known or '(nothing yet)'}. "
-            f"A {{{{name}}}} in params reads a value an earlier step stored; "
-            f"workflow `variables` are substituted by the planner instead."
-        )
-    return params, ""
+    return resolve_strict(
+        raw, context,
+        what="parameter reference(s)",
+        hint=("A {{name}} in params reads a value an earlier step stored; "
+              "workflow `variables` are substituted by the planner instead."),
+    )

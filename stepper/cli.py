@@ -286,8 +286,9 @@ def cmd_validate(args, pipeline) -> int:
 
 
 def cmd_heal_apply(args, pipeline) -> int:
-    pipeline.apply_heals(resolve_workflow(args.workflow, pipeline._stepper_root), args.yes)
-    return 0
+    # 1 when there were no suggestions for this workflow to apply.
+    return pipeline.apply_heals(
+        resolve_workflow(args.workflow, pipeline._stepper_root), args.yes) or 0
 
 
 def cmd_run(args, pipeline) -> int:

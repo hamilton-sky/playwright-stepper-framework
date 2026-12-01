@@ -24,7 +24,6 @@ from urllib.parse import urlsplit
 
 import pytest
 
-import stepper.brightsky.client as client_module
 from stepper.brightsky.client import (
     TIMEOUT,
     BrightSkyClient,
@@ -679,8 +678,7 @@ def test_urllib_transport_raises_oserror_on_a_network_failure(dead_proxy):
 @pytest.mark.parametrize("status", [200, 500])
 def test_urllib_transport_refuses_a_body_over_the_cap(loopback_server, dead_proxy,
                                                       monkeypatch, status):
-    monkeypatch.setattr(client_module, "MAX_BODY", 64)
-    transport = UrllibTransport()
+    transport = UrllibTransport(max_body=64)
 
     exact = transport.send("GET", f"{loopback_server}/sized?n=64&status={status}",
                            {}, None, 5.0)

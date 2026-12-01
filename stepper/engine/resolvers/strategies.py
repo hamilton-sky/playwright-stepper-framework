@@ -30,7 +30,6 @@ import json
 import logging
 import pathlib
 import re
-from typing import Optional
 
 from stepper.engine.interfaces import ResolverStrategy, CONFIDENCE_DESCRIPTION
 

@@ -13,25 +13,23 @@ the backend dedupes it by idempotency key. `propose_version` re-reads the
 workflow before its retry and takes a version with the same note as success,
 so a POST the server stored before failing is not stored twice.
 
-Stdlib only (`urllib`): spec.md, Decisions, "HTTP client".
+Stdlib only (`urllib`): spec.md, Decisions, "HTTP client". The transport
+itself — proxy bypass for loopback, no redirects, the body cap — is the shared
+one in stepper/engine/transport.py, injected through the constructor.
 """
 
 from __future__ import annotations
 
-import http.client
 import json
 import logging
 import random
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
 from http import HTTPStatus
-from typing import Any, Protocol
-from urllib.parse import quote, urlsplit
+from typing import Any
+from urllib.parse import quote
 
-from stepper.brightsky.config import LOOPBACK_HOSTS, BrightSkyConfig
+from stepper.brightsky.config import BrightSkyConfig
 from stepper.brightsky.models import (
     SLUG_PATTERN,
     BrightSkyResponseError,
@@ -40,6 +38,10 @@ from stepper.brightsky.models import (
     RunReport,
     WorkflowDetail,
 )
+from stepper.engine.transport import Transport, TransportResponse, UrllibTransport
+
+#: The transport's response, under the name this module has always exported.
+HttpResponse = TransportResponse
 
 __all__ = [
     "TIMEOUT", "BrightSkyClient", "BrightSkyHttpError", "BrightSkyResponseError",
@@ -53,8 +55,6 @@ logger = logging.getLogger(__name__)
 TIMEOUT = 20.0
 #: The longest backend message kept in an error.
 MAX_MESSAGE = 500
-#: The largest response body read, in bytes; a larger one is a failed response.
-MAX_BODY = 4 * 1024 * 1024
 
 QUEUE_PATH = "/api/workflows/verification-queue"
 
@@ -69,69 +69,6 @@ class BrightSkyHttpError(Exception):
         self.status = status
         self.message = message
         super().__init__(f"HTTP {status}: {message}" if status else message)
-
-
-@dataclass(frozen=True)
-class HttpResponse:
-    status: int
-    body: bytes
-
-
-class Transport(Protocol):
-    def send(self, method: str, url: str, headers: dict[str, str],
-             body: bytes | None, timeout: float) -> HttpResponse:
-        """Send one request. An HTTP error status is returned; a network failure
-        raises OSError."""
-        ...
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """urllib forwards the Authorization header on a redirect, to any host and
-    scheme; the backend's API never redirects, so a 3xx is returned as is."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-class UrllibTransport:
-    """The default transport. Loopback hosts bypass environment proxies
-    (`ProxyHandler({})`, see map.md for the source); others use the default handlers."""
-
-    def __init__(self) -> None:
-        self._direct = urllib.request.build_opener(urllib.request.ProxyHandler({}),
-                                                   _NoRedirect)
-        self._default = urllib.request.build_opener(_NoRedirect)
-
-    def send(self, method: str, url: str, headers: dict[str, str],
-             body: bytes | None, timeout: float) -> HttpResponse:
-        opener = self._direct if urlsplit(url).hostname in LOOPBACK_HOSTS else self._default
-        request = urllib.request.Request(url, data=body, headers=headers, method=method)
-        try:
-            try:
-                with opener.open(request, timeout=timeout) as response:
-                    return HttpResponse(status=response.status, body=_read_capped(response))
-            except urllib.error.HTTPError as err:
-                # HTTPError is an OSError too; an error status is an answer, not a failure.
-                with err:
-                    return HttpResponse(status=err.code, body=_read_capped(err))
-        except http.client.HTTPException as err:
-            # Outer try: a broken error body, read in the handler above, lands here too.
-            # A malformed or cut-off response is a network failure to the caller.
-            raise OSError(f"bad HTTP response: {type(err).__name__}") from err
-
-
-def _read_capped(response: Any) -> bytes:
-    """Read at most MAX_BODY bytes; a longer body, or one shorter than its
-    Content-Length, raises OSError (a failed response)."""
-    body = response.read(MAX_BODY + 1)
-    if len(body) > MAX_BODY:
-        raise OSError(f"response body is larger than {MAX_BODY} bytes")
-    # http.client counts down `length` (None when chunked or unsized) and returns a
-    # short read without error when the connection closes early.
-    missing = getattr(response, "length", None)
-    if isinstance(missing, int) and missing > 0:
-        raise OSError(f"response body is shorter than its Content-Length by {missing} bytes")
-    return body
 
 
 class BrightSkyClient:
@@ -201,6 +138,9 @@ class BrightSkyClient:
             headers["Content-Type"] = "application/json"
         url = self._config.api_url + path
 
+        # Always replaced by attempt 1 before attempt 2 reads it; set here so
+        # that is visible without tracing every branch of the loop.
+        failure = BrightSkyHttpError(0, "no request was sent")
         for attempt in (1, 2):
             if attempt == 2:
                 self._sleep(1.0 + random.uniform(0, 0.5))

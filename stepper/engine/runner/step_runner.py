@@ -17,7 +17,6 @@ import logging
 import time
 from pathlib import Path
 
-import copy
 import dataclasses
 
 from stepper.engine.interfaces import (
@@ -25,7 +24,7 @@ from stepper.engine.interfaces import (
     ActionFactory, ReporterStrategy, ExecutionContext
 )
 from stepper.engine.runner.interpolation import (context_lookup, has_reference,
-                                                 names_in, resolve)
+                                                 resolve, unresolved_message)
 from stepper.engine.runner.when_eval import ConditionRegistry, core_conditions
 from stepper.engine.runner.hooks import StepHook
 from stepper.engine.resolvers.null_resolver import NullResolver
@@ -254,16 +253,25 @@ class StepRunner:
 
             self._notify_start(idx, step)
 
-            # Evaluate `when` condition — skip if false
+            # Evaluate `when` condition — skip if false.
+            #
+            # A condition that raises fails the step; it does not run it. This
+            # used to fail open ("when-eval error — step will run"), so a guard
+            # that broke ran exactly the step it was written to hold back —
+            # the outcome when_eval.py already refuses for an unknown key.
+            # Failing is also what makes the error visible: it reaches the exit
+            # code, and continue_on_failure still applies.
+            when_error = ""
             if step.when:
                 try:
                     should_run = await self._conditions.evaluate(
                         step.when, ctx, self._sessions
                     )
                 except Exception as e:
-                    logger.warning(f"Step {idx+1} when-eval error: {e} — step will run")
-                    should_run = True
-                if not should_run:
+                    when_error = (f"when={step.when} could not be evaluated, so the "
+                                  f"step was not run: {type(e).__name__}: {e}")
+                    should_run = False
+                if not should_run and not when_error:
                     result = StepResult(
                         step=step, status="skipped",
                         skip_reason=f"when={step.when} evaluated to false"
@@ -273,8 +281,12 @@ class StepRunner:
                     results.append(result)
                     continue
 
-            result, step_suggestions, ctx = await self._run_step(idx, step, steps, ctx)
-            heal_suggestions.extend(step_suggestions)
+            if when_error:
+                logger.error(f"Step {idx+1} {when_error}")
+                result = StepResult(step=step, status="failed", error=when_error)
+            else:
+                result, step_suggestions, ctx = await self._run_step(idx, step, steps, ctx)
+                heal_suggestions.extend(step_suggestions)
 
             self._reporter.record_step(result)
             self._notify_done(idx, result)
@@ -419,20 +431,7 @@ class StepRunner:
                     )
                     healed_step = dataclasses.replace(step, element=cached_cfg)
                     replacement_steps = [healed_step]
-                    replacement_runner = StepRunner(
-                        sessions=self._sessions,
-                        action_factory=self._factory,
-                        resolver=self._resolver,
-                        reporter=self._reporter,
-                        screenshots_dir=self._screenshots_dir,
-                        behaviour=self._behaviour,
-                        healer=None,
-                        hooks=self._hooks,
-                        conditions=self._conditions,
-                    )
-                    for obs in self._observers:
-                        replacement_runner.add_observer(obs)
-                    rep_results, ctx = await replacement_runner.run(replacement_steps, ctx)
+                    rep_results, ctx = await self._sub_runner().run(replacement_steps, ctx)
                     # heal_assert is checked here too. It used to be applied only
                     # on the cascade path, so a cached cfg that no longer
                     # resolved skipped the one guard written to catch exactly
@@ -469,8 +468,8 @@ class StepRunner:
                     inject_result = await self._try_inject_pre_step("scroll_to", step, ctx)
                     if inject_result is not None:
                         orig_result, ctx = inject_result
-                        if orig_result.status != "failed":
-                            result = dataclasses.replace(result, status="healed", error="")
+                        if await self._injection_healed(orig_result, step):
+                            result = self._healed_by_injection(result, orig_result, heal_attempt)
                             self._notify_log(
                                 f"⚕ Step {idx+1} healed via scroll_to injection", "warning"
                             )
@@ -485,8 +484,8 @@ class StepRunner:
                     inject_result = await self._try_inject_pre_step("wait", step, ctx)
                     if inject_result is not None:
                         orig_result, ctx = inject_result
-                        if orig_result.status != "failed":
-                            result = dataclasses.replace(result, status="healed", error="")
+                        if await self._injection_healed(orig_result, step):
+                            result = self._healed_by_injection(result, orig_result, heal_attempt)
                             self._notify_log(
                                 f"⚕ Step {idx+1} healed via wait injection", "warning"
                             )
@@ -527,22 +526,7 @@ class StepRunner:
                         tried=tuple(tried),
                     )
 
-                # Run replacements without healer to prevent infinite recursion
-                replacement_runner = StepRunner(
-                    sessions=self._sessions,
-                    action_factory=self._factory,
-                    resolver=self._resolver,
-                    reporter=self._reporter,
-                    screenshots_dir=self._screenshots_dir,
-                    behaviour=self._behaviour,
-                    healer=None,
-                    hooks=self._hooks,
-                    conditions=self._conditions,
-                )
-                for obs in self._observers:
-                    replacement_runner.add_observer(obs)
-
-                rep_results, ctx = await replacement_runner.run(replacement_steps, ctx)
+                rep_results, ctx = await self._sub_runner().run(replacement_steps, ctx)
 
                 if _heal_succeeded(rep_results):
                     # Optional post-heal assertion
@@ -604,6 +588,48 @@ class StepRunner:
 
         return result, new_suggestions, ctx
 
+    async def _injection_healed(self, rerun: StepResult, step: StepConfig) -> bool:
+        """
+        Whether a re-run after an injected scroll_to / wait really healed the step.
+
+        The same two tests the cache and cascade paths apply. This path used to
+        accept any status but "failed", so a re-run whose element was still not
+        found ("skipped") counted as healed, and it never read `heal_assert` —
+        the one guard a workflow writes to say what a real heal looks like.
+        """
+        return _heal_succeeded([rerun]) and await _heal_assert_passed(self._page, step)
+
+    @staticmethod
+    def _healed_by_injection(result: StepResult, rerun: StepResult,
+                             heal_attempt: int) -> StepResult:
+        return dataclasses.replace(result, status="healed", error="",
+                                   confidence=rerun.confidence,
+                                   heal_attempts=heal_attempt)
+
+    def _sub_runner(self) -> StepRunner:
+        """
+        A runner for the steps the heal loop runs on this runner's behalf: a
+        cached cfg, the healer's replacements, an injected scroll_to / wait.
+
+        It shares everything — sessions, actions, resolver, reporter, hooks,
+        conditions, observers — except the healer, which it never has: a
+        replacement that fails must not start healing itself.
+        """
+        runner = StepRunner(
+            sessions=self._sessions,
+            action_factory=self._factory,
+            resolver=self._resolver,
+            reporter=self._reporter,
+            screenshots_dir=self._screenshots_dir,
+            behaviour=self._behaviour,
+            healer=None,
+            hooks=self._hooks,
+            conditions=self._conditions,
+        )
+        for obs in self._observers:
+            runner.add_observer(obs)
+        return runner
+
     async def _try_inject_pre_step(
         self, pre_action: str, step: StepConfig, ctx: ExecutionContext
     ) -> tuple[StepResult, ExecutionContext] | None:
@@ -621,20 +647,7 @@ class StepRunner:
                 element=step.element,
                 continue_on_failure=True,
             )
-            injection_runner = StepRunner(
-                sessions=self._sessions,
-                action_factory=self._factory,
-                resolver=self._resolver,
-                reporter=self._reporter,
-                screenshots_dir=self._screenshots_dir,
-                behaviour=self._behaviour,
-                healer=None,
-                hooks=self._hooks,
-                conditions=self._conditions,
-            )
-            for obs in self._observers:
-                injection_runner.add_observer(obs)
-            rep_results, ctx = await injection_runner.run([pre_step, step], ctx)
+            rep_results, ctx = await self._sub_runner().run([pre_step, step], ctx)
             return rep_results[-1], ctx
         except Exception as e:
             logger.warning(f"[StepRunner] pre-step injection ({pre_action}) failed: {e}")
@@ -707,12 +720,11 @@ def _resolve_context_vars(
 
 
 def _unresolved_error(missing: list[str], ctx: ExecutionContext) -> str:
-    known = names_in(ctx)
-    return (
-        f"unresolved reference(s) {missing}. The context holds: "
-        f"{known or '(nothing yet)'}. A {{{{name}}}} left at run time reads a "
-        f"value an earlier step stored; the workflow's own `variables` are "
-        f"substituted by the planner before the run instead."
+    return unresolved_message(
+        missing, ctx,
+        hint=("A {{name}} left at run time reads a value an earlier step stored; "
+              "the workflow's own `variables` are substituted by the planner "
+              "before the run instead."),
     )
 
 

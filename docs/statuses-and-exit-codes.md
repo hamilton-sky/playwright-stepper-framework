@@ -23,6 +23,11 @@ A **malformed** step — `scroll_to` with no element, `parallel` with no
 sub-steps, `assert_text` with no `expected` — is `failed`, not `skipped`. It is a
 fault in the workflow, and the exit code has to see it.
 
+A `when:` that **raises** while it is evaluated is `failed` too, and the step is
+not run. It used to fail open and run the step — the one outcome a guard must
+never have. (`element_exists` is the exception that proves the rule: it catches
+its own errors and answers false, so a broken selector there is `skipped`.)
+
 ## Exit codes
 
 | Command | Exits 1 when |

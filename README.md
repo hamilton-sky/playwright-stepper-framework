@@ -328,8 +328,10 @@ Apply cached heal suggestions back into the workflow JSON after a run:
 python stepper/main.py heal apply sd_full_heal_flow
 ```
 
-It finds the most recent `heal_suggestions.json` under `reports/`, shows a per-step
-before/after diff, and patches the JSON in place (`--yes` to skip confirmation).
+It finds the most recent `heal_suggestions.json` from a run of *that* workflow under
+`reports/`, shows a per-step before/after diff, and patches the JSON in place (`--yes`
+to skip confirmation). A suggestion patches only steps with the same description,
+action and original element, and the command exits 1 when there is nothing to apply.
 
 `sd_heal_test.json` and `sd_full_heal_flow.json` ship with deliberately broken selectors.
 Run them with `--heal 2 --no-heal-cache` to watch the cascade recover each one — no
@@ -529,7 +531,7 @@ nothing but the standard library. `page` is a client that sends to
 
 | Action | Description |
 |---|---|
-| `http_request` | Send one request (`method`, `path`, optional `json`); any status is an answer |
+| `http_request` | Send one request (`method`, `path`, optional `json` and `headers`); any status is an answer |
 | `http_assert_status` | The last answer's status equals `extra.expected` |
 | `http_assert_json` | A dotted `path` in the last JSON body `equals`, `contains`, has `length`, or `exists` |
 | `http_store` | Copy a value from the last JSON body into the context as `store_as` |

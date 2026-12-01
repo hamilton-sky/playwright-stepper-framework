@@ -10,7 +10,6 @@ OCP — add_to_reading_list resolution order:
   Zero edits to add_to_reading_list() or any other step.
 """
 from __future__ import annotations
-import asyncio
 import logging
 import random
 from typing import Callable, Awaitable
