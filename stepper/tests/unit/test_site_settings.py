@@ -1,7 +1,7 @@
 """
 Engine settings come from the site being run — not always OpenLibrary's.
 
-`load_settings_safe` used to `import poms.openLibrary.config` unconditionally,
+`load_run_settings` used to `import poms.openLibrary.config` unconditionally,
 so a SauceDemo run took its browser and slow-mo from OpenLibrary. Every site
 declares an ENV_MAP, but only one of them reached the engine: SAUCEDEMO_BROWSER
 was documented, parsed by its own config module, and then discarded.
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from stepper.bootstrap.settings import RunSettings, load_settings_safe, site_config_module
+from stepper.bootstrap.settings import RunSettings, load_run_settings, site_config_module
 from poms.shared.config import load_config_data, parse_bool, resolve_path
 
 
@@ -59,7 +59,7 @@ def test_saucedemo_env_vars_reach_the_engine(monkeypatch):
     monkeypatch.setenv("SAUCEDEMO_BROWSER", "firefox")
     monkeypatch.setenv("SAUCEDEMO_SLOW_MO_MS", "250")
 
-    settings = load_settings_safe("saucedemo")
+    settings = load_run_settings("saucedemo")
 
     assert settings.browser == "firefox"
     assert settings.slow_mo == 250
@@ -68,24 +68,24 @@ def test_saucedemo_env_vars_reach_the_engine(monkeypatch):
 def test_openlibrary_env_vars_do_not_leak_into_another_site(monkeypatch):
     monkeypatch.setenv("OPENLIBRARY_BROWSER", "webkit")
 
-    assert load_settings_safe("openlibrary").browser == "webkit"
-    assert load_settings_safe("saucedemo").browser == "chromium"
+    assert load_run_settings("openlibrary").browser == "webkit"
+    assert load_run_settings("saucedemo").browser == "chromium"
 
 
 def test_each_site_is_read_independently(monkeypatch):
     monkeypatch.setenv("SAUCEDEMO_BROWSER", "firefox")
     monkeypatch.setenv("OPENLIBRARY_BROWSER", "webkit")
 
-    assert load_settings_safe("saucedemo").browser == "firefox"
-    assert load_settings_safe("openlibrary").browser == "webkit"
-    assert load_settings_safe("phptravels").browser == "chromium"   # declares none
+    assert load_run_settings("saucedemo").browser == "firefox"
+    assert load_run_settings("openlibrary").browser == "webkit"
+    assert load_run_settings("phptravels").browser == "chromium"   # declares none
 
 
 # ── Fallbacks ─────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("site", ["shared", "nosuchsite", None])
 def test_a_site_without_config_gets_conservative_defaults(site):
-    assert load_settings_safe(site) == RunSettings(
+    assert load_run_settings(site) == RunSettings(
         use_visual_ai=False, slow_mo=0, browser="chromium", storage_state_path=None,
     )
 
@@ -95,7 +95,7 @@ def test_the_fallback_slow_mo_is_zero_not_three_hundred():
     The old bare `except` returned slow_mo=300 while OpenLibrary's own default
     was 0, so an unreadable config silently changed a run's timing.
     """
-    assert load_settings_safe("nosuchsite").slow_mo == 0
+    assert load_run_settings("nosuchsite").slow_mo == 0
 
 
 def test_a_broken_config_module_falls_back_and_says_so(monkeypatch, caplog):
@@ -105,7 +105,7 @@ def test_a_broken_config_module_falls_back_and_says_so(monkeypatch, caplog):
                         lambda site: "poms.does.not.exist")
 
     with caplog.at_level("WARNING"):
-        result = settings_module.load_settings_safe("saucedemo")
+        result = settings_module.load_run_settings("saucedemo")
 
     assert result.browser == "chromium"
     assert any("falling back" in r.getMessage() for r in caplog.records)
@@ -113,8 +113,8 @@ def test_a_broken_config_module_falls_back_and_says_so(monkeypatch, caplog):
 
 def test_a_site_missing_a_field_uses_the_fallback_for_it():
     """phpTravels declares no browser at all; that must not be an error."""
-    assert load_settings_safe("phptravels").browser == "chromium"
-    assert load_settings_safe("phptravels").use_visual_ai is False
+    assert load_run_settings("phptravels").browser == "chromium"
+    assert load_run_settings("phptravels").use_visual_ai is False
 
 
 # ── The shared loader ─────────────────────────────────────────────────────────

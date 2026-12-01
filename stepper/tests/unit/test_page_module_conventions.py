@@ -105,7 +105,7 @@ def test_every_site_action_is_prefixed_with_its_site(registries):
 
 def test_every_declared_exemption_is_still_real(registries):
     """
-    If `collect_items` is ever renamed, the exemption becomes a lie that quietly
+    If the `collect_items` alias is ever dropped, the exemption becomes a lie that quietly
     stops checking a name nobody uses.
     """
     _engine, site_actions = registries

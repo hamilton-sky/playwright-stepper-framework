@@ -166,7 +166,7 @@ stepper/
 │   │   └── sub_step_mixin.py  Nested-step dispatch for for_each_item / ensure_login
 │   ├── resolvers/             The cascade — strategies.py, element_resolver.py,
 │   │                          ai_pick_resolver.py, shadow_runner.py
-│   ├── healer/                dom_snapshot.py, ai_healer.py, healing_cache.py,
+│   ├── healer/                dom_snapshot.py, ai_healer.py, heal_cache.py,
 │   │                          visual_bridge.py, annotator.py
 │   ├── runner/                step_runner.py, when_eval.py
 │   ├── planner/               JSON + AI planners, schema extraction, validation

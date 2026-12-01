@@ -5,31 +5,48 @@
 ```
 playwright-stepper-framework/
 │
-├── poms/                             # Pure Page Object Model layer
+├── poms/                             # Pure Page Object Model layer — imports nothing from stepper/
 │   ├── shared/                       # Shared across ALL sites
-│   │   ├── base_page.py              # SharedBasePage — resolver helpers
+│   │   ├── base_page.py              # SharedBasePage — _interact, resolver helpers
+│   │   ├── locator.py                # Locator value object (one element, every identifier)
 │   │   ├── driver.py                 # PlaywrightDriver (IBrowserDriver impl)
 │   │   ├── interfaces.py             # IBrowserDriver, IElementHandle, Delays
-│   │   └── performance.py            # Performance metrics
+│   │   ├── config.py                 # the loader every site's config.py uses
+│   │   ├── constants.py · diagnostics.py · performance.py
 │   ├── openLibrary/                  # OpenLibrary POMs
 │   ├── saucedemo/                    # SauceDemo POMs
-│   └── phpTravels/                   # phpTravels POMs
+│   ├── phpTravels/                   # phpTravels POMs
+│   ├── ti/                           # the-internet POMs
+│   └── pathly/                       # Pathly Studio POMs
 │
 ├── stepper/                          # The Automation Engine
-│   ├── main.py                       # Entry point
+│   ├── main.py                       # Entry point + the run pipeline
+│   ├── __main__.py · cli.py          # `python -m stepper`, subcommands (list, actions, run, validate)
+│   ├── bootstrap/                    # Startup wiring
+│   │   ├── discovery.py              # where sites and their workflows live — the only place
+│   │   ├── session.py                # Domain registry, web/Electron sessions
+│   │   ├── infra.py                  # browser launch, CDP attach, register_all_sites
+│   │   ├── settings.py · reporting.py
 │   ├── engine/                       # Core framework modules
+│   │   ├── interfaces.py             # ActionStrategy, StepConfig, StepResult, ExecutionContext
 │   │   ├── actions/                  # basic / assertions / data / flow /
 │   │   │                             #   subflow / measurement, + factory;
 │   │   │                             #   strategies.py re-exports them all
 │   │   ├── resolvers/                # Element resolution cascade
+│   │   ├── healer/                   # Selector healing + heal_cache.py
 │   │   ├── runner/                   # StepRunner, when_eval
 │   │   ├── planner/                  # Claude AI planner / JSON planner
-│   │   ├── reporter/                 # Reporters + test report manager
-│   │   └── pages/                    # PageModule ABC + GlueAction base
+│   │   ├── reporter/                 # Reporters + run report manager
+│   │   ├── pages/                    # PageModule ABC + GlueAction base
+│   │   ├── browser/                  # human behaviour, anti-detection, web conditions
+│   │   ├── ai/                       # AI provider chain
+│   │   └── transport.py              # shared HTTP transport
+│   ├── brightsky/                    # BrightSky verification adapter
+│   ├── tests/unit/                   # Unit suite — no browser, no network
 │   └── sites/                        # Glue layer — wires POMs into Stepper actions
 │       ├── openlibrary/pages/
-│       ├── saucedemo/pages/       # fixtures/ serves it locally, no network
-│       ├── phptravels/pages/     # fixtures/ serves it locally, no network
+│       ├── saucedemo/pages/          # fixtures/ serves it locally, no network
+│       ├── phptravels/pages/         # fixtures/ serves it locally, no network
 │       ├── ti/                       # the-internet — generated from a crawl;
 │       │                             #   fixtures/ serves it locally, no network
 │       ├── pathly/                   # Pathly Studio — Electron, attached over CDP
@@ -38,6 +55,7 @@ playwright-stepper-framework/
 │       │                             #   fixtures/ serves a todo API locally, no network
 │       ├── mac/                      # Non-browser domain — the user's Mac: AppleScript,
 │       │                             #   real mouse events, Accessibility (docs/mac-domain.md)
+│       ├── _noop/                    # Test domain — no browser, keeps the engine honest
 │       └── */workflows/*.json        # Declarative workflow definitions
 │
 ├── examples/
@@ -49,8 +67,13 @@ playwright-stepper-framework/
 ├── docs/
 │   ├── adding-your-app.md            # Point Stepper at your own app — six files
 │   ├── playwright-pitfalls.md        # Seven failure modes and their guards
-│   └── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
+│   ├── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
+│   ├── mac-domain.md                 # The mac domain
+│   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
 ├── scripts/purge-model-history.sh    # Strip the old vendored model from git history
+├── .github/workflows/                # CI
+├── pyproject.toml                    # Package + pytest config (unit suite is the default)
+├── requirements.txt
 ├── ARCHITECTURE.md                   # Full architecture diagrams
 └── CLAUDE.md                         # This file
 ```

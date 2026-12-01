@@ -3,12 +3,13 @@ pages/base_page_module.py — PageModule Abstract Base Class.
 
 Pattern: Strategy + Template Method
   Each PageModule owns one page of one site:
-    - Selector constants (ALL_CAPS class attributes — convention)
-    - Domain ActionStrategy subclasses (nested classes)
-    - register() — plugs actions into the shared ActionRegistry
+    - its actions, as nested GlueAction (or, off the web, ActionStrategy) classes
+    - register() — plugs those actions into the shared ActionRegistry
+  Selectors are not here: they live in the POM layer, as Locator objects.
 
 OCP: New site = new folder + new file. Zero changes to existing code.
-DIP: main.py calls register(); everything else stays on interfaces.
+DIP: each site's register.py calls register(); bootstrap/discovery.py finds
+     that register.py; everything else stays on interfaces.
 """
 
 from __future__ import annotations
@@ -29,8 +30,8 @@ class PageModule(ABC):
       - domain : which session this page's actions act on. Defaults to "web".
       - register(): plugs this page's domain actions into the ActionRegistry
 
-    Convention (cannot be enforced by ABC, enforced by register()):
-      - Selector constants are ALL_CAPS class attributes
+    Convention (cannot be enforced by ABC, enforced by register_actions()):
+      - No selectors — glue reaches the page through POMs only
       - Every domain action_name starts with f"{site}_"
       - Inner action classes must subclass GlueAction, not ActionStrategy directly
 

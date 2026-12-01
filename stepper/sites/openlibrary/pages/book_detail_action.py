@@ -1,5 +1,5 @@
 """
-sites/openlibrary/pages/detail_page.py — Stepper action module for OL book detail.
+sites/openlibrary/pages/book_detail_action.py — Stepper action module for OL book detail.
 
 Wires BookDetailPage into the Stepper ActionRegistry.
 Dependency direction: sites.openlibrary → stepper  (correct)
@@ -20,7 +20,7 @@ from stepper.engine.pages.glue_action import GlueAction
 logger = logging.getLogger(__name__)
 
 
-class OLDetailPage(PageModule):
+class OLBookDetailPage(PageModule):
     site = "ol"
     # Selectors removed — owned by BookDetailPage.Locators (Option 3).
     # Glue layers never duplicate POM selector knowledge.

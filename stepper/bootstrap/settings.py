@@ -57,7 +57,7 @@ def site_config_module(site: str) -> str | None:
     return None
 
 
-def load_settings_safe(site: str | None = None) -> RunSettings:
+def load_run_settings(site: str | None = None) -> RunSettings:
     """
     Engine-level settings for the site being run.
 
@@ -96,7 +96,7 @@ def load_settings_safe(site: str | None = None) -> RunSettings:
             storage_state_path=getattr(settings, "storage_state_path", None),
         )
     except Exception as exc:
-        log_swallowed(f"load_settings_safe[{site}]", exc, logger)
+        log_swallowed(f"load_run_settings[{site}]", exc, logger)
         logger.warning(
             "Could not load settings for site %r from %s (%s: %s) — "
             "falling back to browser=%s, slow_mo=%s.",

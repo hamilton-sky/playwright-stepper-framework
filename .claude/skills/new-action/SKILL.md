@@ -27,37 +27,44 @@ Create `stepper/sites/<site-name>/pages/<action_name>_action.py`:
 ```python
 from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
+from stepper.engine.pages.base_page_module import PageModule
 from stepper.engine.pages.glue_action import GlueAction
 
 
-class <ActionClass>(GlueAction):
-    action_name = "<site-prefix>_<action-name>"     # must start with the site prefix
-    read_only   = False                             # True → safe inside ParallelAction
+class <PageModuleClass>(PageModule):
+    site = "<site-prefix>"                          # every action_name starts with "<site-prefix>_"
 
-    async def _execute(self, page, step: StepConfig, resolver,
-                       context: ExecutionContext,
-                       behaviour: HumanBehaviour | None = None) -> StepResult:
-        # Import POMs lazily so the glue module has no top-level poms dependency.
-        from poms.<site>.config import load_settings
-        from poms.<site>.pages.<pom_module> import <PomClass>
+    class <ActionClass>(GlueAction):
+        action_name = "<site-prefix>_<action-name>"
+        read_only   = False                         # True → safe inside ParallelAction
 
-        settings = load_settings()
-        driver   = self._driver(page)
-        pom      = self._build_pom(
-            <PomClass>, driver, settings.base_url, settings.delays,
-            page=page, resolver=resolver, behaviour=behaviour,   # ← enforced by _build_pom
-        )
-        # implementation here
-        return StepResult(step=step, status="passed")
+        async def _execute(self, page, step: StepConfig, resolver,
+                           context: ExecutionContext,
+                           behaviour: HumanBehaviour | None = None) -> StepResult:
+            # Import POMs lazily so the glue module has no top-level poms dependency.
+            from poms.<site>.config import load_settings
+            from poms.<site>.pages.<pom_module> import <PomClass>
+
+            settings = load_settings()
+            driver   = self._driver(page)
+            pom      = self._build_pom(
+                <PomClass>, driver, settings.base_url, settings.delays,
+                page=page, resolver=resolver, behaviour=behaviour,   # ← enforced by _build_pom
+            )
+            if not await pom.<method>():
+                return StepResult(step=step, status="failed",
+                                  error="<site-prefix>_<action-name>: <method>() did not act")
+            return StepResult(step=step, status="passed")
 
     @classmethod
     def register(cls, registry) -> None:
-        registry.register(cls())
+        cls.register_actions(registry, cls.<ActionClass>())
 ```
 
 ## After creating
 
 1. Register the action: confirm the PageModule's `register()` is reached from
-   `stepper/sites/<site>/register.py`, which `main.py` calls once at startup.
+   `stepper/sites/<site>/register.py`, which startup finds and calls once
+   (`stepper/bootstrap/discovery.py`).
 2. Add a usage example step to the relevant workflow JSON.
 3. Remind: run `/verify-layers` to confirm the new action doesn't violate the three-layer contract.

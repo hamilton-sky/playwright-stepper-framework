@@ -178,10 +178,10 @@ def test_there_are_workflows_and_site_prefixes_to_check():
 
 
 def test_unprefixed_site_actions_are_checked_too():
-    """`collect_items` is a site action without the prefix; it must not slip past."""
+    """`collect_items` is a site alias without the prefix; it must not slip past."""
     names = _site_action_names()
     assert "collect_items" in names
-    assert "ol_collect_books" in names          # the alias
+    assert "ol_collect_books" in names          # the registered name
     assert not any(n.startswith(p) for n in ("collect_items",) for p in _site_prefixes())
 
 

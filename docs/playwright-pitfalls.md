@@ -120,7 +120,7 @@ slug = re.sub(r"[^\w\-]", "_", url.split("/")[-1])[:60]
 
 Note that `ScreenshotManager.capture(name)` does **not** sanitise; it takes a name and
 writes `<name>.png`. Sanitisation is the caller's job, which is why it lives at the
-call site in `flows.py` and in `stepper/sites/openlibrary/pages/detail_page.py`.
+call site in `flows.py` and in `stepper/sites/openlibrary/pages/book_detail_action.py`.
 
 ## 4. A plausible-looking selector that does not exist
 

@@ -13,16 +13,17 @@ grep -rn "action_name" stepper/sites/<site>/pages/
 | Action name | Glue file | POM(s) used |
 |---|---|---|
 | `ol_ensure_login` | `login_action.py` | `LoginPage` |
-| `collect_items` (alias: `ol_collect_books`) | `search_page.py` | `BookSearchPage` |
-| `ol_add_to_shelf` | `detail_page.py` | `BookDetailPage` |
+| `ol_collect_books` (alias: `collect_items`) | `book_search_action.py` | `BookSearchPage` |
+| `ol_add_to_shelf` | `book_detail_action.py` | `BookDetailPage` |
 | `ol_clear_reading_list` | `reading_list_action.py` | `ReadingListPage` + `BookDetailPage` |
 | `ol_store_count` | `reading_list_action.py` | `ReadingListPage` |
 | `ol_assert_count` | `reading_list_action.py` | `ReadingListPage` |
 | `ol_ensure_count` | `reading_list_action.py` | `ReadingListPage` |
 
-`collect_items` is the registered `action_name`; `ol_collect_books` is an alias bound to
-the same instance in `OLSearchPage.register()`. Both work in workflow JSON — the shipped
-workflows use `ol_collect_books`.
+`ol_collect_books` is the registered `action_name`; `collect_items` is its
+pre-convention name, kept as an alias bound to the same instance in
+`OLBookSearchPage.register()`. Both work in workflow JSON — the shipped workflows
+use `ol_collect_books`.
 
 ### SauceDemo (`stepper/sites/saucedemo/pages/`)
 

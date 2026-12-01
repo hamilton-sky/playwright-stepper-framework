@@ -32,7 +32,7 @@ _repo_root = str(Path(__file__).resolve().parent.parent)
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from stepper.bootstrap.settings  import load_env, load_settings_safe  # noqa: F401  (load_env: cli.py calls pipeline.load_env)
+from stepper.bootstrap.settings  import load_env, load_run_settings  # noqa: F401  (load_env: cli.py calls pipeline.load_env)
 from stepper.bootstrap.infra     import build_resolver, register_all_sites
 from stepper.bootstrap.discovery import SHARED, component_dir, components, site_of
 from stepper.bootstrap.reporting import build_reporters, serve_allure
@@ -279,7 +279,7 @@ def plan_steps(cfg: RunConfig) -> list:
 
 def build_settings(cfg: RunConfig):
     """Load this run's own site's settings, and point storage state at it."""
-    return load_settings_safe(cfg.site)._replace(storage_state_path=cfg.storage_state_path)
+    return load_run_settings(cfg.site)._replace(storage_state_path=cfg.storage_state_path)
 
 
 def wrap_for_shadow(cfg: RunConfig, resolver):
@@ -657,7 +657,7 @@ async def build_pipeline(prepared: PreparedRun, session, observers=None) -> Pipe
 
     heal_cache = None
     if cfg.workflow_path and cfg.use_heal_cache:
-        from stepper.engine.healer.healing_cache import HealCache
+        from stepper.engine.healer.heal_cache import HealCache
         heal_cache = HealCache(cfg.artifact_path("heal_cache.json"))
     elif cfg.workflow_path:
         logger.info("⚕ Heal cache disabled — every heal goes through the cascade")

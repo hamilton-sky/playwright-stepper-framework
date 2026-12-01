@@ -286,7 +286,7 @@ class MyAppHomePage(PageModule):
 
     @classmethod
     def register(cls, registry) -> None:
-        registry.register(cls.MyAppSearchAction())
+        cls.register_actions(registry, cls.MyAppSearchAction())
 ```
 
 Four things here are not style preferences:

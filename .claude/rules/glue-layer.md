@@ -21,7 +21,7 @@ class SDCartPage(PageModule):
 
     @classmethod
     def register(cls, registry) -> None:
-        registry.register(cls.SDViewCartAction())
+        cls.register_actions(registry, cls.SDViewCartAction())
 ```
 
 ### `_execute` signature
@@ -72,7 +72,8 @@ than `registry.register()` directly — the check used to be hand-copied into th
 of OpenLibrary's register() methods and missing from the other ten.
 
 Each site's `stepper/sites/<site>/register.py` calls `register(registry)` on every
-PageModule in that site; `main.py` calls that once at startup.
+PageModule in that site; at startup `register_all_sites` finds every
+`register.py` through `stepper/bootstrap/discovery.py` and calls it once.
 
 `action_name` must match the `"action"` key in workflow JSON, and must start with
 `f"{site}_"`. `ActionRegistry.register()` also refuses a name another action
@@ -80,19 +81,21 @@ already holds — one flat namespace across every site means a collision would
 otherwise just overwrite, and the only symptom is a workflow running the wrong
 site's action.
 
-The one exception in the tree is `OLSearchPage`, whose action is registered as
-`collect_items` and additionally aliased to `ol_collect_books`. A deliberate
-exception is declared on the class, so the rule and its hole live together:
+The one exception in the tree is `OLBookSearchPage`. Its action is registered as
+`ol_collect_books`, and its pre-convention name `collect_items` stays bound to the
+same instance as a permanent alias — the AI planner taught that name for a long
+time, so generated and stored workflows still use it. A deliberate exception is
+declared on the class, so the rule and its hole live together:
 
 ```python
-class OLSearchPage(PageModule):
+class OLBookSearchPage(PageModule):
     site = "ol"
     unprefixed_actions = frozenset({"collect_items"})   # predates the convention
 
     @classmethod
     def register(cls, registry) -> None:
         action, = cls.register_actions(registry, cls.OLCollectBooksAction())
-        registry.alias("ol_collect_books", action.action_name)
+        registry.alias("collect_items", action.action_name)
 ```
 
 `alias()` binds a second name to the *same instance*, and refuses to point at an

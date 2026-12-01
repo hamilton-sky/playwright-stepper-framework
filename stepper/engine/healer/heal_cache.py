@@ -1,5 +1,5 @@
 """
-healing_cache.py — Persistent per-site JSON cache for healed element cfgs.
+heal_cache.py — Persistent per-site JSON cache for healed element cfgs.
 
 Keyed by a 16-char SHA-256 of (action, description, element).
 On cache HIT the cascade and AI call are skipped entirely.
