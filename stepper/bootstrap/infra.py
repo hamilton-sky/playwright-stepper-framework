@@ -1,12 +1,13 @@
 from __future__ import annotations
 import asyncio
-import importlib
 import json
 import time
 import logging
 import os
 import sys
 from pathlib import Path
+
+from stepper.bootstrap.discovery import import_register, registered_components
 
 logger = logging.getLogger(__name__)
 
@@ -226,7 +227,8 @@ def _browsers_root() -> Path | None:
 
 def register_all_sites(registry, stepper_root: Path, screenshots_dir=None) -> None:
     """
-    Import every ``sites/*/register.py`` and let it register its actions.
+    Import every site's and domain's ``register.py`` (bootstrap.discovery) and
+    let it register its actions.
 
     A site that fails to import used to be logged as a warning and skipped, which
     turned a typo in one glue file into ``ValueError: Unknown action: 'sd_login'``
@@ -238,10 +240,10 @@ def register_all_sites(registry, stepper_root: Path, screenshots_dir=None) -> No
     """
     failures: dict[str, BaseException] = {}
 
-    for reg_path in sorted((stepper_root / "sites").glob("*/register.py")):
-        site = reg_path.parent.name
+    for component in registered_components(stepper_root):
+        site = component.name
         try:
-            mod = importlib.import_module(f"stepper.sites.{site}.register")
+            mod = import_register(component)
             mod.register(registry, screenshots_dir=screenshots_dir)
         except Exception as exc:
             # Full traceback at ERROR — the summary below only carries the message.

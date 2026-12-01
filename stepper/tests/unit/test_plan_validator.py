@@ -210,11 +210,12 @@ def test_the_shipped_workflows_validate_against_the_real_registry():
     from stepper.engine.actions.strategies import RunWorkflowAction
     from stepper.engine.utils import dict_to_step_config
 
+    from stepper.bootstrap import discovery
+
+    stepper_dir = Path(__file__).resolve().parents[2]
     registry = build_default_registry()
-    sites_dir = Path(__file__).resolve().parents[2] / "sites"
-    for register_path in sorted(sites_dir.glob("*/register.py")):
-        site = register_path.parent.name
-        __import__(f"stepper.sites.{site}.register", fromlist=["register"]).register(registry)
+    for component in discovery.registered_components(stepper_dir):
+        discovery.import_register(component).register(registry)
 
     # build_validated_registry adds this before it validates, so a registry
     # without it is not the one main checks a plan against. It went unnoticed
@@ -223,7 +224,7 @@ def test_the_shipped_workflows_validate_against_the_real_registry():
     # there.
     registry.register(RunWorkflowAction())
 
-    workflows = sorted(sites_dir.glob("*/workflows/*.json"))
+    workflows = discovery.workflow_files(stepper_dir)
     assert workflows, "no workflows found; this test would pass vacuously"
 
     for path in workflows:

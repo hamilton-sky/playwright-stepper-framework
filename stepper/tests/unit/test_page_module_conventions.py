@@ -23,12 +23,13 @@ from pathlib import Path
 
 import pytest
 
+from stepper.bootstrap import discovery
 from stepper.engine.actions.factory import build_default_registry
 from stepper.engine.interfaces import ActionStrategy
 from stepper.engine.pages.base_page_module import PageModule
 from stepper.engine.pages.glue_action import GlueAction
 
-_SITES_DIR = Path(__file__).resolve().parents[2] / "sites"
+_STEPPER_DIR = Path(__file__).resolve().parents[2]
 
 def _owning_page_module(action):
     """The PageModule class an action is nested inside, or None."""
@@ -60,9 +61,8 @@ def registries() -> tuple[set[str], dict]:
     registry = build_default_registry()
     engine_names = set(registry.names())
 
-    for register_path in sorted(_SITES_DIR.glob("*/register.py")):
-        site = register_path.parent.name
-        importlib.import_module(f"stepper.sites.{site}.register").register(registry)
+    for component in discovery.registered_components(_STEPPER_DIR):
+        discovery.import_register(component).register(registry)
 
     site_actions = {
         name: registry.create(name)

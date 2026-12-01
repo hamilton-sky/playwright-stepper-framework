@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+from stepper.bootstrap import discovery
+
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _PYPROJECT = _REPO_ROOT / "pyproject.toml"
 
@@ -185,7 +187,7 @@ def test_every_fixture_asset_is_shipped_as_package_data(config):
 
     patterns = config["tool"]["setuptools"]["package-data"]["*"]
     assets = [
-        p for p in (_REPO_ROOT / "stepper" / "sites").glob("*/fixtures/*")
+        p for c in discovery.components(_REPO_ROOT / "stepper") for p in c.path.glob("fixtures/*")
         if p.is_file() and p.suffix not in (".py", ".md", ".pyc")
     ]
     assert assets, "no fixture assets found; this test would pass vacuously"
@@ -204,7 +206,7 @@ def test_a_console_script_is_declared(config):
 
 def test_every_workflow_directory_is_covered(config):
     patterns = config["tool"]["setuptools"]["package-data"]["*"]
-    workflow_dirs = {p.parent for p in (_REPO_ROOT / "stepper" / "sites").glob("*/workflows")}
+    workflow_dirs = {p.parent for p in discovery.workflow_files(_REPO_ROOT / "stepper")}
 
     assert workflow_dirs, "no workflow directories found; this test would pass vacuously"
     assert any(p.startswith("workflows/") for p in patterns)

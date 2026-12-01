@@ -1,0 +1,102 @@
+"""
+bootstrap/discovery.py — where sites, domains and their workflows live on disk.
+
+Every caller that used to glob ``sites/*/...`` for itself goes through here:
+action registration, ``list``, ``actions``, workflow lookup by name, the run's
+site and its artifacts directory. Six hand-written globs meant a folder moved
+out of ``sites/`` simply stopped being registered, listed or checked, with no
+test failing — the layout test in ``test_layout_pinned.py`` and this module
+exist so that a move is one edit here.
+
+A *component* is one folder that plugs into the runner: a site (a web app with
+glue and workflows) or a domain (a kind of session with its own actions).
+Each is found by having a ``register.py`` or a ``workflows/`` folder.
+"""
+
+from __future__ import annotations
+
+import importlib
+from dataclasses import dataclass
+from pathlib import Path
+
+#: The folders under ``stepper/`` that hold components, in registration order.
+COMPONENT_ROOTS: tuple[str, ...] = ("sites",)
+
+#: What a workflow outside every component belongs to.
+SHARED = "shared"
+
+
+@dataclass(frozen=True)
+class Component:
+    root: str            # "sites"
+    name: str            # "saucedemo", "_noop"
+    path: Path           # .../stepper/sites/saucedemo
+
+    @property
+    def package(self) -> str:
+        return f"stepper.{self.root}.{self.name}"
+
+    @property
+    def register_module(self) -> str:
+        return f"{self.package}.register"
+
+    @property
+    def has_register(self) -> bool:
+        return (self.path / "register.py").is_file()
+
+
+def components(stepper_root: Path) -> list[Component]:
+    """Every site and domain folder, sorted within each root."""
+    found: list[Component] = []
+    for root in COMPONENT_ROOTS:
+        base = stepper_root / root
+        if not base.is_dir():
+            continue
+        for path in sorted(p for p in base.iterdir() if p.is_dir()):
+            if (path / "register.py").is_file() or (path / "workflows").is_dir():
+                found.append(Component(root=root, name=path.name, path=path))
+    return found
+
+
+def registered_components(stepper_root: Path) -> list[Component]:
+    """The components that register actions, in the order they must register."""
+    return [c for c in components(stepper_root) if c.has_register]
+
+
+def import_register(component: Component):
+    """Import a component's register module."""
+    return importlib.import_module(component.register_module)
+
+
+def workflow_files(stepper_root: Path, stem: str = "*") -> list[Path]:
+    """Every workflow JSON (or those named ``stem``) across all components."""
+    found: list[Path] = []
+    for component in components(stepper_root):
+        found.extend(sorted((component.path / "workflows").glob(f"{stem}.json")))
+    return found
+
+
+def component_dir(stepper_root: Path, name: str) -> Path:
+    """The folder of the component called ``name``; under ``sites/`` if there is none."""
+    for component in components(stepper_root):
+        if component.name == name:
+            return component.path
+    return stepper_root / COMPONENT_ROOTS[0] / name
+
+
+def site_of(workflow_path: str | None) -> str:
+    """
+    The component a workflow lives in, or ``'shared'`` if it is in none.
+
+    Only a ``stepper/<root>/<name>`` triple counts, read from the right.
+    Matching the first part named ``sites`` anywhere in the path took a
+    checkout under ``~/sites/myrepo/`` to be site ``myrepo`` — wrong config,
+    wrong artifacts, and another site's saved login.
+    """
+    if not workflow_path:
+        return SHARED
+    parts = Path(workflow_path).resolve().parts
+    for i in range(len(parts) - 2, 0, -1):
+        if parts[i] in COMPONENT_ROOTS and parts[i - 1] == "stepper":
+            return parts[i + 1]
+    return SHARED

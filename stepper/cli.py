@@ -30,6 +30,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from stepper.bootstrap import discovery
+
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky")
@@ -64,7 +66,7 @@ def workflow_files(stepper_root: Path, site: str | None = None) -> dict[str, lis
     prefix ('sd'), so the same spelling works here and in `actions --site`.
     """
     found: dict[str, list[Path]] = {}
-    for path in sorted(stepper_root.glob("sites/*/workflows/*.json")):
+    for path in discovery.workflow_files(stepper_root):
         found.setdefault(path.parent.parent.name, []).append(path)
 
     if not site:
@@ -108,7 +110,7 @@ def resolve_workflow(name: str, stepper_root: Path) -> Path:
         return given
 
     stem = given.stem if given.suffix == ".json" else name
-    matches = sorted(stepper_root.glob(f"sites/*/workflows/{stem}.json"))
+    matches = sorted(discovery.workflow_files(stepper_root, stem))
 
     if len(matches) == 1:
         return matches[0]
@@ -137,7 +139,6 @@ def actions_by_site(stepper_root: Path) -> tuple[dict[str, list[str]], dict[str,
     belong to which site is read from the registration itself rather than
     guessed from name prefixes.
     """
-    import importlib
 
     from stepper.bootstrap.infra import register_all_sites
     from stepper.engine.actions.factory import build_default_registry
@@ -152,13 +153,10 @@ def actions_by_site(stepper_root: Path) -> tuple[dict[str, list[str]], dict[str,
     engine_names = set(_engine_registry().names())
     grouped: dict[str, list[str]] = {"engine": sorted(engine_names)}
 
-    for register_path in sorted((stepper_root / "sites").glob("*/register.py")):
-        site = register_path.parent.name
+    for component in discovery.registered_components(stepper_root):
         registry = build_default_registry()
-        importlib.import_module(f"stepper.sites.{site}.register").register(
-            registry, screenshots_dir=None
-        )
-        grouped[site] = sorted(set(registry.names()) - engine_names)
+        discovery.import_register(component).register(registry, screenshots_dir=None)
+        grouped[component.name] = sorted(set(registry.names()) - engine_names)
 
     full = _engine_registry()
     register_all_sites(full, stepper_root, screenshots_dir=None)

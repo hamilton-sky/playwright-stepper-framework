@@ -34,6 +34,7 @@ if _repo_root not in sys.path:
 
 from stepper.bootstrap.settings  import load_env, load_settings_safe  # noqa: F401  (load_env: cli.py calls pipeline.load_env)
 from stepper.bootstrap.infra     import build_resolver, register_all_sites
+from stepper.bootstrap.discovery import SHARED, component_dir, components, site_of
 from stepper.bootstrap.reporting import build_reporters, serve_allure
 from stepper.bootstrap.session   import (DomainNotReadyError, domain_names,
                                          get_domain)
@@ -83,29 +84,19 @@ def _with_workflow_domain(cfg: RunConfig) -> RunConfig:
 
 
 def _extract_site(workflow_path: str | None) -> str:
-    """
-    The site directory a workflow lives in, or 'shared' if it is in none.
-
-    Only a ``stepper/sites/<name>`` pair counts, read from the right. Matching
-    the first part named ``sites`` anywhere in the path took a checkout under
-    ``~/sites/myrepo/`` to be site ``myrepo`` — wrong config, wrong artifacts,
-    and another site's saved login.
-    """
-    if not workflow_path:
-        return "shared"
-    parts = Path(workflow_path).resolve().parts
-    for i in range(len(parts) - 2, 0, -1):
-        if parts[i] == "sites" and parts[i - 1] == "stepper":
-            return parts[i + 1]
-    return "shared"
+    """The site a workflow lives in — see bootstrap.discovery.site_of."""
+    return site_of(workflow_path)
 
 
 def _site_persists_session(site: str) -> bool:
     """Whether a site keeps its logged-in session: ``PERSIST_SESSION`` in its package."""
-    if site == "shared":
+    if site == SHARED:
+        return False
+    component = next((c for c in components(_stepper_root) if c.name == site), None)
+    if component is None:
         return False
     try:
-        package = importlib.import_module(f"stepper.sites.{site}")
+        package = importlib.import_module(component.package)
     except ImportError:
         return False
     return bool(getattr(package, "PERSIST_SESSION", False))
@@ -203,7 +194,7 @@ class RunConfig:
 
     def artifact_path(self, filename: str) -> Path:
         """Path inside this run's own site artifacts directory."""
-        return _stepper_root / "sites" / self.site / "artifacts" / filename
+        return component_dir(_stepper_root, self.site) / "artifacts" / filename
 
     @property
     def storage_state_path(self) -> Path | None:

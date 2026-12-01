@@ -357,12 +357,13 @@ class PipelineExecutor:
                       headless: bool) -> list[ExecutedStep]:
         # Imported here so that importing this module launches and loads nothing.
         from stepper import main as pipeline
+        from stepper.bootstrap.discovery import SHARED, site_of
 
         with tempfile.TemporaryDirectory(prefix="brightsky-verify-") as tmp:
             workflow_path = Path(tmp) / "workflow.json"
             # The run's site comes from a `sites/<name>` part of this path; a
             # site's settings or saved login must never reach a verify run.
-            if pipeline._extract_site(str(workflow_path)) != "shared":
+            if site_of(str(workflow_path)) != SHARED:
                 raise RuntimeError(
                     f"temp dir {tmp} names a site; set TMPDIR outside any sites/ folder")
             workflow_path.write_text(json.dumps({
