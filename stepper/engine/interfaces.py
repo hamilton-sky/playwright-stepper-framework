@@ -261,6 +261,12 @@ class ActionStrategy(ABC):
     #: is executable would reject an action that uses the name for its own data.
     sub_step_keys: ClassVar[tuple[str, ...]] = ()
 
+    #: True for a dispatcher whose sub-steps must all be read_only and act on
+    #: its own domain (or none) — `parallel`, which runs them side by side and
+    #: refuses the whole step otherwise. `validate` reads it so the refusal
+    #: comes before the run instead of partway through it.
+    sub_steps_read_only: ClassVar[bool] = False
+
     #: True when a passed run of this action leaves a logged-in session worth
     #: saving. The run saves the browser's storage state only if one did and
     #: the site persists sessions (``PERSIST_SESSION`` in its package). This

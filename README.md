@@ -436,9 +436,15 @@ themselves — an action's job is one attempt at one thing.
 | `context_greater_than` | `{ "key": "gap", "value": 0 }` |
 | `context_less_than` | `{ "key": "count", "value": 10 }` |
 | `context_between` | `{ "key": "count", "min": 2, "max": 8 }` |
-| `url_contains` | `"/account/login"` |
-| `element_exists` | `"input[name='q']"` |
+| `url_contains` | `"/account/login"` — web |
+| `element_exists` | `"input[name='q']"` — web |
+| `db_row_exists` | `{ "sql": "SELECT 1 FROM t WHERE x = ?", "params": [1] }` — db |
 | `not` / `all` / `any` | invert / AND / OR |
+
+`when` is always an object. A web or db condition works in a flow that has a
+step in that domain; `validate` names a misspelled condition and suggests the
+right one, rather than letting a run skip — or run — the step it guards.
+`python stepper/main.py book conditions` lists them, generated from the code.
 
 ### Flow-level defaults
 
@@ -509,12 +515,47 @@ echo '{"steps":[{"action":"sd_checkout","description":"pay","extra":{"zip_cod":"
   | python stepper/main.py validate --json -
 ```
 
-`validate` checks params too: a misspelled key, a missing required one, a wrong
-type or enum value, an `element` or a selector on a site action, and a step
-`domain` that is not the action's own all fail, with a suggestion. A new action
-declares its params (`params = (Param("zip", "text", aliases=("postal_code",)),)`)
-and `test_action_params_declared.py` checks the declaration against the keys
+`validate` checks what each block declares, not just its name:
+
+| It catches | For example |
+|---|---|
+| a misspelled, missing or mistyped param | `zip_code` → *did you mean `zip`?*; `expected: [1]` → *give a value of type int* |
+| a value the block would refuse at run time | an http `path` without its leading `/`; two SQL statements in one step; `confirm: false` on `mac_run_script` |
+| a likely mistake (a warning) | `db_assert_count` on a query with no `COUNT(...)` |
+| a selector where it does not belong | an `element` or `css` on a site block |
+| a `when` that cannot work | an unknown condition; a db condition in a flow with no db step |
+| a `parallel` that would refuse itself | a sub-step that changes state, or acts on another domain |
+| a step `domain` that is not the block's | `"domain": "web"` on `db_query` |
+
+Each issue has a `path`, a `code`, a `fix` and often `did_you_mean`; `book errors`
+lists the codes. `run` goes through the same checks before it opens a session.
+
+A new action declares its params, and a rule when the type is not enough:
+
+```python
+params = (
+    Param("zip", "text", aliases=("postal_code",), doc="Postal code"),
+    Param("path", "text", required=True, rule=_path_rule,
+          rule_doc="start with / and hold no whitespace"),
+)
+```
+
+`test_action_params_declared.py` checks the declaration against the keys
 `_execute` reads.
+
+### How it fits together
+
+```mermaid
+flowchart LR
+    A["Action classes<br/><i>params · fields · domain</i>"] --> C["catalog"]
+    C --> B["book"] & S["JSON Schema"] & P["planner prompt"] & F["find_blocks"]
+    A --> K["flowcheck"]
+    K --> V["validate_flow · make_step · save_flow"]
+    K --> R["PlanValidator → run, validate"]
+```
+
+One declaration on the class, everything else generated from it. See
+[ARCHITECTURE.md](ARCHITECTURE.md#blocks-params-and-the-flow-tools).
 
 To add this server to an MCP client:
 
@@ -992,7 +1033,7 @@ drift.
 ## Testing
 
 ```bash
-# Unit — no browser, no network, no credentials. ~2,350 tests, under a minute.
+# Unit — no browser, no network, no credentials. ~2,470 tests, under a minute.
 pytest stepper/tests/unit/
 
 # Stepper integration — real browser

@@ -425,6 +425,7 @@ class ParallelAction(ActionStrategy):
     domain        = "web"
     read_only     = True   # parallel itself is read-only (enforces it on children)
     sub_step_keys = ("steps",)
+    sub_steps_read_only = True
 
     def __init__(self, action_factory, browser_launcher=None):
         self._factory = action_factory
@@ -459,7 +460,7 @@ class ParallelAction(ActionStrategy):
         for s in sub_steps:
             try:
                 action = self._factory.create(s.action)
-                if not action.read_only:
+                if self.sub_steps_read_only and not action.read_only:
                     write_actions.append(s.action)
                 # Both modes hand each sub-step a browser page — a new tab, or a
                 # page in an isolated browser. A sub-step from another domain

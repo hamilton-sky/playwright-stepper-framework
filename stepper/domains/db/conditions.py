@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 async def db_row_exists(session, spec, context) -> bool:
     """
-    True when the query returns at least one row.
+    True when the query returns at least one row: {"sql": "SELECT 1 FROM books WHERE title = ?", "params": ["Dune"]}, or just the SQL.
 
     `params` go through the same context resolution the actions use, so a
     clause can be guarded on a value an earlier step scraped. An unresolved

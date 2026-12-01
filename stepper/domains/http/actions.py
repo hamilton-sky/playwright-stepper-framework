@@ -45,6 +45,17 @@ METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+def _path_rule(path) -> str | None:
+    """What _execute refuses in a path, said before the run. {{name}} is checked there."""
+    if not isinstance(path, str):
+        return None
+    if not path.startswith("/"):
+        return f"must start with '/' (it is appended to the base URL); got {path!r}"
+    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in path):
+        return f"must not contain whitespace or control characters; got {path!r}"
+    return None
+
+
 def _failed(step: StepConfig, error: str, output: dict | None = None) -> StepResult:
     logger.error(error)
     return StepResult(step=step, status="failed", error=error, output=output or {})
@@ -179,8 +190,10 @@ class HttpActions(PageModule):
         params = (
             Param("method", "text", required=True,
                   enum=("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"),
-                  doc="The HTTP method."),
-            Param("path", "text", required=True, doc="Starts with /; joined to STEPPER_HTTP_BASE_URL."),
+                  ignore_case=True, doc="The HTTP method."),
+            Param("path", "text", required=True, doc="Starts with /; joined to STEPPER_HTTP_BASE_URL.",
+                  rule=_path_rule, rule_doc="start with / and hold no whitespace, "
+                                            "e.g. /todos/1?done=true"),
             Param("json", "json", doc="The request body, sent as JSON."),
             Param("headers", "object", doc="Extra request headers; values may hold {{name}}."),
             Param("store_as", "context_key", doc="Also store the parsed body under this name."),

@@ -42,6 +42,61 @@ from stepper.engine.params import Param
 logger = logging.getLogger(__name__)
 
 
+def statements_in(sql: str) -> int:
+    """
+    How many statements `sql` holds, read the way sqlite3 splits them: a `;`
+    inside a quoted string, a quoted name or a comment does not end one, and a
+    trailing `;` does not start another. sqlite3 refuses more than one per
+    execute ("You can only execute one statement at a time"), so `validate`
+    says so before a run reaches it.
+    """
+    count, i, n, body = 0, 0, len(sql), False
+    while i < n:
+        c = sql[i]
+        if c in "'\"`[":
+            close = "]" if c == "[" else c
+            j = sql.find(close, i + 1)
+            while j != -1 and close != "]" and sql[j + 1:j + 2] == close:
+                j = sql.find(close, j + 2)            # a doubled quote is an escaped one
+            i, body = (n if j == -1 else j + 1), True
+        elif sql.startswith("--", i):
+            j = sql.find("\n", i)
+            i = n if j == -1 else j + 1
+        elif sql.startswith("/*", i):
+            j = sql.find("*/", i + 2)
+            i = n if j == -1 else j + 2
+        elif c == ";":
+            count, body, i = count + body, False, i + 1
+        else:
+            body = body or not c.isspace()
+            i += 1
+    return count + body
+
+
+def _one_statement(sql) -> str | None:
+    n = statements_in(sql) if isinstance(sql, str) else 1
+    return None if n == 1 else f"holds {n} statements; sqlite3 runs one per step"
+
+
+def _counts(sql) -> str | None:
+    if isinstance(sql, str) and "count(" not in sql.lower().replace(" ", ""):
+        return ("has no COUNT(...): db_assert_count compares the first column of the "
+                "first row, so SELECT * compares whatever that column holds")
+    return None
+
+
+def _sql_param(**kw) -> Param:
+    return Param("sql", "sql", required=True, doc="One SQL statement, with ? for each value.",
+                 rule=_one_statement, rule_doc="be exactly one statement — split the rest "
+                                               "into steps of their own", **kw)
+
+
+def _params_param() -> Param:
+    return Param("params", "sql_params", default=[],
+                 doc="Values bound to the ? placeholders. A {{name}} reads the context; "
+                     "an unresolved one fails the step.")
+
+
 def _sql(step: StepConfig) -> str:
     return str(step.extra.get("sql", "")).strip()
 
@@ -53,14 +108,16 @@ class DbActions(PageModule):
     domain = "db"
 
     class DbExecuteAction(ActionStrategy):
-        """Run a statement that changes the database, and commit it."""
+        """Run a statement that changes the database, and commit it.
+
+        CREATE TABLE, INSERT, UPDATE, DELETE — one statement per step, each
+        value a ? bound from extra.params.
+        """
 
         action_name = "db_execute"
         params = (
-            Param("sql", "sql", required=True, doc="One SQL statement, with ? for each value."),
-            Param("params", "sql_params", default=[],
-                  doc="Values bound to the ? placeholders. A {{name}} reads the context; "
-                      "an unresolved one fails the step."),
+            _sql_param(),
+            _params_param(),
         )
         example = {"action": "db_execute", "description": "Add a book",
                    "extra": {"sql": "INSERT INTO books(title) VALUES (?)", "params": ["Dune"]}}
@@ -93,11 +150,10 @@ class DbActions(PageModule):
 
         action_name = "db_query"
         params = (
-            Param("sql", "sql", required=True, doc="One SQL statement, with ? for each value."),
-            Param("params", "sql_params", default=[],
-                  doc="Values bound to the ? placeholders. A {{name}} reads the context; "
-                      "an unresolved one fails the step."),
-            Param("store_as", "context_key", required=True, doc="Where the rows are stored."),
+            _sql_param(),
+            _params_param(),
+            Param("store_as", "context_key", required=True,
+                  doc="Where the first column of the first row is stored."),
         )
         example = {"action": "db_query", "description": "Read the books",
                    "extra": {"sql": "SELECT title FROM books", "store_as": "books"}}
@@ -141,10 +197,12 @@ class DbActions(PageModule):
 
         action_name = "db_assert_count"
         params = (
-            Param("sql", "sql", required=True, doc="One SQL statement, with ? for each value."),
-            Param("params", "sql_params", default=[],
-                  doc="Values bound to the ? placeholders. A {{name}} reads the context; "
-                      "an unresolved one fails the step."),
+            Param("sql", "sql", required=True,
+                  doc="One SQL statement whose first column is the count, with ? for "
+                      "each value: SELECT COUNT(*) FROM ...",
+                  rule=_counts, rule_severity="warning",
+                  rule_doc="use SELECT COUNT(*) ... — the first column is what is compared"),
+            _params_param(),
             Param("expected", "int", required=True,
                   doc="The number the query's first column must hold."),
         )

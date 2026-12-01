@@ -68,6 +68,13 @@ it never reads. Another spelling the code accepts is an `aliases=(…)` entry,
 not a second Param. `params = ()` declares an action that takes none;
 `extra_open = True` is for an action whose `extra` is deliberately open.
 
+When the type is not enough — a value the action would refuse at run time —
+give the Param a `rule`: a function returning why a value is wrong, or None,
+plus `rule_doc`, the same rule in words for the book and the issue's `fix`.
+`rule_severity="warning"` reports a likely mistake without failing the flow.
+`ignore_case=True` makes an enum match in any case, for an action that
+normalises the value itself. The http and db domains show all three.
+
 Only an action that resolves an element lists `"element"` in `fields`. A step
 carrying an element for any other action fails validation — which is how a
 site action stays free of selectors.
@@ -123,6 +130,11 @@ promises a new action needs "zero other changes", so a validator that assumed an
 `extra.steps` was executable would reject an action using that name for its own
 data. Leave it `()` if your action is not a dispatcher — which is the default, so
 there is nothing to do.
+
+A dispatcher that runs its sub-steps side by side sets `sub_steps_read_only =
+True` (as `parallel` does): each sub-step must then be `read_only` and act on the
+dispatcher's domain or none, and `validate` refuses one that is not
+(`not_allowed_here`) instead of letting the run refuse the whole step.
 
 Put the class in the `stepper/engine/actions/` module that matches what it does —
 `basic.py` (page primitives), `assertions.py` (check or record state), `data.py`

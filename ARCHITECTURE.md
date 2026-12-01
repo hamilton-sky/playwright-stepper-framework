@@ -4,6 +4,7 @@ How a JSON step becomes a browser action, and what happens when it fails.
 
 - [The three layers](#the-three-layers)
 - [Repository map](#repository-map)
+- [Blocks, params and the flow tools](#blocks-params-and-the-flow-tools)
 - [Running a workflow, end to end](#running-a-workflow-end-to-end)
 - [One step's lifecycle](#one-steps-lifecycle)
 - [Action execution — the template method](#action-execution--the-template-method)
@@ -160,7 +161,12 @@ poms/                          POM layer — no dependency on stepper/
 stepper/
 ├── main.py                    Entry — RunConfig, prepare_run (plan + validate +
 │                              preflight, no browser), build_pipeline, execute
-├── cli.py · __main__.py       Subcommands: list, actions, run, validate, brightsky
+├── cli.py · __main__.py       Subcommands: list, actions, run, validate (--json),
+│                              book, blocks, schema, mcp, brightsky
+├── agent_api.py               book, find_blocks, make_step, validate_flow, save_flow
+├── mcp_server.py              The same five functions over MCP (stdio)
+├── book/                      The Stepper book: chapters/*.md (start-here, rules,
+│                              errors), recipes/*.json; every other chapter generated
 ├── bootstrap/                 discovery, settings, infra (registration, resolver),
 │                              reporter wiring
 ├── engine/                    Imports no domain and no site
@@ -169,6 +175,11 @@ stepper/
 │   ├── domain.py              Domain contract + registry
 │   ├── session.py             SessionAdapter, NullSession, SessionSet
 │   ├── transport.py           Shared HTTP transport (http domain, BrightSky)
+│   ├── params.py              Param + the datatypes: what each action reads from extra
+│   ├── catalog.py             Blocks, conditions, JSON Schema, planner prompt — from
+│   │                          the registry, never hand-written
+│   ├── flowcheck.py           Param / field / domain / when / parallel checks on raw
+│   │                          step dicts, as structured issues
 │   ├── actions/               The 23 engine actions, grouped by what they do
 │   │   ├── factory.py         ActionRegistry + build_default_registry()
 │   │   ├── basic.py           navigate, click, fill, hover, select, wait,
@@ -214,6 +225,66 @@ release as shims that point at the new modules. New code uses the paths above.
 examples/plain_pom/            POMs driven with no engine and no resolver
 docs/playwright-pitfalls.md    Failure modes the POM layer guards against
 ```
+
+---
+
+## Blocks, params and the flow tools
+
+Every action is a **block**. It declares what it reads, on the class — `params`
+(the `extra` keys, each a `Param` with a type, required/default, enum, aliases,
+a `one_of` group and an optional value rule), `fields` (the top-level step
+fields it reads, such as `element`), `domain`, `read_only`, `sub_step_keys` and
+an `example`. Everything that describes a block is generated from those
+declarations, so none of it can drift from the code:
+
+```mermaid
+flowchart LR
+    D["Action classes<br/><i>params · fields · domain · example</i>"] --> R["ActionRegistry<br/>+ ConditionRegistry per domain"]
+    R --> C["catalog.py<br/>blocks · conditions · types"]
+    C --> B["book/<br/>generated chapters"]
+    C --> S["JSON Schema"]
+    C --> P["planner prompt"]
+    C --> F["find_blocks"]
+    R --> K["flowcheck.py<br/>structured issues"]
+    K --> V["validate_flow · make_step<br/>save_flow · validate --json"]
+    K --> PV["PlanValidator<br/>run · validate"]
+
+    style D fill:#e8f0fe,stroke:#4285f4,color:#111
+    style C fill:#e6f4ea,stroke:#34a853,color:#111
+    style K fill:#fce8e6,stroke:#ea4335,color:#111
+```
+
+| Module | Holds |
+|---|---|
+| `engine/params.py` | `Param`, the 19 datatypes, `STEP_FIELDS`, `SELECTOR_KEYS` |
+| `engine/catalog.py` | `build_catalog()` — blocks, domains, types, conditions; `json_schema()`; `prompt_block()` |
+| `engine/flowcheck.py` | `check_flow()` / `step_issues()` — each problem an `Issue(path, code, message, severity, fix, did_you_mean, see)` |
+| `engine/planner/validator.py` | `PlanValidator` — the gate `run` and `validate` pass through; it reuses `step_issues` and `sub_step_problem` |
+| `agent_api.py` | The five tools an agent builds a flow with |
+| `mcp_server.py` | Those five over MCP; `python -m stepper mcp` |
+| `book/` | `book(chapter)` — hand-written rules plus generated block, domain, site, type and condition chapters |
+
+What `validate` reports, beyond an unknown action or a missing description:
+
+| Check | Example it catches |
+|---|---|
+| params | `zip_code` for `zip` (suggests the canonical name, aliases folded in), a missing required key, a wrong type, a value outside an enum (case-insensitive where the action is) |
+| value rules | an http `path` without its leading `/`, two SQL statements in one `db_execute`; `db_assert_count` with no `COUNT(...)` is a warning |
+| fields | an `element` on a block that resolves none, a selector in a site block's `extra` |
+| domain | a step `domain` that is not the block's own |
+| `when` | an unknown condition, with a suggestion; a domain condition in a flow with no step in that domain; a `when` that is not an object |
+| `parallel` | a sub-step that changes state, or acts on another domain |
+
+A rule is a function on the `Param` plus the words for it (`rule_doc`), which
+is what the book prints and what the issue's `fix` says; the function itself
+stays out of the catalog. Two tests keep the declarations honest:
+`test_action_params_declared.py` reads each `_execute` and fails on a key it
+reads but does not declare, and `test_flow_building.py` validates every shipped
+workflow, recipe and block example against the catalog and the JSON Schema.
+
+A step's `domain` is optional: the tools write it, `validate` checks it, and
+nothing routes on it — the action already says where it runs. The run's primary
+domain is the first step's.
 
 ---
 
@@ -550,6 +621,8 @@ no engine change.
 | Add a planner | Implement `Planner`, inject at `StepRunner` construction | No |
 | Swap the browser adapter | Implement `IBrowserDriver`, pass it to `set_driver_factory()` | No |
 | Add a domain (non-browser) | New `domains/<name>/register.py` calling `register_domain()` | No |
+| Add a `when` condition | Register it in the domain's `conditions()`; its docstring's first paragraph is the book entry | No |
+| Restrict a param's value | `Param(..., rule=fn, rule_doc="…")`, or `rule_severity="warning"` for a likely mistake | No |
 
 The patterns behind these seams — Strategy, Template Method, Factory + Registry,
 Observer, Chain of Responsibility, Adapter, Value Object, Mixin, Dependency Inversion —

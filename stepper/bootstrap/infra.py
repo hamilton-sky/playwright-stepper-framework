@@ -34,6 +34,12 @@ def build_resolver(use_visual_ai: bool):
     )
 
 
+# Importing the web domain's session registers the "web" domain, as main.py
+# does. The other domains register from their register.py; web has none (its
+# actions are the engine's), so without this a catalog or validate_flow built
+# outside a run would know no web conditions.
+import stepper.domains.web.session  # noqa: E402,F401
+
 # Browser launch, CDP attach and the browser preflight moved to the web
 # domain; re-exported here for one release.
 from stepper.domains.web.launch import (  # noqa: E402,F401

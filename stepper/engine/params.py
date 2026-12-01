@@ -113,6 +113,9 @@ TYPES: dict[str, DataType] = {t.name: t for t in (
     DataType("sql_params", "Values bound to the statement's ? placeholders, in order.",
              {"type": "array"}, lambda v: isinstance(v, list)),
     DataType("object", "A JSON object.", {"type": "object"}, lambda v: isinstance(v, dict)),
+    DataType("text_or_object", "A string, or a JSON object.",
+             {"anyOf": [{"type": "string"}, {"type": "object"}]},
+             lambda v: _is_text(v) or isinstance(v, dict)),
     DataType("list", "A JSON array.", {"type": "array"}, lambda v: isinstance(v, list)),
     DataType("json", "Any JSON value.", {}, lambda v: True),
     DataType("steps", "A list of steps, each shaped like a top-level step.",
@@ -129,6 +132,14 @@ class Param:
     renamed, so a shipped workflow keeps working. `one_of` names a group: at
     least one param of each group must be given (assert_count needs `expected`
     or `expected_from_context`).
+
+    `ignore_case` makes the enum match regardless of case — for an action that
+    upper- or lower-cases the value itself (http_request's method). `rule` is a
+    value check the type cannot express: it takes the value and returns why it
+    is wrong, or None. `rule_doc` says the rule in words for the book, and
+    `rule_severity` "warning" reports a likely mistake without failing the flow
+    (db_assert_count's sql without a COUNT). A rule never sees a value that
+    still holds a {{name}} reference.
     """
     name: str
     type: str
@@ -139,11 +150,19 @@ class Param:
     aliases: tuple[str, ...] = ()
     one_of: str = ""
     example: Any = MISSING
+    ignore_case: bool = False
+    rule: Callable[[Any], str | None] | None = field(default=None, compare=False, repr=False)
+    rule_doc: str = ""
+    rule_severity: str = "error"
 
     def __post_init__(self) -> None:
         if self.type not in TYPES:
             raise ValueError(f"Param {self.name!r}: unknown type {self.type!r}; "
                              f"one of {', '.join(sorted(TYPES))}")
+        if self.rule_severity not in ("error", "warning"):
+            raise ValueError(f"Param {self.name!r}: rule_severity must be error or warning")
+        if self.rule is not None and not self.rule_doc:
+            raise ValueError(f"Param {self.name!r}: a rule needs a rule_doc for the book")
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -155,14 +174,31 @@ class Param:
             return None
         if not TYPES[self.type].accepts(value):
             return f"must be {self.type} ({TYPES[self.type].doc.rstrip('.')}); got {_short(value)}"
-        if self.enum and value not in self.enum:
-            return f"must be one of {', '.join(repr(e) for e in self.enum)}; got {_short(value)}"
+        if self.enum and not self.in_enum(value):
+            return f"must be one of {', '.join(map(as_json, self.enum))}; got {_short(value)}"
         return None
+
+    def in_enum(self, value) -> bool:
+        if value in self.enum and type(value) in {type(e) for e in self.enum}:
+            return True
+        if self.ignore_case and isinstance(value, str):
+            return value.strip().upper() in {str(e).upper() for e in self.enum}
+        return False
+
+    def check_rule(self, value) -> str | None:
+        """Why `value` breaks this param's rule, or None. Only for a value check() accepted."""
+        if self.rule is None or _holds_reference(value):
+            return None
+        return self.rule(value)
 
     def json_schema(self) -> dict:
         schema = dict(TYPES[self.type].schema)
-        if self.enum:
+        if self.enum and not self.ignore_case:
             schema = {"enum": list(self.enum)}
+        elif self.enum:
+            # JSON Schema has no case-insensitive enum; list both spellings.
+            schema = {"enum": list(dict.fromkeys(
+                [*self.enum, *(str(e).lower() for e in self.enum)]))}
         if self.doc:
             schema["description"] = self.doc
         if self.default is not MISSING:
@@ -183,6 +219,12 @@ class Param:
             out["one_of"] = self.one_of
         if self.example is not MISSING:
             out["example"] = self.example
+        if self.ignore_case:
+            out["ignore_case"] = True
+        if self.rule_doc:
+            out["rule"] = self.rule_doc
+            if self.rule_severity != "error":
+                out["rule_severity"] = self.rule_severity
         return out
 
 
@@ -192,8 +234,17 @@ def _holds_reference(value) -> bool:
     return False
 
 
+def as_json(value) -> str:
+    """A value as it is written in a workflow: true, not True; "GET", not 'GET'."""
+    import json
+    try:
+        return json.dumps(value, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return repr(value)
+
+
 def _short(value, limit: int = 60) -> str:
-    text = repr(value)
+    text = as_json(value)
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 

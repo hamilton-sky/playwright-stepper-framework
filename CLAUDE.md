@@ -34,8 +34,8 @@ playwright-stepper-framework/
 │   ├── engine/                       # Core framework — imports no domain and no site
 │   │   ├── interfaces.py             # ActionStrategy, StepConfig, StepResult, ExecutionContext
 │   │   ├── params.py                 # Param + datatypes: the extra keys each action declares
-│   │   ├── catalog.py                # blocks, JSON Schema, planner prompt — from the registry
-│   │   ├── flowcheck.py              # param / field / step-domain checks, as structured issues
+│   │   ├── catalog.py                # blocks, conditions, JSON Schema, planner prompt — from the registry
+│   │   ├── flowcheck.py              # param / rule / field / domain / when / parallel checks, as issues
 │   │   ├── domain.py                 # Domain contract + registry (register_domain, get_domain)
 │   │   ├── session.py                # SessionAdapter contract, NullSession, SessionSet
 │   │   ├── actions/                  # basic / assertions / data / flow /

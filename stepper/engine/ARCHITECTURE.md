@@ -34,7 +34,20 @@ JsonFilePlanner     Loads a workflow JSON file:
                     3. Returns list[StepConfig] — runner never reads raw JSON.
 
 when_eval           Condition evaluator called by StepRunner before each step.
-                    Returns True (run) or False (skip).
+                    Returns True (run) or False (skip). A ConditionRegistry per
+                    domain; describe() feeds the book's conditions chapter.
+
+params              Param + datatypes. Each action declares the extra keys it
+                    reads; nothing else in the engine hard-codes them.
+
+catalog             Every block, domain, type and condition, built from the
+                    registries — the source of the book, the JSON Schema, the
+                    planner prompt and find_blocks.
+
+flowcheck           Checks raw step dicts against those declarations: params,
+                    value rules, fields, step domain, when-conditions, parallel
+                    sub-steps. Returns Issue(path, code, fix, did_you_mean).
+                    PlanValidator reuses it, so run and validate --json agree.
 ```
 
 ---
@@ -115,10 +128,16 @@ context_key_exists    "key_name"              set + non-empty
 context_greater_than  { key, value }          numeric  >
 context_less_than     { key, value }          numeric  <
 context_between       { key, min, max }       inclusive range
-url_contains          "fragment"              current page URL
-element_exists        "css selector"          live DOM check
+url_contains          "fragment"              current page URL        (web)
+element_exists        "css selector"          live DOM check          (web)
+db_row_exists         { sql, params } or sql  at least one row        (db)
 not / all / any       composable              invert / AND / OR
 ```
+
+`when` is always an object. A domain's conditions exist only in a run that has
+a step in that domain (`main.plan_conditions`); `validate` says so rather than
+reporting a plain unknown name. `python stepper/main.py book conditions` prints
+the live list, generated from the registries.
 
 ---
 
