@@ -40,6 +40,12 @@
     var s = cs(el);
     if (s.display === "none" || s.visibility === "hidden" || s.visibility === "collapse") return false;
     if (!ignoreInert && el.closest("[inert]")) return false;
+    // A native modal <dialog> makes the rest of the page inert without an [inert] attribute: nobody can reach it.
+    if (!ignoreInert) {
+      var modal = null;
+      try { modal = document.querySelector("dialog:modal"); } catch (e) { modal = null; }
+      if (modal && !modal.contains(el) && !el.contains(modal)) return false;
+    }
     var r = rectOf(el);
     if (r.width < 2 && r.height < 2) return false;
     return true;
