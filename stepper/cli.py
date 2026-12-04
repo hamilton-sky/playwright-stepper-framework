@@ -26,6 +26,7 @@ import asyncio
 import difflib
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -376,6 +377,15 @@ def cmd_run(args, pipeline) -> int:
                 '--vars must be a JSON object, e.g. \'{"query":"Dune"}\''
             )
 
+    if getattr(args, "viewport", None):
+        from stepper.domains.web.viewport import VIEWPORT_VAR, parse_viewport
+        try:
+            parse_viewport(args.viewport)
+        except ValueError as exc:
+            raise CommandError(str(exc).replace(f"{VIEWPORT_VAR}=", "--viewport=")) from exc
+        # The session reads the environment, as it does for STEPPER_ELECTRON_CDP_PORT.
+        os.environ[VIEWPORT_VAR] = args.viewport
+
     cfg = pipeline.RunConfig(
         workflow_path=workflow_path,
         task=args.task,
@@ -583,6 +593,9 @@ def build_parser() -> argparse.ArgumentParser:
     browser = run_p.add_argument_group("Browser")
     browser.add_argument("--show", action="store_true",
                          help="Show the browser window (default: headless)")
+    browser.add_argument("--viewport", metavar="WxH[@mobile]",
+                         help="Browser window size, e.g. 390x844@mobile for a phone "
+                              "(default 1280x800). The same as STEPPER_VIEWPORT")
     browser.add_argument("--video", action="store_true",
                          help="Record video into the run's report directory")
 

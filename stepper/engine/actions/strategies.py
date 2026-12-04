@@ -40,6 +40,7 @@ from stepper.engine.actions.basic import (
     ScrollToAction,
     KeyboardPressAction,
     ScreenshotAction,
+    WebScreenshotAction,
 )
 from stepper.engine.actions.assertions import (
     AssertCountAction,
@@ -62,12 +63,14 @@ from stepper.engine.actions.subflow import RunWorkflowAction
 from stepper.engine.actions.measurement import (
     MeasurePerformanceAction,
     VisualCompareAction,
+    AssertLayoutAction,
 )
 
 __all__ = [
     # basic
     "NavigateAction", "ClickAction", "FillAction", "HoverAction", "SelectAction",
     "WaitAction", "ScrollToAction", "KeyboardPressAction", "ScreenshotAction",
+    "WebScreenshotAction",
     # assertions
     "AssertCountAction", "AssertTextAction", "AssertVisibleAction",
     "StoreCountAction", "StoreAction",
@@ -77,5 +80,5 @@ __all__ = [
     "ForEachItemAction", "EnsureLoginAction", "PaginateAction",
     "ParallelAction", "RunWorkflowAction",
     # measurement
-    "MeasurePerformanceAction", "VisualCompareAction",
+    "MeasurePerformanceAction", "VisualCompareAction", "AssertLayoutAction",
 ]

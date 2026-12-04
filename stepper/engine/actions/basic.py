@@ -369,6 +369,68 @@ class KeyboardPressAction(ActionStrategy):
         return StepResult(step=step, status="passed")
 
 
+_SHOT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$")
+
+
+def _shot_name_rule(value) -> str | None:
+    name = value[:-4] if isinstance(value, str) and value.lower().endswith(".png") else value
+    if not isinstance(name, str) or not _SHOT_NAME.match(name):
+        return ("use letters, digits, '.', '_' and '-' only (at most 120), starting with a "
+                "letter or digit; no folders")
+    return None
+
+
+class WebScreenshotAction(ActionStrategy):
+    """
+    Save a named PNG of the page under this run's screenshots folder.
+
+    `screenshot` names a file by whatever the author typed and shoots the visible
+    window. This one is for evidence a person or a gate reads back: the name is
+    checked (no folders, so a flow cannot write outside the run's artifacts), the
+    shot is the whole page by default, and a missing name is a failed step rather
+    than a file called `screenshot_<description>.png`. Run it at another viewport
+    with `run --viewport 390x844@mobile`.
+    """
+    action_name = "web_screenshot"
+    params = (
+        Param("name", "text", required=True,
+              rule=_shot_name_rule,
+              rule_doc="use letters, digits, '.', '_' and '-' only, with no folders — "
+                       "'.png' is added when missing",
+              doc="File name of the PNG, saved in the run's screenshots folder."),
+        Param("full_page", "bool", default=True,
+              doc="Capture the whole scrollable page. False captures the visible window."),
+    )
+    example = {"action": "web_screenshot", "description": "Capture the phone list page",
+               "extra": {"name": "orders-list-phone"}}
+    domain      = "web"
+    read_only   = True
+
+    def __init__(self, screenshots_dir: Path = Path("artifacts/screenshots")):
+        self._screenshots_dir = screenshots_dir
+
+    async def _execute(self, page, step: StepConfig, resolver,
+                       context: ExecutionContext, behaviour=None) -> StepResult:
+        name = step.extra.get("name")
+        if not isinstance(name, str) or not name.strip():
+            return StepResult(step=step, status="failed",
+                              error="web_screenshot requires extra.name — the file name to save")
+        problem = _shot_name_rule(name.strip())
+        if problem:
+            return StepResult(step=step, status="failed",
+                              error=f"web_screenshot: extra.name {name!r} is not a file name: {problem}")
+        name = name.strip()
+        if not name.lower().endswith(".png"):
+            name += ".png"
+        full_page = step.extra.get("full_page", True)
+        path = self._screenshots_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        await page.screenshot(path=str(path), full_page=bool(full_page), animations="disabled")
+        logger.info(f"web_screenshot: {path}")
+        return StepResult(step=step, status="passed", screenshot=str(path),
+                          output={"path": str(path), "full_page": bool(full_page)})
+
+
 class ScreenshotAction(ActionStrategy):
     """Take a screenshot and save it to screenshots/."""
     action_name = "screenshot"

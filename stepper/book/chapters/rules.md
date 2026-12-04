@@ -27,6 +27,15 @@ step stored in the run's context. A pure `"{{n}}"` keeps the value's type.
 | `when` | optional | a condition; the step is skipped when it is false |
 | `retry`, `retry_delay_ms`, `continue_on_failure` | optional | |
 
+## Phone size and layout checks
+
+A run opens its browser at 1280x800. `run <flow> --viewport 390x844@mobile` (or
+`STEPPER_VIEWPORT=390x844@mobile`) opens it as a phone instead: touch events,
+and `(max-width: 767px)` rules apply. Put `web_screenshot` (a named PNG kept
+with the run) and `assert_layout` (measures the page in the browser and lists
+every violation) after the step that brings the page to the state you care
+about. See `recipe/web_layout_check`.
+
 ## Domains
 
 A run opens one session per domain its steps use. The **first** step that acts

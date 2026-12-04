@@ -191,6 +191,13 @@ python stepper/sites/saucedemo/fixtures/server.py --port 8097 &
 SAUCEDEMO_BASE_URL=http://127.0.0.1:8097 python stepper/main.py run sd_happy_path \
     --vars '{"base_url": "http://127.0.0.1:8097"}'
 
+# Run at phone size, keep named screenshots, and fail on layout violations.
+# `--viewport` is the same as STEPPER_VIEWPORT; `@mobile` adds touch + a mobile
+# viewport. `web_screenshot` saves <name>.png under the run's screenshots folder;
+# `assert_layout` measures the DOM (stepper/engine/actions/layout_probes.js) and
+# lists every violation. `python stepper/main.py book recipe/web_layout_check`.
+python stepper/main.py run <workflow> --viewport 390x844@mobile
+
 # Drive a running Electron app instead of launching a browser. Still the web
 # domain — same actions, same POMs, same resolver cascade; only the page's
 # source differs. Start Electron with --remote-debugging-port=<port> first;
