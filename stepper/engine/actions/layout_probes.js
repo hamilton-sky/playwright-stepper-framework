@@ -114,7 +114,9 @@
     var minTarget = typeof opts.minTarget === "number" ? opts.minTarget : 24;
     var phoneMax = typeof opts.phoneMax === "number" ? opts.phoneMax : 768;
     var vw = document.documentElement.clientWidth || window.innerWidth;
-    var vh = window.innerHeight;
+    // A phone emulator zooms the layout viewport out to fit a page that is too wide, so innerHeight can be the whole
+    // page; the screen is what a person sees.
+    var vh = Math.min(window.innerHeight, (window.screen && window.screen.height) || window.innerHeight);
     var phone = vw < phoneMax;
     var on = {};
     checks.forEach(function (c) { on[c] = true; });
@@ -195,7 +197,8 @@
         var kids = Array.prototype.filter.call(parent.children, function (k) {
           if (SKIP_TAGS[k.tagName] || ignored(k) || !isVisible(k)) return false;
           var s = cs(k);
-          if (s.position === "absolute" || s.position === "fixed" || s.display === "inline" || s.display === "contents") return false;
+          // Positioned boxes overlay by design: a sticky toolbar rides over the content scrolled under it.
+          if (s.position === "absolute" || s.position === "fixed" || s.position === "sticky" || s.display === "inline" || s.display === "contents") return false;
           if (s.clip && s.clip !== "auto" && rectOf(k).width <= 1) return false;
           return clean(k.textContent) !== "" || k.matches(INTERACTIVE) || !!k.querySelector(INTERACTIVE);
         });
@@ -291,14 +294,23 @@
     }
 
     // nav-landmark: one main menu <nav>, every <nav> named, unique names, one <main>.
+    // An open modal dialog makes the rest of the page aria-hidden or inert; its landmarks are still there.
+    var modalOpen = shown.some(function (el) { return el.matches('[role="dialog"][aria-modal="true"], [role="alertdialog"], dialog[open]'); });
     var navs = Array.prototype.filter.call(document.querySelectorAll('nav, [role="navigation"]'), function (n) {
-      return cs(n).display !== "none" && inA11yTree(n) && !ignored(n);
+      return cs(n).display !== "none" && (modalOpen || inA11yTree(n)) && !ignored(n);
     });
     var main = navs.filter(function (n) { return !/pagination|breadcrumb|page|pager/i.test(n.getAttribute("aria-label") || ""); });
     // On a phone the menu may be unmounted until a visible button with aria-expanded opens it.
     var toggles = Array.prototype.filter.call(document.querySelectorAll("button[aria-expanded], [role=button][aria-expanded]"), isVisible);
+    // The menu is open when a toggle says so and what it controls holds links: its nav is then expected, and its
+    // links being visible is not a permanent drawer.
+    var menuOpen = phone && toggles.some(function (t) {
+      if (t.getAttribute("aria-expanded") !== "true") return false;
+      var ctl = document.getElementById(t.getAttribute("aria-controls") || "");
+      return (ctl && ctl.querySelector("a[href]")) || /menu|navigation/i.test(accessibleName(t));
+    });
     if (on["nav-landmark"]) {
-      if (main.length !== 1 && !(phone && main.length === 0 && toggles.length)) {
+      if (main.length !== 1 && !(phone && !menuOpen && main.length === 0 && toggles.length)) {
         out.push({ rule: "nav-landmark", selector: "body", text: "", rect: plainRect(rectOf(document.body)),
           detail: main.length === 0 ? "no <nav> landmark for the main menu" : main.length + " main-menu <nav> landmarks (exactly one)" });
       }
@@ -325,7 +337,7 @@
     }
 
     // phone-nav and no-permanent-drawer-on-phone: below the breakpoint the menu is behind a toggle.
-    if (phone && (on["phone-nav"] || on["no-permanent-drawer-on-phone"])) {
+    if (phone && !menuOpen && (on["phone-nav"] || on["no-permanent-drawer-on-phone"])) {
       var links = [];
       main.forEach(function (n) {
         Array.prototype.forEach.call(n.querySelectorAll("a[href]"), function (a) { if (isVisible(a) && inA11yTree(a)) links.push(a); });
