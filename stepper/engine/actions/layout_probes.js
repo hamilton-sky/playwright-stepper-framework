@@ -34,11 +34,12 @@
   function snippet(el) { var t = clean(el.innerText || el.textContent); return t.length > 80 ? t.slice(0, 77) + "..." : t; }
 
   /** Rendered, not hidden, not inert, and larger than a 1px clip. */
-  function isVisible(el) {
+  function isVisible(el) { return rendered(el, false); }
+  function rendered(el, ignoreInert) {
     if (!el.isConnected) return false;
     var s = cs(el);
     if (s.display === "none" || s.visibility === "hidden" || s.visibility === "collapse") return false;
-    if (el.closest("[inert]")) return false;
+    if (!ignoreInert && el.closest("[inert]")) return false;
     var r = rectOf(el);
     if (r.width < 2 && r.height < 2) return false;
     return true;
@@ -171,6 +172,9 @@
         if (!clean(el.textContent)) return;
         var tip = el.closest("[title]");
         if (tip && clean(tip.getAttribute("title"))) return;
+        // A title on an inner element that wraps the whole text (<h1><span title="...">) shows on hover just the same.
+        var inner = el.querySelector("[title]");
+        if (inner && clean(inner.getAttribute("title")) && clean(inner.textContent) === clean(el.textContent)) return;
         if (inScrollContainer(el) && !s.textOverflow.match(/ellipsis/) && !(s.webkitLineClamp && s.webkitLineClamp !== "none")) return;
         add("clipped-text", el, "text is cut off (scroll " + el.scrollWidth + "x" + el.scrollHeight + " in box " + el.clientWidth + "x" + el.clientHeight + ") and has no title tooltip");
       });
@@ -302,7 +306,8 @@
     });
     var main = navs.filter(function (n) { return !/pagination|breadcrumb|page|pager/i.test(n.getAttribute("aria-label") || ""); });
     // On a phone the menu may be unmounted until a visible button with aria-expanded opens it.
-    var toggles = Array.prototype.filter.call(document.querySelectorAll("button[aria-expanded], [role=button][aria-expanded]"), isVisible);
+    // A modal drawer makes the page behind it inert, the menu button included: that button still says the menu is open.
+    var toggles = Array.prototype.filter.call(document.querySelectorAll("button[aria-expanded], [role=button][aria-expanded]"), function (t) { return rendered(t, true); });
     // The menu is open when a toggle says so and what it controls holds links: its nav is then expected, and its
     // links being visible is not a permanent drawer.
     var menuOpen = phone && toggles.some(function (t) {
