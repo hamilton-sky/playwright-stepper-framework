@@ -261,20 +261,21 @@
         }
         return true;
       });
+      // Distance from a point to a rect (0 inside it).
+      var gap = function (x, y, q) { return Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom)); };
       targets.forEach(function (el) {
         var r = rectOf(el);
         if (r.width >= minTarget - 0.5 && r.height >= minTarget - 0.5) return;
-        if (minTarget > 24 && r.width >= 23.5 && r.height >= 23.5) {
-          var clear = !targets.some(function (o) {
-            if (o === el || o.contains(el) || el.contains(o)) return false;
-            var q = rectOf(o);
-            var gx = Math.max(q.left - r.right, r.left - q.right);
-            var gy = Math.max(q.top - r.bottom, r.top - q.bottom);
-            return Math.max(gx, gy) < 8;
-          });
-          if (clear) return;
+        var others = targets.filter(function (o) { return o !== el && !o.contains(el) && !el.contains(o); }).map(rectOf);
+        if (minTarget <= 24) {
+          // WCAG 2.5.8 spacing exception: a smaller target passes when the 24px circle on its centre meets no other target.
+          var cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+          if (!others.some(function (q) { return gap(cx, cy, q) < 12; })) return;
+        } else if (r.width >= 23.5 && r.height >= 23.5) {
+          // A stricter policy (40 on a phone) still takes 24px targets that are 8px clear of the next one.
+          if (!others.some(function (q) { return Math.max(q.left - r.right, r.left - q.right, q.top - r.bottom, r.top - q.bottom) < 8; })) return;
         }
-        add("target-size", el, "the target is " + Math.round(r.width) + "x" + Math.round(r.height) + "px (at least " + minTarget + ")");
+        add("target-size", el, "the target is " + Math.round(r.width) + "x" + Math.round(r.height) + "px (at least " + minTarget + ", or smaller with clear space around it)");
       });
     }
 

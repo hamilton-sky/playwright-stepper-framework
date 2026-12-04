@@ -309,9 +309,10 @@ class AssertLayoutAction(ActionStrategy):
                   "(for example a third-party widget)."),
         Param("min_target", "number", default=24,
               rule=_positive_rule, rule_doc="be greater than 0",
-              doc="Smallest interactive target, in CSS px (WCAG 2.5.8 says 24). Between 24 "
-                  "and this size is accepted when 8px clear of the next target; use 40 "
-                  "for a phone tap-target policy."),
+              doc="Smallest interactive target, in CSS px (WCAG 2.5.8 says 24). A smaller "
+                  "target still passes with clear space around it: a 24px circle on its "
+                  "centre meeting no other target (at 24 or less), or a 24px target 8px "
+                  "clear of the next (above 24). Use 40 for a phone tap-target policy."),
         Param("phone_max", "number", default=768,
               rule=_positive_rule, rule_doc="be greater than 0",
               doc="A viewport narrower than this is a phone: the phone-nav rules apply."),
