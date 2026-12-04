@@ -140,6 +140,7 @@ def build_default_registry(
     from stepper.engine.actions.basic import (
         NavigateAction, ClickAction, FillAction, HoverAction, SelectAction,
         ScreenshotAction, WaitAction, ScrollToAction, KeyboardPressAction,
+        WebScreenshotAction,
     )
     from stepper.engine.actions.assertions import (
         AssertCountAction, StoreCountAction,
@@ -150,7 +151,7 @@ def build_default_registry(
         ForEachItemAction, EnsureLoginAction, PaginateAction, ParallelAction,
     )
     from stepper.engine.actions.measurement import (
-        MeasurePerformanceAction, VisualCompareAction,
+        MeasurePerformanceAction, VisualCompareAction, AssertLayoutAction,
     )
 
     registry     = ActionRegistry()
@@ -168,6 +169,7 @@ def build_default_registry(
         .register(HoverAction())
         .register(SelectAction())
         .register(ScreenshotAction(screenshots_dir))
+        .register(WebScreenshotAction(screenshots_dir))
         .register(WaitAction())
         .register(ScrollToAction())
         .register(StoreCountAction())
@@ -176,6 +178,7 @@ def build_default_registry(
         .register(ensure_login)
         .register(MeasurePerformanceAction())
         .register(VisualCompareAction())
+        .register(AssertLayoutAction())
         .register(ExtractDataAction())
         .register(paginate)
         .register(parallel)

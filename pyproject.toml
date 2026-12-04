@@ -58,6 +58,8 @@ exclude = ["stepper.tests*"]
     "fixtures/*.html", "fixtures/*.js", "fixtures/*.css",
     # The book's hand-written chapters and its recipe skeletons.
     "chapters/*.md", "recipes/*.json",
+    # assert_layout's in-page probe script, next to the action that runs it.
+    "layout_probes.js",
 ]
 
 [tool.pytest.ini_options]

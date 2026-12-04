@@ -5,6 +5,9 @@ measure_performance compares navigation timings against a budget;
 visual_compare compares a screenshot against a stored baseline. Both write an
 artifact under stepper/artifacts/ and both fail the step on a regression, which
 is what separates them from the plain `screenshot` action in basic.py.
+
+assert_layout judges the render too, by measuring the DOM instead of pixels:
+see layout_probes.js.
 """
 
 from __future__ import annotations
@@ -218,3 +221,138 @@ class VisualCompareAction(ActionStrategy):
             output={"snapshot": snapshot_name, "diff_ratio": round(diff_ratio, 6),
                     "threshold": threshold},
         )
+
+
+# ── assert_layout ─────────────────────────────────────────────────────────────
+
+_PROBES_JS = Path(__file__).resolve().parent / "layout_probes.js"
+
+#: The rules layout_probes.js can run, in its order. test_assert_layout.py keeps
+#: this equal to the RULES array in the script, so a rule added on one side only
+#: fails the build instead of being accepted by validate and refused in a browser.
+LAYOUT_RULES = (
+    "page-hscroll", "offscreen", "clipped-text", "box-overflow", "overlap",
+    "heading-lines", "heading-uuid", "table-cell", "target-size", "dialog-fits",
+    "nav-landmark", "nav-link-name", "phone-nav", "no-permanent-drawer-on-phone",
+)
+
+
+def _probes_source() -> str:
+    return _PROBES_JS.read_text(encoding="utf-8")
+
+
+def _checks_rule(value) -> str | None:
+    unknown = [c for c in value if c not in LAYOUT_RULES]
+    if unknown:
+        return f"unknown rule(s) {', '.join(map(repr, unknown))}; one of {', '.join(LAYOUT_RULES)}"
+    if not value:
+        return "an empty list runs no rule, so the step could never fail; leave `checks` out to run all"
+    return None
+
+
+def _positive_rule(value) -> str | None:
+    return None if value > 0 else "must be greater than 0"
+
+
+def format_violations(violations: list[dict], viewport: dict | None = None) -> str:
+    """One line per violation: rule, element, what is wrong. The step's error text."""
+    size = f" at {viewport['width']}x{viewport['height']}" if viewport else ""
+    lines = [f"assert_layout: {len(violations)} violation(s){size}"]
+    for v in violations:
+        text = f' "{v["text"]}"' if v.get("text") else ""
+        r = v.get("rect") or {}
+        where = (f" @ {r.get('x')},{r.get('y')} {r.get('width')}x{r.get('height')}"
+                 if r else "")
+        lines.append(f"  [{v['rule']}] {v['selector']}{text}{where} — {v['detail']}")
+    return "\n".join(lines)
+
+
+class AssertLayoutAction(ActionStrategy):
+    """
+    Fail the step when the page's layout is broken, measured in the page.
+
+    Runs layout_probes.js against the live DOM and reports every violation, not
+    the first: the element's selector, its text, its rect and what is wrong.
+    It checks the DOM the page has *now*, so run it after the step that brings
+    the page to the state you care about, and at the viewport you care about
+    (`run --viewport 390x844@mobile`).
+
+    Rules (all run unless `checks` names some):
+
+        page-hscroll      the page scrolls sideways
+        offscreen         an element sticks out of the viewport and nothing clips it
+        clipped-text      text is cut off by overflow with no title tooltip
+        box-overflow      content spills out of a box that does not clip it
+        overlap           siblings laid side by side intersect
+        heading-lines     the h1 takes more than 3 lines
+        heading-uuid      the h1 shows an id instead of a title
+        table-cell        a cell is over 4 lines tall, or breaks a word mid-word
+        target-size       an interactive target is smaller than `min_target` px
+        dialog-fits       an open dialog or its buttons leave the viewport
+        nav-landmark      not exactly one main-menu <nav>/<main>, or unnamed navs
+        nav-link-name     a main-menu link has no accessible name
+        phone-nav         below `phone_max` the menu shows before it is opened
+        no-permanent-drawer-on-phone   a persistent side panel on a phone
+
+    It reads the DOM and never resolves an element, so the fuzzy cascade cannot
+    make it pass by finding some other element. A page that cannot be measured
+    (the probe script throws) fails the step: no answer is not a pass.
+    """
+    action_name = "assert_layout"
+    params = (
+        Param("checks", "text_list",
+              rule=_checks_rule,
+              rule_doc="be rule names from the list above — leave the key out to run every rule",
+              doc="Which rules to run. Default: all of them."),
+        Param("ignore", "selector_list",
+              doc="CSS selector or selectors; an element inside a match is not checked "
+                  "(for example a third-party widget)."),
+        Param("min_target", "number", default=24,
+              rule=_positive_rule, rule_doc="be greater than 0",
+              doc="Smallest interactive target, in CSS px (WCAG 2.5.8 says 24). Between 24 "
+                  "and this size is accepted when 8px clear of the next target; use 40 "
+                  "for a phone tap-target policy."),
+        Param("phone_max", "number", default=768,
+              rule=_positive_rule, rule_doc="be greater than 0",
+              doc="A viewport narrower than this is a phone: the phone-nav rules apply."),
+    )
+    example = {"action": "assert_layout", "description": "The list fits a phone",
+               "extra": {"checks": ["page-hscroll", "clipped-text", "target-size"],
+                         "min_target": 40}}
+    domain      = "web"
+    read_only   = True
+
+    async def _execute(self, page, step: StepConfig, resolver,
+                       context: ExecutionContext, behaviour=None) -> StepResult:
+        extra = step.extra
+        ignore = extra.get("ignore") or []
+        opts = {
+            "ignore": [ignore] if isinstance(ignore, str) else list(ignore),
+            "minTarget": extra.get("min_target", 24),
+            "phoneMax": extra.get("phone_max", 768),
+        }
+        checks = extra.get("checks")
+        if checks is not None:
+            if not isinstance(checks, list) or not checks:
+                return StepResult(step=step, status="failed",
+                                  error="assert_layout: extra.checks must be a non-empty list of rule names")
+            problem = _checks_rule(checks)
+            if problem:
+                return StepResult(step=step, status="failed", error=f"assert_layout: extra.checks: {problem}")
+            opts["checks"] = checks
+
+        expr = f"() => {{ const probes = {_probes_source()}; return probes.run({json.dumps(opts)}); }}"
+        try:
+            report = await page.evaluate(expr)
+        except Exception as exc:
+            return StepResult(step=step, status="failed",
+                              error=f"assert_layout: the layout probes could not run: {str(exc).splitlines()[0] if str(exc) else type(exc).__name__}")
+
+        violations = report.get("violations", [])
+        output = {"violations": violations, "rules": report.get("rules", []),
+                  "viewport": report.get("viewport")}
+        if violations:
+            return StepResult(step=step, status="failed", output=output,
+                              error=format_violations(violations, report.get("viewport")))
+        logger.info("assert_layout: %d rule(s), no violation", len(output["rules"]))
+        return StepResult(step=step, status="passed", output=output)

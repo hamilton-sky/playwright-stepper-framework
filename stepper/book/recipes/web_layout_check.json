@@ -1,0 +1,14 @@
+{
+  "name": "web_layout_check",
+  "use_when": "Check a page's layout at phone size and keep a screenshot as evidence; run it with `run <flow> --viewport 390x844@mobile`.",
+  "description": "Open a page, save a named screenshot, then fail on any layout violation: sideways page scroll, clipped text, overlapping boxes, one nav landmark, small tap targets.",
+  "steps": [
+    {"action": "navigate", "domain": "web", "description": "open the page",
+     "url": "{{base_url}}/"},
+    {"action": "web_screenshot", "domain": "web", "description": "keep the page as evidence",
+     "extra": {"name": "home"}},
+    {"action": "assert_layout", "domain": "web", "description": "the page fits the screen",
+     "extra": {"checks": ["page-hscroll", "offscreen", "clipped-text", "overlap", "nav-landmark", "target-size"],
+               "min_target": 40}}
+  ]
+}

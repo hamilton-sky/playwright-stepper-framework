@@ -45,6 +45,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from stepper.domains.web.hooks import default_web_hooks
+from stepper.domains.web.viewport import (VIEWPORT_VAR, default_viewport,
+                                          viewport_from_env)
 from stepper.engine.runner.when_eval import ConditionRegistry
 
 # The domain contract lives in the engine; re-exported here, where every
@@ -96,7 +98,11 @@ class WebSession:
                 self._cfg.headless, self._settings.slow_mo,
             )
 
-        context_kwargs: dict = {"viewport": {"width": 1280, "height": 800}}
+        # STEPPER_VIEWPORT=390x844[@mobile] (or `run --viewport`), else 1280x800.
+        # A malformed value was already refused by preflight; a caller that
+        # skipped it gets the ValueError here rather than a default window.
+        viewport = viewport_from_env() or default_viewport()
+        context_kwargs: dict = viewport.context_kwargs()
         context_kwargs.update(AntiDetection.context_kwargs())
 
         storage = self._settings.storage_state_path
@@ -109,7 +115,7 @@ class WebSession:
             videos_dir = reporter.manager.current_test_dir / "videos"
             videos_dir.mkdir(parents=True, exist_ok=True)
             context_kwargs["record_video_dir"]  = str(videos_dir)
-            context_kwargs["record_video_size"] = {"width": 1280, "height": 800}
+            context_kwargs["record_video_size"] = viewport.as_size()
             logger.info(f"Recording video → {videos_dir}")
 
         self.context = await self._browser.new_context(**context_kwargs)
@@ -202,6 +208,9 @@ class ElectronSession:
     async def open(self):
         from stepper.domains.web.launch import connect_electron_cdp
 
+        if os.environ.get(VIEWPORT_VAR, "").strip():
+            logger.warning("%s is ignored: an attached Electron window keeps its own size",
+                           VIEWPORT_VAR)
         self._pw, self._browser = await connect_electron_cdp(self._port, self._timeout_ms)
         self.context = self._browser.contexts[0]
         # An Electron window is already a page. Opening a new one would put a
@@ -272,6 +281,11 @@ def web_preflight(cfg=None, settings=None) -> list[str]:
     """
     from stepper.domains.web.launch import (ELECTRON_PORT_VAR, browser_preflight,
                                          electron_port_open)
+
+    try:
+        viewport_from_env()
+    except ValueError as exc:
+        return [str(exc)]
 
     port = electron_cdp_port()
     if port is not None:
