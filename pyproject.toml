@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "playwright-stepper-framework"
-version = "0.1.0"
+version = "0.1.1"
 description = "A JSON-driven automation engine on Playwright: declarative flows, a self-healing element resolver, and MCP tools so an agent can build, run and read them."
 readme = "README.md"
 license = "MIT"

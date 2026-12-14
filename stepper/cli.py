@@ -419,8 +419,10 @@ def cmd_init(args, pipeline) -> int:
         _out(f"  + {name}")
     if not made:
         _out("  (already a project; nothing changed)")
-    _out(f"\nNext: put your logins in {folder / '.env'}, then run stepper from "
-         f"inside {folder} (or set {project.ENV_VAR}={folder}).")
+    _out("\nNext:\n"
+         "  1. playwright install chromium     (once per machine; web flows need it)\n"
+         f"  2. put your logins in {folder / '.env'}\n"
+         f"  3. cd {folder} && stepper list     (or set {project.ENV_VAR}={folder})")
     return 0
 
 
