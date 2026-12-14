@@ -1,0 +1,162 @@
+"""
+run_flow for a job runner: `stepper mcp --job`, inline flows, the domain
+allowlist and the report bundle.
+
+A queue worker (Jobatarium's, for one) starts the MCP server per job, calls
+run_flow once, and decides from the answer whether the job succeeded, should
+be retried, and which files to upload. Before job mode, a run that never
+started came back as an ordinary answer — the job "succeeded" — and a job's
+arguments could point the run anywhere through `env`.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from stepper import agent_api
+
+NOOP_FLOW = {"steps": [
+    {"action": "noop_set", "description": "store a value", "extra": {"key": "x", "value": 1}},
+    {"action": "noop_echo", "description": "say it", "extra": {"key": "x"}},
+]}
+
+
+@pytest.fixture
+def tidy_reports():
+    """Remove the report folders a real run in the test leaves behind."""
+    before = {p.name for p in agent_api._run_dirs(agent_api._STEPPER_ROOT)}
+    yield
+    import shutil
+    for p in agent_api._run_dirs(agent_api._STEPPER_ROOT):
+        if p.name not in before:
+            shutil.rmtree(p, ignore_errors=True)
+
+
+# ── inline flows ──────────────────────────────────────────────────────────────
+
+def test_an_inline_flow_runs_once_and_is_not_saved(tidy_reports):
+    from stepper.bootstrap import discovery
+    got = agent_api.run_flow("zz_job_inline", flow=NOOP_FLOW, timeout_s=120)
+    assert got["ran"] and got["status"] == "passed" and got["flow"] == "zz_job_inline"
+    assert not discovery.workflow_files(agent_api._STEPPER_ROOT, "zz_job_inline")
+
+
+def test_an_inline_flow_with_errors_is_refused_with_its_issues():
+    got = agent_api.run_flow("zz_job_bad", flow={"steps": [
+        {"action": "noop_echo", "description": "x", "extra": {"message": "hi"}}]})
+    assert got["ran"] is False and got["errors"][0]["code"] == "unknown_param"
+
+
+@pytest.mark.parametrize("flow", ["{not json", NOOP_FLOW["steps"]])
+def test_an_inline_flow_may_be_json_text_or_a_step_list(flow, tidy_reports):
+    got = agent_api.run_flow("zz_job_inline", flow=flow, timeout_s=120)
+    assert got["ran"] is (not isinstance(flow, str))
+
+
+def test_an_inline_flow_needs_a_name_to_file_the_run_under():
+    got = agent_api.run_flow("../evil", flow=NOOP_FLOW)
+    assert got["ran"] is False and "lower_snake_case" in got["error"]
+
+
+# ── the domain allowlist ──────────────────────────────────────────────────────
+
+def test_a_saved_flow_outside_the_allowed_domains_is_refused():
+    got = agent_api.run_flow("sd_happy_path", allow_domains=["noop", "http"])
+    assert got["ran"] is False and "web" in got["error"] and got["domains"] == ["web"]
+
+
+def test_an_inline_flow_outside_the_allowed_domains_is_refused():
+    got = agent_api.run_flow("zz_job_inline", flow=NOOP_FLOW, allow_domains=["web"])
+    assert got["ran"] is False and "noop" in got["error"]
+
+
+# ── the bundle ────────────────────────────────────────────────────────────────
+
+def test_the_bundle_zips_the_report_and_lists_each_screenshot(tmp_path):
+    run = tmp_path / "run"
+    (run / "screenshots").mkdir(parents=True)
+    (run / "logs").mkdir()
+    (run / "results.json").write_text("{}")
+    (run / "logs" / "run.log").write_text("log")
+    (run / "screenshots" / "cart.png").write_bytes(b"\x89PNG")
+
+    files = agent_api._bundle(run)
+    assert [f["name"] for f in files] == ["report.zip", "cart.png"]
+    assert [f["content_type"] for f in files] == ["application/zip", "image/png"]
+    assert all(Path(f["path"]).is_absolute() and f["bytes"] > 0 for f in files)
+    names = zipfile.ZipFile(files[0]["path"]).namelist()
+    assert set(names) == {"results.json", "logs/run.log", "screenshots/cart.png"}
+
+
+def test_a_bundled_run_answers_with_its_artifacts(tidy_reports):
+    got = agent_api.run_flow("zz_job_inline", flow=NOOP_FLOW, bundle=True, timeout_s=120)
+    assert got["artifacts"][0]["name"] == "report.zip"
+    assert Path(got["artifacts"][0]["path"]).parent == Path(got["report_dir"])
+
+
+# ── job mode over MCP ─────────────────────────────────────────────────────────
+
+def test_job_answer_fails_a_run_that_never_started_or_timed_out():
+    from stepper.mcp_server import JobRefused, job_answer
+    with pytest.raises(JobRefused, match="no workflow"):
+        job_answer({"ran": False, "error": "no workflow named 'x'"})
+    with pytest.raises(JobRefused, match="stopped after"):
+        job_answer({"ran": True, "timed_out": True, "error": "stopped after 5s",
+                    "run_id": "r"})
+
+
+def test_job_answer_passes_a_run_with_failed_steps_and_names_each_step():
+    from stepper.mcp_server import job_answer
+    got = job_answer({"ran": True, "status": "failed", "steps": [
+        {"num": 1, "action": "sd_login", "description": "log in", "status": "failed"},
+        {"num": 2, "action": "noop_echo", "status": "passed"}]})
+    assert got["status"] == "failed"
+    assert [s["name"] for s in got["steps"]] == ["log in", "noop_echo"]
+
+
+def test_job_run_flow_refuses_env_from_the_caller():
+    pytest.importorskip("mcp")
+    from stepper.mcp_server import _tool_error, job_run_flow
+    with pytest.raises(_tool_error(), match="worker's config"):
+        asyncio.run(job_run_flow(["noop"])("noop_smoke", env={"SAUCEDEMO_BASE_URL": "x"}))
+
+
+def test_job_run_flow_reports_a_refusal_as_a_tool_error_with_its_reason():
+    pytest.importorskip("mcp")
+    from stepper.mcp_server import _tool_error, job_run_flow
+    with pytest.raises(_tool_error(), match="does not run the web domain"):
+        asyncio.run(job_run_flow(["noop"])("sd_happy_path"))
+
+
+def test_the_job_server_sends_the_report_as_structured_content():
+    pytest.importorskip("mcp")
+    from stepper.mcp_server import build_server
+    tools = {t.name: t for t in asyncio.run(build_server(job=True).list_tools())}
+    tool = tools["run_flow"]
+    schema = json.dumps(getattr(tool, "input_schema", None) or tool.inputSchema)
+    assert "flow" in schema and "stepper_root" not in schema and "allow_domains" not in schema
+    assert (getattr(tool, "output_schema", None) or getattr(tool, "outputSchema", None))
+    assert "Job mode" in tool.description
+
+
+def test_job_mode_leaves_mac_out_by_default():
+    from stepper.mcp_server import JOB_DOMAINS
+    assert "mac" not in JOB_DOMAINS and "web" in JOB_DOMAINS
+
+
+# ── the CLI ───────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("argv, words", [
+    (["mcp", "--allow-domains", "web"], "only applies with --job"),
+    (["mcp", "--job", "--allow-domains", "web,webb"], "no domain 'webb'"),
+])
+def test_the_cli_refuses_a_bad_allowlist(argv, words, capsys):
+    from stepper import cli, main as pipeline
+    code = cli.run_cli(pipeline, argv)
+    assert code != 0
+    out = capsys.readouterr()
+    assert words in out.out + out.err

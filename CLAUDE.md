@@ -112,6 +112,7 @@ Read the relevant rule file **before** making changes in that area:
 | Generating a site from a live crawl | `/discover-site` then `/generate-poms` |
 | Playwright failure modes the POMs guard against | [docs/playwright-pitfalls.md](docs/playwright-pitfalls.md) |
 | Step statuses, exit codes, what counts as failed | [docs/statuses-and-exit-codes.md](docs/statuses-and-exit-codes.md) |
+| Running flows from a job queue (`stepper mcp --job`) | [docs/job-runners.md](docs/job-runners.md) |
 | Full architecture diagrams | [ARCHITECTURE.md](ARCHITECTURE.md) |
 
 ---
@@ -153,6 +154,7 @@ python stepper/main.py blocks add to cart --domain web
 python stepper/main.py book sd_checkout
 python stepper/main.py validate --json sd_happy_path
 python -m stepper mcp                        # needs pip install -e '.[mcp]'
+python -m stepper mcp --job                  # for a job queue's worker: docs/job-runners.md
 
 # What ran, and why it failed. Every run writes reports/<run_id>/ — summary,
 # results, step_timings, metadata, screenshots/ and logs/run.log. `runs` reads
