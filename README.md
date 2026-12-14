@@ -97,13 +97,14 @@ anything that already exists.
 | Command | What it does |
 |---|---|
 | `run WORKFLOW` | Run a workflow, or `--task` to plan one from natural language |
-| `list` | Every workflow on disk, grouped by site, with step counts |
+| `list` | Every workflow on disk, grouped by site, with step counts. `--json` adds validity, readiness and last run |
 | `actions` | Every registered action and what it does |
 | `validate` | Check workflows without launching a browser — exits 1 if any is invalid. `--json` for machine-readable issues, `-` for stdin |
 | `book [CHAPTER]` | The Stepper book: rules, every block, domain, type and recipe |
 | `blocks [WORDS]` | Search the blocks a step can use (`--domain db`, `--component saucedemo`) |
 | `schema` | The block catalog, a JSON Schema (`--format json-schema`) or the planner prompt (`--format prompt`) |
-| `mcp` | Serve the flow-building tools over MCP (stdio) |
+| `mcp` | Serve the flow-building and run tools over MCP (stdio) |
+| `runs [RUN_ID]` | Past runs (`--flow`, `--status`), or one run's report; `--json` for an agent |
 | `heal apply WORKFLOW` | Review and apply the healer's selector fixes |
 
 `python stepper/main.py <command> --help` explains one command's options.
@@ -503,6 +504,15 @@ writing JSON from memory:
 | `make_step(action, description, extra)` | One well-formed step with its `domain` filled in, and its issues |
 | `validate_flow(flow)` | Every problem, each with a `path`, a `code`, a `fix` and `did_you_mean` |
 | `save_flow(flow, name)` | Validates, writes into the right `workflows/` folder, refuses to overwrite |
+| `list_flows(site, domain)` | Every saved flow: valid, ready on this machine (and what is missing), last run |
+| `read_flow(name)` | One flow's JSON, its issues and its recent runs — to change an existing flow |
+| `run_flow(name, variables, env=…)` | Runs a saved flow in its own process and answers with the run's report |
+| `list_runs(flow, status)` | Past runs, newest first, from `reports/` |
+| `read_run(run_id)` | One run: failures first, every step, screenshot paths, the end of `run.log` |
+| `view_screenshot(run_id, name)` | MCP only: the screenshot itself, as an image |
+
+With the last six an agent closes the loop without a person: build, run, read
+why it failed, look at the page, fix, run again.
 
 They live in `stepper/agent_api.py`; `stepper mcp` serves them over MCP
 (`pip install -e '.[mcp]'`), and the CLI reaches the same functions:

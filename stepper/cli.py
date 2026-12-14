@@ -36,7 +36,7 @@ from stepper.bootstrap import discovery
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
-             "book", "blocks", "schema", "mcp")
+             "book", "blocks", "schema", "mcp", "runs")
 
 
 class CommandError(Exception):
@@ -169,6 +169,10 @@ def actions_by_site(stepper_root: Path) -> tuple[dict[str, list[str]], dict[str,
 
 def cmd_list(args, pipeline) -> int:
     root  = pipeline._stepper_root
+    if getattr(args, "json", False):
+        from stepper.agent_api import list_flows
+        print(json.dumps(list_flows(args.site), indent=2))
+        return 0
     found = workflow_files(root, args.site)
 
     if not found:
@@ -345,6 +349,37 @@ def cmd_schema(args, pipeline) -> int:
         print(json.dumps(catalog.json_schema(), indent=2))
     else:
         print(json.dumps(catalog.build_catalog(), indent=2, default=str))
+    return 0
+
+
+def cmd_runs(args, pipeline) -> int:
+    from stepper.agent_api import list_runs, read_run
+    if args.run_id:
+        run = read_run(args.run_id)
+        if "error" in run:
+            raise CommandError(run["error"])
+        if args.json:
+            print(json.dumps(run, indent=2))
+            return 0
+        _out(f"{run['flow']}  {run['status'].upper()}  {run['started_at']}  "
+             f"{run['passed']} passed, {run['failed']} failed, {run['skipped']} skipped")
+        for f in run["failures"]:
+            _out(f"\n  step {f['num']} {f['action']}: {f['error']}")
+        for step in run["steps"]:
+            shots = ", ".join(step.get("screenshots") or [])
+            _out(f"  {step['num']:>2}  {step['status']:<8} {step['action']:<24} {shots}")
+        if run["log_tail"]:
+            _out("\n" + "\n".join(run["log_tail"][-15:]))
+        _out(f"\n{run['report_dir']}")
+        return 0
+    found = list_runs(args.flow, args.status, args.limit)
+    if args.json:
+        print(json.dumps(found, indent=2))
+        return 0
+    for r in found["runs"]:
+        dur = f"{r['duration_ms'] / 1000:.1f}s" if r["duration_ms"] is not None else "-"
+        _out(f"  {r['run_id']:<52} {r['status']:<10} {r['passed']}/{r['total_steps']} passed  {dur}")
+    _out(f"\n{len(found['runs'])} runs. 'runs <run_id>' shows one.")
     return 0
 
 
@@ -636,7 +671,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     list_p.add_argument("--site", metavar="SITE",
                         help="Only this site, by name (saucedemo) or prefix (sd)")
+    list_p.add_argument("--json", action="store_true",
+                        help="As JSON, with validity, readiness and last run (list_flows)")
     list_p.set_defaults(func=cmd_list, quiet=True)
+
+    # ── runs ──────────────────────────────────────────────────────────────────
+    runs_p = sub.add_parser(
+        "runs", help="List past runs, or show one run's report",
+        description="Past runs from reports/, newest first. Give a run id to see "
+                    "that run: its failures, steps, screenshots and log tail.",
+    )
+    runs_p.add_argument("run_id", nargs="?", help="A run id from the list")
+    runs_p.add_argument("--flow", metavar="NAME", help="Only runs of this workflow")
+    runs_p.add_argument("--status", choices=("passed", "failed", "healed", "incomplete"),
+                        help="Only runs with this status")
+    runs_p.add_argument("--limit", type=int, default=20, help="How many (default 20)")
+    runs_p.add_argument("--json", action="store_true", help="As JSON (list_runs / read_run)")
+    runs_p.set_defaults(func=cmd_runs, quiet=True)
 
     # ── actions ───────────────────────────────────────────────────────────────
     actions_p = sub.add_parser(

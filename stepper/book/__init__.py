@@ -6,6 +6,7 @@ stepper/book — one entry point that explains everything an agent needs to buil
     book("block/sd_checkout") or book("sd_checkout")  → one block, generated
     book("domain/db"), book("site/saucedemo"), book("types"), book("conditions")
     book("recipes"), book("recipe/api_check"), book("errors"), book("rules")
+    book("tools"), book("tool/run_flow") or book("run_flow")  → the tools themselves
 
 Hand-written chapters are markdown under chapters/ and recipe skeletons are
 JSON under recipes/ (the unit suite validates every one). Everything about
@@ -50,6 +51,7 @@ def chapter_ids(catalog: dict | None = None) -> list[str]:
     ids += [f"site/{c}" for c in _components(cat, "site")]
     ids += [f"recipe/{r}" for r in recipes()]
     ids += [f"block/{b}" for b in cat["blocks"]]
+    ids += ["tools"] + [f"tool/{t}" for t in _tools()]
     return ids
 
 
@@ -69,6 +71,8 @@ def book(chapter: str | None = None) -> str:
         return _conditions(cat)
     if cid == "recipes":
         return _recipes()
+    if cid == "tools":
+        return _tools_chapter()
 
     kind, _, name = cid.partition("/")
     if not name:                                    # a bare name
@@ -81,6 +85,8 @@ def book(chapter: str | None = None) -> str:
         return _component(cat, name)
     if kind in ("", "recipe") and name in recipes():
         return _recipe(name, recipes()[name])
+    if kind in ("", "tool") and name in _tools():
+        return _tool(name)
 
     import difflib
     raise UnknownChapter(cid, difflib.get_close_matches(cid, chapter_ids(cat), n=3, cutoff=0.5))
@@ -112,9 +118,10 @@ def _contents(cat: dict) -> str:
             "| `domain/<name>` | " + ", ".join(f"`{d}`" for d in cat["domains"] if d != "any") + " |",
             "| `site/<name>` | " + ", ".join(f"`{c}`" for c in _components(cat, "site")) + " |",
             "| `block/<name>` | any block name, e.g. `block/sd_checkout` |",
-            "", "Tools: `book`, `find_blocks`, `make_step`, `validate_flow`, `save_flow` — "
-            "over MCP (`python -m stepper mcp`), the CLI or `stepper.agent_api`. "
-            "`start-here` has the table."]
+            "| `tools` | every tool, to build a flow and to run it and read its report |",
+            "| `tool/<name>` | one tool: arguments, what it answers, pitfalls, e.g. `run_flow` |",
+            "", "Tools: " + ", ".join(f"`{t}`" for t in _tools()) + " — over MCP "
+            "(`python -m stepper mcp`), the CLI or `stepper.agent_api`."]
     return "\n".join(out) + "\n"
 
 
@@ -244,3 +251,97 @@ def _recipe(name: str, r: dict) -> str:
     flow = {k: v for k, v in r.items() if k != "use_when"}
     return "\n".join([f"# Recipe: {name}", "", r.get("use_when", ""), "", "```json",
                       json.dumps(flow, indent=2), "```", ""])
+
+
+# ── the tools ─────────────────────────────────────────────────────────────────
+#
+# One chapter per tool, generated from the MCP server's own table and the
+# functions' signatures, so a tool's chapter says what the client is told.
+
+#: When each tool comes in the work, and its CLI spelling.
+_TOOL_GROUPS = {
+    "Learn": ("book",),
+    "Build": ("list_flows", "find_blocks", "make_step", "validate_flow", "save_flow"),
+    "Run and fix": ("run_flow", "list_runs", "read_run", "view_screenshot", "read_flow"),
+}
+_TOOL_CLI = {
+    "book": "book <chapter>", "find_blocks": "blocks <words> [--domain d]",
+    "make_step": None, "validate_flow": "validate --json <name or ->", "save_flow": None,
+    "list_flows": "list --json [--site s]", "read_flow": "validate --json <name>",
+    "run_flow": "run <name> [--vars JSON]", "list_runs": "runs [--flow f] [--status s]",
+    "read_run": "runs <run_id> [--json]", "view_screenshot": None,
+}
+_TOOL_NEXT = {
+    "book": "find_blocks", "list_flows": "read_flow or find_blocks",
+    "find_blocks": "book <block>, then make_step", "make_step": "validate_flow",
+    "validate_flow": "save_flow", "save_flow": "run_flow",
+    "run_flow": "read_run on a failure (its answer already holds the report)",
+    "list_runs": "read_run", "read_run": "view_screenshot, then read_flow to fix",
+    "view_screenshot": "read_flow", "read_flow": "validate_flow, then save_flow(replace=true)",
+}
+
+
+def _tools() -> dict:
+    from stepper.mcp_server import TOOLS
+    return TOOLS
+
+
+def _signature(fn) -> list[str]:
+    import inspect
+    rows = []
+    for p in inspect.signature(fn).parameters.values():
+        if p.name in ("stepper_root",):
+            continue
+        ann = p.annotation if isinstance(p.annotation, str) else getattr(p.annotation, "__name__", "")
+        ann = str(ann).replace("typing.", "") if ann is not inspect.Parameter.empty else ""
+        default = "required" if p.default is inspect.Parameter.empty else f"`{p.default!r}`"
+        rows.append(f"| `{p.name}` | `{ann}` | {default} |")
+    return rows
+
+
+def _split_description(text: str) -> tuple[str, str, str]:
+    """(what, use when, pitfalls) out of one tool description."""
+    what, _, rest = text.partition("Use when:")
+    when, _, pitfalls = rest.partition("Pitfalls:")
+    return what.strip(), when.strip(), pitfalls.strip()
+
+
+def _tool(name: str) -> str:
+    fn, description = _tools()[name]
+    what, when, pitfalls = _split_description(description)
+    group = next((g for g, names in _TOOL_GROUPS.items() if name in names), "")
+    cli = _TOOL_CLI.get(name)
+    out = [f"# {name}", "", what, "", f"- **stage:** {group}",
+           f"- **CLI:** `python stepper/main.py {cli}`" if cli else "- **CLI:** none — MCP or Python only",
+           f"- **Python:** `stepper.agent_api.{'screenshot' if name == 'view_screenshot' else name}()`"]
+    if when:
+        out += ["", "## Use when", "", when]
+    sig = _signature(fn)
+    if sig:
+        out += ["", "## Arguments", "", "| argument | type | default |", "|---|---|---|", *sig]
+    if pitfalls:
+        out += ["", "## Pitfalls", "", pitfalls]
+    if name in _TOOL_NEXT:
+        out += ["", f"**Next:** {_TOOL_NEXT[name]}."]
+    out += ["", "See also: `tools`, `start-here`"]
+    return "\n".join(out) + "\n"
+
+
+def _tools_chapter() -> str:
+    tools = _tools()
+    out = ["# Tools", "",
+           "Every tool an agent has, in the order the work uses them. "
+           "`book <tool>` opens one.", ""]
+    for group, names in _TOOL_GROUPS.items():
+        out += [f"## {group}", "", "| tool | does |", "|---|---|"]
+        for n in names:
+            if n in tools:
+                out.append(f"| `{n}` | {_split_description(tools[n][1])[0]} |")
+        out.append("")
+    missing = [n for n in tools if not any(n in g for g in _TOOL_GROUPS.values())]
+    if missing:
+        out += ["## Other", "", *[f"- `{n}`" for n in missing], ""]
+    out += ["The loop: `list_flows` → `find_blocks` → `make_step` → `validate_flow` → "
+            "`save_flow` → `run_flow` → on a failure `read_run` + `view_screenshot` → "
+            "`read_flow` → fix → `save_flow(replace=true)` → `run_flow`."]
+    return "\n".join(out) + "\n"

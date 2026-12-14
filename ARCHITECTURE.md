@@ -163,8 +163,9 @@ stepper/
 │                              preflight, no browser), build_pipeline, execute
 ├── cli.py · __main__.py       Subcommands: list, actions, run, validate (--json),
 │                              book, blocks, schema, mcp, brightsky
-├── agent_api.py               book, find_blocks, make_step, validate_flow, save_flow
-├── mcp_server.py              The same five functions over MCP (stdio)
+├── agent_api.py               book, find_blocks, make_step, validate_flow, save_flow,
+│                              list_flows, read_flow, run_flow, list_runs, read_run
+├── mcp_server.py              The same over MCP (stdio), plus view_screenshot
 ├── book/                      The Stepper book: chapters/*.md (start-here, rules,
 │                              errors), recipes/*.json; every other chapter generated
 ├── bootstrap/                 discovery, settings, infra (registration, resolver),
@@ -260,8 +261,8 @@ flowchart LR
 | `engine/catalog.py` | `build_catalog()` — blocks, domains, types, conditions; `json_schema()`; `prompt_block()` |
 | `engine/flowcheck.py` | `check_flow()` / `step_issues()` — each problem an `Issue(path, code, message, severity, fix, did_you_mean, see)` |
 | `engine/planner/validator.py` | `PlanValidator` — the gate `run` and `validate` pass through; it reuses `step_issues` and `sub_step_problem` |
-| `agent_api.py` | The five tools an agent builds a flow with |
-| `mcp_server.py` | Those five over MCP; `python -m stepper mcp` |
+| `agent_api.py` | The tools an agent builds a flow with, and runs it and reads its report with |
+| `mcp_server.py` | Those over MCP, plus `view_screenshot`; `python -m stepper mcp` |
 | `book/` | `book(chapter)` — hand-written rules plus generated block, domain, site, type and condition chapters |
 
 What `validate` reports, beyond an unknown action or a missing description:

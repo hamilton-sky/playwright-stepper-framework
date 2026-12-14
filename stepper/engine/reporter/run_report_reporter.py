@@ -52,18 +52,44 @@ class RunReportReporter(ReporterStrategy):
         self._metadata: dict[str, Any] = {}
         self._step_num = 0
 
+    def open(self):
+        """
+        Create this run's report directory now, before the suite starts.
+
+        The run has to know the directory while it is still being prepared:
+        the actions are built with a screenshots folder, and run.log is opened
+        before the first step. Both used to be decided while the directory did
+        not exist yet, so every screenshot went to the site's artifacts folder
+        and run.log was never written — the report held neither.
+        """
+        if self.manager.current_test_dir is None:
+            self.manager.create_test_report_dir(
+                test_name=self.test_name, run_num=self.run_num)
+        return self.manager.current_test_dir
+
+    def discard(self) -> None:
+        """Remove a directory open() made for a run that never started."""
+        test_dir = self.manager.current_test_dir
+        if test_dir is None or self._start_time is not None:
+            return
+        if not any(p.is_file() for p in test_dir.rglob("*")):
+            import shutil
+            shutil.rmtree(test_dir, ignore_errors=True)
+            self.manager.current_test_dir = None
+            self.manager.current_test_id = None
+
     def start_suite(self, name: str):
         """Initialize test report directory."""
+        # A directory open() made for this run is used; a second suite on the
+        # same reporter gets a directory of its own, as it always did.
+        reuse = self._start_time is None and self.manager.current_test_dir is not None
         self._suite_name = name
         self._results.clear()
         self._start_time = datetime.now()
         self._step_num = 0
 
-        # Create test directory
-        test_dir = self.manager.create_test_report_dir(
-            test_name=self.test_name,
-            run_num=self.run_num
-        )
+        test_dir = self.manager.current_test_dir if reuse else \
+            self.manager.create_test_report_dir(test_name=self.test_name, run_num=self.run_num)
         
         logger.info(f"Started test suite: {name} → {test_dir}")
         return test_dir

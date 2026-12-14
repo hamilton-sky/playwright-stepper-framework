@@ -13,7 +13,8 @@ def build_reporters(run_label: str, cfg_browser: str, headless: bool, stepper_ro
         reports_base=str(stepper_root / "reports"),
         test_name=run_label,
         browser=cfg_browser,
-        headless=not headless,
+        # Was `not headless`, so every report's metadata.json said the opposite.
+        headless=headless,
     )
     reporters = [
         ConsoleReporter(),
