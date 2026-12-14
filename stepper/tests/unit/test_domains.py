@@ -21,7 +21,7 @@ from stepper.domains.web.session import (
     register_domain,
 )
 from stepper.domains.web.hooks import CaptchaHook, ScreenshotHook
-from stepper.main import PreparedRun, RunConfig, build_pipeline, build_session
+from stepper.bootstrap.pipeline import PreparedRun, RunConfig, build_pipeline, build_session
 
 
 # ── The registry ──────────────────────────────────────────────────────────────

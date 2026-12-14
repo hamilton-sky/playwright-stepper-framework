@@ -54,7 +54,7 @@ def _step(action) -> StepConfig:
 
 def _cfg():
     """A RunConfig with a primary domain of "web" and no workflow to read."""
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
     return main.RunConfig(task="a plan under test")
 
 
@@ -62,7 +62,7 @@ def _cfg():
 
 def test_a_second_domain_s_conditions_are_available(monkeypatch):
     """The bug: a db-tagged clause in a run whose primary domain is the web."""
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
 
     domains = {
         "web": Domain(name="web", session=NullSession,
@@ -86,7 +86,7 @@ def test_a_second_domain_s_conditions_are_available(monkeypatch):
 
 
 def test_the_core_predicates_survive_the_merge(monkeypatch):
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
     monkeypatch.setattr(main, "get_domain", lambda n: Domain(
         name=n, session=NullSession, conditions=core_conditions))
 
@@ -102,7 +102,7 @@ def test_a_domain_the_plan_never_touches_stays_unknown(monkeypatch):
     Merging every *registered* domain would make a typo resolve into some other
     domain's vocabulary and take the did-you-mean with it.
     """
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
 
     domains = {
         "web": Domain(name="web", session=NullSession, conditions=core_conditions),
@@ -149,7 +149,7 @@ def test_merging_the_same_evaluator_twice_is_fine():
 
 def test_the_real_db_and_web_vocabularies_merge(registered_sites):
     """Not doubles: the vocabularies the shipped web and db domains actually ship."""
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
 
     merged = main.plan_conditions(
         _cfg(), [_step("navigate"), _step("db_query")], registered_sites,
@@ -161,7 +161,7 @@ def test_the_real_db_and_web_vocabularies_merge(registered_sites):
 def _real_registry():
     from stepper.bootstrap.infra import register_all_sites
     from stepper.engine.actions.factory import build_default_registry
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
 
     registry = build_default_registry()
     register_all_sites(registry, main._stepper_root)

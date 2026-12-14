@@ -133,7 +133,7 @@ def test_run_has_a_viewport_flag():
 
 
 def _pipeline(tmp_path, seen):
-    from stepper import main as real_main
+    from stepper.bootstrap import pipeline as real_main
     import os
 
     async def run(**kwargs):

@@ -5,7 +5,7 @@ Tests for the two StepExecutors in stepper/brightsky/executor.py (ticket 13).
   action registry and a real AiHealer, over a page and resolver double. The
   heal loop's two page probes, `DOMSnapshotCascade.capture` and
   `VisualBridge.check`, are monkeypatched, so nothing launches.
-- `PipelineExecutor` drives `stepper.main`'s pipeline; here every pipeline
+- `PipelineExecutor` drives `stepper.bootstrap.pipeline`'s pipeline; here every pipeline
   function is monkeypatched, so these pin the wiring: the RunConfig it asks
   for, the hook it attaches, the order and the cleanup.
 """
@@ -323,8 +323,8 @@ class FakeSessions:
 
 @pytest.fixture
 def pipeline(monkeypatch):
-    """`stepper.main`'s pipeline functions, recorded; `world.raise_in` picks a failure."""
-    from stepper import main
+    """`stepper.bootstrap.pipeline`'s pipeline functions, recorded; `world.raise_in` picks a failure."""
+    from stepper.bootstrap import pipeline as main
 
     world = SimpleNamespace(order=[], cfg=None, workflow=None, resolver=None,
                             sessions=FakeSessions(), runner=FakeRunner(),
@@ -473,7 +473,7 @@ def test_importing_the_executor_does_not_import_the_pipeline():
     import sys
 
     code = ("import sys; import stepper.brightsky.executor; "
-            "print('stepper.main' in sys.modules)")
+            "print('stepper.bootstrap.pipeline' in sys.modules)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                          cwd=str(Path(__file__).resolve().parents[3]), check=True)
     assert out.stdout.strip() == "False"

@@ -13,8 +13,8 @@ import os
 from pathlib import Path
 
 
-from stepper import main
-from stepper.main import _steps_for, apply_heals, find_heal_suggestions
+from stepper.bootstrap import pipeline as main
+from stepper.bootstrap.pipeline import _steps_for, apply_heals, find_heal_suggestions
 
 
 def _write_run(reports: Path, name: str, suggestions: list, mtime: float) -> Path:
@@ -67,7 +67,7 @@ def test_a_suggestion_without_action_or_original_still_matches_on_description():
 
 
 def test_nothing_found_exits_1(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
+    monkeypatch.setattr(main, "_stepper_root", tmp_path)
     workflow = tmp_path / "sites" / "x" / "workflows" / "wf.json"
     workflow.parent.mkdir(parents=True)
     workflow.write_text("[]", encoding="utf-8")
@@ -77,7 +77,7 @@ def test_nothing_found_exits_1(tmp_path, monkeypatch, capsys):
 
 
 def test_applies_only_the_healed_step(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, "__file__", str(tmp_path / "main.py"))
+    monkeypatch.setattr(main, "_stepper_root", tmp_path)
     workflow = tmp_path / "sites" / "x" / "workflows" / "wf.json"
     workflow.parent.mkdir(parents=True)
     workflow.write_text(json.dumps({"steps": [

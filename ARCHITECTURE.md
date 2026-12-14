@@ -168,7 +168,7 @@ stepper/
 ├── book/                      The Stepper book: chapters/*.md (start-here, rules,
 │                              errors), recipes/*.json; every other chapter generated
 ├── bootstrap/                 discovery, settings, infra (registration, resolver),
-│                              reporter wiring
+│                              reporter wiring, pipeline (the run pipeline)
 ├── engine/                    Imports no domain and no site
 │   ├── interfaces.py          ActionStrategy, ResolverStrategy, ReporterStrategy,
 │   │                          StepConfig, StepResult, ExecutionContext
