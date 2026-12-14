@@ -44,9 +44,15 @@ stepper = "stepper.main:main"
 # This used to be `where = [".", "stepper"]` with `engine*`, `bootstrap*` and
 # `sites*` in the include list, which installed three of the most collision-prone
 # names on PyPI straight into site-packages.
+#
+# The wheel is the engine: the domains (web, db, http, mac, noop) and the POM
+# base classes in poms.shared. The example sites (OpenLibrary, SauceDemo,
+# phpTravels, the-internet, Pathly) stay in the repository for CI and the
+# tests, and are not installed: a user's own sites, flows, logins and reports
+# live in their project folder (`stepper init`, stepper/bootstrap/project.py).
 where = ["."]
-include = ["poms*", "stepper*"]
-exclude = ["stepper.tests*"]
+include = ["poms", "poms.shared*", "stepper*"]
+exclude = ["stepper.tests*", "stepper.sites.*"]
 
 [tool.setuptools.package-data]
 # Workflows and site config are data, not code — without this a wheel ships the

@@ -399,6 +399,46 @@ A first real run prints lines like:
 
 ---
 
+## In a project folder
+
+Installed with pip, Stepper is the engine only, and the package is not where
+your code goes. The same site lives in your **project folder** (`stepper init
+<folder>`), as one self-contained directory:
+
+```
+my-tests/sites/myapp/
+├── __init__.py
+├── config.py          # load_settings() — reads MYAPP_* from my-tests/.env
+├── poms/              # your page objects (subclass poms.shared.base_page.BasePage)
+│   ├── __init__.py
+│   └── home_page.py
+├── pages/             # your glue — PageModule + GlueAction, as in steps 4–5
+│   ├── __init__.py
+│   └── home_action.py
+├── register.py
+└── workflows/myapp_smoke.json
+```
+
+Three differences from the in-repo layout:
+
+- **Imports inside the site are relative.** The folder is imported as
+  `stepper_project.sites.myapp`, so `register.py` says
+  `from .pages.home_action import MyAppHomePage`, and the glue imports
+  `from ..poms.home_page import HomePage` and `from ..config import load_settings`.
+  `stepper.*` and `poms.shared.*` import as usual.
+- **Settings and logins come from the project's `.env`**, which Stepper loads
+  before the checkout's. `sites/<name>/config.py` is found ahead of any
+  `poms/<name>/config.py`.
+- **A name the package already uses is not loaded as code.** A project folder
+  called `sites/saucedemo/` with a `register.py` is skipped with a warning; its
+  `workflows/` still count. Pick your own name.
+
+Flows for a built-in domain go in `domains/<name>/workflows/` (for example
+`domains/db/workflows/`). Reports, screenshots and logs land in the project's
+`reports/`, and `save_flow` over MCP writes into the project.
+
+---
+
 ## When it does not work
 
 | Symptom | Cause |

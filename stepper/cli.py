@@ -36,7 +36,7 @@ from stepper.bootstrap import discovery
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
-             "book", "blocks", "schema", "mcp", "runs")
+             "book", "blocks", "schema", "mcp", "runs", "init")
 
 
 class CommandError(Exception):
@@ -383,6 +383,47 @@ def cmd_runs(args, pipeline) -> int:
     return 0
 
 
+def _ensure_project(project) -> bool:
+    """
+    An installed Stepper about to write needs a project folder. Offer to make
+    one here, at a terminal; elsewhere (CI, an MCP client) say how instead.
+    """
+    try:
+        project.require_project()
+        return True
+    except project.NoProject as exc:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            print(f"error: {exc}", file=sys.stderr)
+            return False
+    here = Path.cwd()
+    print("Stepper keeps your logins, flows, reports and screenshots in a project "
+          "folder, not inside the installed package.")
+    answer = input(f"Make one here ({here})? [Y/n, or type another folder] ").strip()
+    if answer.lower() in ("n", "no"):
+        print(f"Nothing made. `stepper init <folder>` makes one; set "
+              f"{project.ENV_VAR} to use it from anywhere.", file=sys.stderr)
+        return False
+    folder = Path(answer).expanduser() if answer and answer.lower() not in ("y", "yes") else here
+    folder, made = project.init_project(folder)
+    os.environ[project.ENV_VAR] = str(folder)
+    _out(f"Project folder: {folder}  (made: {', '.join(made) or 'nothing new'})")
+    _out(f"Put your logins in {folder / '.env'}.")
+    return True
+
+
+def cmd_init(args, pipeline) -> int:
+    from stepper.bootstrap import project
+    folder, made = project.init_project(Path(args.folder or "."))
+    _out(f"Stepper project: {folder}")
+    for name in made:
+        _out(f"  + {name}")
+    if not made:
+        _out("  (already a project; nothing changed)")
+    _out(f"\nNext: put your logins in {folder / '.env'}, then run stepper from "
+         f"inside {folder} (or set {project.ENV_VAR}={folder}).")
+    return 0
+
+
 def cmd_mcp(args, pipeline) -> int:
     from stepper.mcp_server import main as serve
     return serve()
@@ -662,7 +703,17 @@ def build_parser() -> argparse.ArgumentParser:
     diagnostics = run_p.add_argument_group("Diagnostics")
     diagnostics.add_argument("--shadow", action="store_true",
                              help="Run every resolver strategy in the background and log drift")
-    run_p.set_defaults(func=cmd_run, quiet=False)
+    run_p.set_defaults(func=cmd_run, quiet=False, needs_project=True)
+
+    # ── init ──────────────────────────────────────────────────────────────────
+    init_p = sub.add_parser(
+        "init", help="Make a project folder for your logins, flows and reports",
+        description="Make (or complete) a Stepper project folder: stepper.toml, a .env "
+                    "for logins, sites/ and domains/ for your flows and apps, reports/ "
+                    "and artifacts/. Never overwrites a file.",
+    )
+    init_p.add_argument("folder", nargs="?", help="Where (default: here)")
+    init_p.set_defaults(func=cmd_init, quiet=True)
 
     # ── list ──────────────────────────────────────────────────────────────────
     list_p = sub.add_parser(
@@ -877,10 +928,14 @@ def run_cli(pipeline, argv: list[str] | None = None) -> int:
     # class is not part of the injected pipeline's surface, and every test
     # double would otherwise have to carry one.
     from stepper.engine.domain import DomainNotReadyError
+    from stepper.bootstrap import project
+
+    if getattr(args, "needs_project", False) and not _ensure_project(project):
+        return 1
 
     try:
         return args.func(args, pipeline)
-    except (CommandError, DomainNotReadyError) as exc:
+    except (CommandError, DomainNotReadyError, project.NoProject) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

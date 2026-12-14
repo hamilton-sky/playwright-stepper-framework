@@ -35,6 +35,7 @@ if _repo_root not in sys.path:
 from stepper.bootstrap.settings  import load_env, load_run_settings  # noqa: F401  (load_env: cli.py calls pipeline.load_env)
 from stepper.bootstrap.infra     import build_resolver, register_all_sites
 from stepper.bootstrap.discovery import SHARED, component_dir, components, site_of
+from stepper.bootstrap.project   import artifacts_dir
 from stepper.bootstrap.reporting import build_reporters, serve_allure
 import stepper.domains.web.session  # noqa: F401  (importing it registers the "web" domain)
 from stepper.engine.domain       import DomainNotReadyError, domain_names, get_domain
@@ -164,7 +165,7 @@ class RunConfig:
 
     def artifact_path(self, filename: str) -> Path:
         """Path inside this run's own site artifacts directory."""
-        return component_dir(_stepper_root, self.site) / "artifacts" / filename
+        return artifacts_dir(self.site, component_dir(_stepper_root, self.site)) / filename
 
     @property
     def storage_state_path(self) -> Path | None:

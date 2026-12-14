@@ -28,8 +28,16 @@ class RunSettings(NamedTuple):
 
 
 def load_env() -> None:
+    """
+    The project folder's .env first (the user's logins), then the checkout's.
+    Neither overrides a variable already set in the environment.
+    """
     from dotenv import load_dotenv
+    from stepper.bootstrap.project import find_project
     here = Path(__file__).resolve().parent.parent  # stepper/
+    home = find_project()
+    if home is not None and (home / ".env").exists():
+        load_dotenv(dotenv_path=home / ".env", override=False)
     for candidate in (here.parent / ".env", here / ".env"):
         if candidate.exists():
             load_dotenv(dotenv_path=candidate, override=False)
@@ -48,6 +56,13 @@ def site_config_module(site: str) -> str | None:
     """
     if not site:
         return None
+    # A project site keeps its config beside its code: sites/<name>/config.py.
+    from stepper.bootstrap.discovery import components
+    from stepper.bootstrap.project import PACKAGE_ROOT
+    for comp in components(PACKAGE_ROOT):
+        if comp.in_project and comp.code and comp.name == site \
+                and (comp.path / "config.py").is_file():
+            return f"{comp.package}.config"
     for candidate in sorted(_POMS_DIR.glob("*/config.py")):
         package = candidate.parent.name
         if package in _NOT_A_SITE:

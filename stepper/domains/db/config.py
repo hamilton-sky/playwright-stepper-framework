@@ -25,6 +25,17 @@ from poms.shared.config import load_config_data, resolve_path
 _THIS_DIR = Path(__file__).resolve().parent          # stepper/domains/db/
 
 
+def _data_dir() -> Path:
+    """
+    What a relative db_path resolves against: the user's project folder when
+    there is one (bootstrap/project.py), so the default database is
+    <project>/artifacts/stepper.db and never a file inside the package; this
+    domain's folder in a checkout without one.
+    """
+    from stepper.bootstrap.project import find_project
+    return find_project() or _THIS_DIR
+
+
 @dataclass(frozen=True)
 class Settings:
     #: The SQLite file. ":memory:" is accepted but close to useless here — each
@@ -55,6 +66,6 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     )
     raw = data["db_path"]
     return Settings(
-        db_path=raw if raw == ":memory:" else resolve_path(raw, _THIS_DIR),
+        db_path=raw if raw == ":memory:" else resolve_path(raw, _data_dir()),
         timeout_s=int(data["timeout_s"]),
     )

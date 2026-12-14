@@ -27,6 +27,12 @@ logger = logging.getLogger(__name__)
 _stepper_root = Path(__file__).resolve().parent.parent.parent
 
 
+def _data_root() -> Path:
+    """The project folder when there is one, else the package (bootstrap/project.py)."""
+    from stepper.bootstrap.project import data_root
+    return data_root()
+
+
 class MeasurePerformanceAction(ActionStrategy):
     """
     Bonus: navigate to URL and measure web performance metrics.
@@ -49,7 +55,8 @@ class MeasurePerformanceAction(ActionStrategy):
         # Path only — the directory is created when a run actually writes to it.
         # build_default_registry() constructs every action, so a mkdir here made
         # read-only commands like `list` and `actions` create directories.
-        self._default_output = _stepper_root / "artifacts" / "performance.json"
+        # Resolved per run (project folder, else the package), not here.
+        self._default_output = Path("artifacts") / "performance.json"
 
     async def _execute(self, page, step: StepConfig, resolver,
                        context: ExecutionContext, behaviour=None) -> StepResult:
@@ -74,7 +81,7 @@ class MeasurePerformanceAction(ActionStrategy):
             logger.warning(f"Performance threshold exceeded: {metrics['load_time_ms']}ms > {threshold}ms")
 
         raw_path = Path(step.extra.get("output_path", "artifacts/performance.json"))
-        output_path = raw_path if raw_path.is_absolute() else _stepper_root / raw_path
+        output_path = raw_path if raw_path.is_absolute() else _data_root() / raw_path
         output_path.parent.mkdir(parents=True, exist_ok=True)
         with open(output_path, "w") as f:
             json.dump(report, f, indent=2)
@@ -137,7 +144,7 @@ class VisualCompareAction(ActionStrategy):
 
     def __init__(self):
         # Path only; created on first write. See MeasurePerformanceAction.
-        self._baselines_dir = _stepper_root / "artifacts" / "baselines"
+        self._baselines_dir = None      # resolved per run: _data_root()/artifacts/baselines
 
     async def _execute(self, page, step: StepConfig, resolver,
                        context: ExecutionContext, behaviour=None) -> StepResult:
@@ -156,6 +163,8 @@ class VisualCompareAction(ActionStrategy):
         full_page  = bool(step.extra.get("full_page", False))
         do_update  = bool(step.extra.get("update", False))
 
+        if self._baselines_dir is None:
+            self._baselines_dir = _data_root() / "artifacts" / "baselines"
         baseline_path = self._baselines_dir / f"{snapshot_name}.png"
         diff_path     = self._baselines_dir / f"{snapshot_name}.diff.png"
 

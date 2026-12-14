@@ -317,7 +317,17 @@ def save_flow(flow, name: str, component: str | None = None, *,
         return {"saved": False, "error": f"no component '{component}'",
                 "components": sorted({c.name for c in discovery.components(root)})}
 
-    target = Path(folder) / "workflows" / f"{name}.json"
+    # A new flow belongs to the user: it goes to their project folder, beside
+    # the component it uses (bootstrap/project.py), never into the package.
+    from stepper.bootstrap import project
+    if project.uses_package_root(root):
+        try:
+            kind = next(c.root for c in discovery.components(root) if c.name == component)
+            target = project.flows_dir(kind, component) / f"{name}.json"
+        except project.NoProject as exc:
+            return {"saved": False, "error": str(exc)}
+    else:
+        target = Path(folder) / "workflows" / f"{name}.json"
     others = [p for p in discovery.workflow_files(root, name) if p.resolve() != target.resolve()]
     if others:
         return {"saved": False,
@@ -338,7 +348,7 @@ def save_flow(flow, name: str, component: str | None = None, *,
     target.write_text(json.dumps(ordered, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return {"saved": True, "path": str(target), "component": component,
             "domains": result["domains"], "warnings": result["warnings"],
-            "run": f"python stepper/main.py run {name}"}
+            "run": f"stepper run {name}  (or run_flow)"}
 
 
 # ── flows on disk ─────────────────────────────────────────────────────────────
@@ -516,12 +526,17 @@ _ENV_KEY = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 
 
 def _reports(root: Path) -> Path:
-    return root / "reports"
+    from stepper.bootstrap.project import reports_dir
+    return reports_dir(root)
 
 
 def _run_dirs(root: Path) -> list[Path]:
-    """Every run folder, newest first (the names sort by time)."""
-    base = _reports(root)
+    """Every run folder, newest first (the names sort by time). None without a project."""
+    from stepper.bootstrap.project import NoProject
+    try:
+        base = _reports(root)
+    except NoProject:
+        return []
     if not base.is_dir():
         return []
     return sorted((p for p in base.iterdir() if p.is_dir() and _RUN_ID.match(p.name)),
@@ -575,7 +590,12 @@ def list_runs(flow: str | None = None, status: str | None = None, limit: int = 2
     healed, incomplete), step counts, duration, screenshot count. Narrow with
     `flow` (a workflow name) or `status`.
     """
+    from stepper.bootstrap.project import NoProject
     root = stepper_root or _STEPPER_ROOT
+    try:
+        reports = _reports(root)
+    except NoProject as exc:
+        return {"runs": [], "error": str(exc)}
     limit = max(1, min(int(limit or 20), 200))
     rows = []
     for run in _run_dirs(root):
@@ -587,14 +607,18 @@ def list_runs(flow: str | None = None, status: str | None = None, limit: int = 2
         rows.append(row)
         if len(rows) >= limit:
             break
-    return {"runs": rows, "reports_dir": str(_reports(root))}
+    return {"runs": rows, "reports_dir": str(reports)}
 
 
 def _run_dir(run_id: str, root: Path) -> tuple[Path | None, dict | None]:
+    from stepper.bootstrap.project import NoProject
     if not isinstance(run_id, str) or not _RUN_ID.match(run_id):
         return None, {"error": "run_id must be a run folder name such as "
                                "'2026-12-14_15-28-03_sd_happy_path_001' (list_runs gives them)"}
-    path = _reports(root) / run_id
+    try:
+        path = _reports(root) / run_id
+    except NoProject as exc:
+        return None, {"error": str(exc)}
     if not path.is_dir():
         return None, {"error": f"no run '{run_id}'"}
     return path, None
@@ -719,7 +743,16 @@ def run_flow(name: str, variables: dict | None = None, *, heal: int = 0,
     if show:
         cmd.append("--show")
 
+    from stepper.bootstrap import project
     child_env = dict(os.environ)
+    home = project.find_project() if project.uses_package_root(root) else None
+    if home is not None:
+        child_env[project.ENV_VAR] = str(home)        # the child writes where we read
+    if project.is_source_checkout():
+        # The child starts in the project folder; a checkout that was never
+        # pip-installed is importable only from its own root.
+        child_env["PYTHONPATH"] = os.pathsep.join(
+            p for p in (str(project.PACKAGE_ROOT.parent), child_env.get("PYTHONPATH")) if p)
     for key, value in (env or {}).items():
         if not _ENV_KEY.match(str(key)) or _ENV_DENIED.match(str(key)):
             return {"ran": False, "error": f"env may not set '{key}'"}
@@ -729,7 +762,8 @@ def run_flow(name: str, variables: dict | None = None, *, heal: int = 0,
     timeout_s = max(5, min(int(timeout_s or 600), 3600))
     before = {p.name for p in _run_dirs(root)}
     try:
-        proc = subprocess.run(cmd, cwd=str(root.parent), env=child_env, capture_output=True,
+        proc = subprocess.run(cmd, cwd=str(home or root.parent), env=child_env,
+                              capture_output=True,
                               text=True, encoding="utf-8", errors="replace",
                               timeout=timeout_s)
         code, output, timed_out = proc.returncode, proc.stdout + proc.stderr, False
