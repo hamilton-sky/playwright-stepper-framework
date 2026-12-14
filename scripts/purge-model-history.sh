@@ -7,7 +7,7 @@
 #   this repository. It has since been removed from the working tree, so new
 #   commits no longer carry it — but every commit made before that removal
 #   still does. `git clone` walks the whole history, so a fresh clone still
-#   pays ~85MB for a file `python stepper/download_models.py` fetches on demand.
+#   pays ~85MB for a file `python scripts/download_models.py` fetches on demand.
 #
 #   Removing it from history is the only way to get that back, and it rewrites
 #   every commit hash from the model's first appearance onward.

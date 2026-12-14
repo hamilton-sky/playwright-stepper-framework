@@ -84,11 +84,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: stepper/models
-          key: models-${{ hashFiles('stepper/download_models.py') }}
+          key: models-${{ hashFiles('scripts/download_models.py') }}
 
       - name: Download ML models
         if: steps.secrets.outputs.available == 'true'
-        run: python stepper/download_models.py
+        run: python scripts/download_models.py
 
       # Headless by default (no --show).
       - name: Verify the queue

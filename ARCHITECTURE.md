@@ -214,7 +214,6 @@ stepper/
 │   ├── fixtures/              Local stand-in served on loopback (where present)
 │   └── register.py            Wires the site's PageModules into the registry
 ├── brightsky/                 BrightSky verification adapter
-├── download_models.py         Pre-caches the ML models into stepper/models/
 └── tests/unit/                Fast, mocked, no browser
 
 The pre-#48 import paths — `stepper.sites.{db,http,mac,_noop}`,

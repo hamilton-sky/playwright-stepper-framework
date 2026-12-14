@@ -83,7 +83,9 @@ playwright-stepper-framework/
 │   ├── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
 │   ├── mac-domain.md                 # The mac domain
 │   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
-├── scripts/purge-model-history.sh    # Strip the old vendored model from git history
+├── scripts/
+│   ├── download_models.py            # Pre-cache the ML models into stepper/models/
+│   └── purge-model-history.sh        # Strip the old vendored model from git history
 ├── .github/workflows/                # CI
 ├── pyproject.toml                    # Package + pytest config (unit suite is the default)
 ├── requirements.txt
