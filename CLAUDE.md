@@ -22,7 +22,7 @@ playwright-stepper-framework/
 ├── stepper/                          # The Automation Engine
 │   ├── main.py                       # Entry point + the run pipeline
 │   ├── __main__.py · cli.py          # `python -m stepper`, subcommands (list, actions, run, validate,
-│   │                                 #   book, blocks, schema, mcp, runs)
+│   │                                 #   book, blocks, schema, mcp, runs, init)
 │   ├── agent_api.py                  # book, find_blocks, make_step, validate_flow, save_flow,
 │   │                                 #   list_flows, read_flow, run_flow, list_runs, read_run
 │   ├── mcp_server.py                 # the same over MCP (stdio), plus view_screenshot
@@ -31,6 +31,8 @@ playwright-stepper-framework/
 │   ├── bootstrap/                    # Startup wiring
 │   │   ├── discovery.py              # where domains, sites and workflows live — the only place
 │   │   ├── infra.py                  # register_all_sites, build_resolver
+│   │   ├── project.py                # the user's project folder (stepper init, STEPPER_HOME):
+│   │   │                             #   .env, sites/, reports/, artifacts/ — outside the package
 │   │   ├── settings.py · reporting.py
 │   ├── engine/                       # Core framework — imports no domain and no site
 │   │   ├── interfaces.py             # ActionStrategy, StepConfig, StepResult, ExecutionContext
@@ -221,6 +223,11 @@ STEPPER_ELECTRON_CDP_PORT=9222 python stepper/main.py run <workflow>
 # requirements.txt pins the matching version; this is the escape hatch.
 BROWSER_EXECUTABLE_PATH=/opt/pw-browsers/chromium python stepper/main.py run ol_smoke_test
 ```
+
+Installed from the wheel, Stepper is the engine only — `stepper.sites.*` is
+not packaged (`pyproject.toml`), and the user's data lives in a project folder
+(`stepper init <folder>`, found via `STEPPER_HOME` or a `stepper.toml` at or
+above cwd). A source checkout with no project keeps writing to `stepper/reports/`.
 
 All three entry points land in the same `main()`:
 

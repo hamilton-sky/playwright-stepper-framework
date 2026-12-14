@@ -33,10 +33,16 @@ class Component:
     root: str            # "domains" or "sites"
     name: str            # "saucedemo", "noop"
     path: Path           # .../stepper/sites/saucedemo
+    base: str = "stepper"   # "stepper_project" for one in the user's project folder
+    code: bool = True       # False: a project overlay of a shipped name, flows only
 
     @property
     def package(self) -> str:
-        return f"stepper.{self.root}.{self.name}"
+        return f"{self.base}.{self.root}.{self.name}"
+
+    @property
+    def in_project(self) -> bool:
+        return self.base != "stepper"
 
     @property
     def register_module(self) -> str:
@@ -44,7 +50,7 @@ class Component:
 
     @property
     def has_register(self) -> bool:
-        return (self.path / "register.py").is_file()
+        return self.code and (self.path / "register.py").is_file()
 
     @property
     def action_files(self) -> list[Path]:
@@ -58,16 +64,43 @@ class Component:
         return files
 
 
-def components(stepper_root: Path) -> list[Component]:
-    """Every site and domain folder, sorted within each root."""
+def _scan(top: Path, base: str) -> list[Component]:
     found: list[Component] = []
     for root in COMPONENT_ROOTS:
-        base = stepper_root / root
-        if not base.is_dir():
+        folder = top / root
+        if not folder.is_dir():
             continue
-        for path in sorted(p for p in base.iterdir() if p.is_dir()):
+        for path in sorted(p for p in folder.iterdir() if p.is_dir()):
             if (path / "register.py").is_file() or (path / "workflows").is_dir():
-                found.append(Component(root=root, name=path.name, path=path))
+                found.append(Component(root=root, name=path.name, path=path, base=base))
+    return found
+
+
+def components(stepper_root: Path) -> list[Component]:
+    """
+    Every site and domain folder, sorted within each root: the package's, then
+    the project folder's (see bootstrap/project.py). A project folder named
+    like a shipped one (sites/saucedemo/workflows/) adds flows to it; only a
+    new name may bring its own register.py.
+    """
+    from stepper.bootstrap import project
+
+    found = _scan(stepper_root, "stepper")
+    if project.uses_package_root(stepper_root):
+        home = project.mount()
+        if home is not None:
+            shipped = {c.name for c in found}
+            for comp in _scan(home, project.PROJECT_PACKAGE):
+                if comp.name in shipped:
+                    if comp.has_register:
+                        import logging
+                        logging.getLogger(__name__).warning(
+                            "%s: a project folder may not reuse the shipped name %r for "
+                            "its own code; its workflows are used, its register.py is not",
+                            comp.path, comp.name)
+                    comp = Component(root=comp.root, name=comp.name, path=comp.path,
+                                     base=comp.base, code=False)
+                found.append(comp)
     return found
 
 
@@ -108,7 +141,14 @@ def site_of(workflow_path: str | None) -> str:
     """
     if not workflow_path:
         return SHARED
-    parts = Path(workflow_path).resolve().parts
+    from stepper.bootstrap import project
+    resolved = Path(workflow_path).resolve()
+    home = project.find_project()
+    if home is not None and resolved.is_relative_to(home):
+        rel = resolved.relative_to(home).parts
+        if len(rel) >= 3 and rel[0] in COMPONENT_ROOTS:
+            return rel[1]
+    parts = resolved.parts
     for i in range(len(parts) - 2, 0, -1):
         if parts[i] in COMPONENT_ROOTS and parts[i - 1] == "stepper":
             return parts[i + 1]
