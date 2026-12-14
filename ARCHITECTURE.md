@@ -104,7 +104,7 @@ are not domains: they are *sites* on the `web` domain and live under
 every `sites/*/register.py`, through `bootstrap/discovery.py`, so **no central
 file lists the domains** and adding one edits nothing outside its own directory.
 (`web` is the exception with no `register.py`: importing
-`stepper/domains/web/session.py`, which `main.py` does, registers it.)
+`stepper/domains/web/session.py`, which `bootstrap/pipeline.py` does, registers it.)
 
 ```python
 # stepper/domains/db/register.py
@@ -159,8 +159,9 @@ poms/                          POM layer — no dependency on stepper/
 │   └── pages/                 One class per page; selectors live here and nowhere else
 
 stepper/
-├── main.py                    Entry — RunConfig, prepare_run (plan + validate +
-│                              preflight, no browser), build_pipeline, execute
+├── main.py                    Entry point; the pipeline is in bootstrap/pipeline.py:
+│                              RunConfig, prepare_run (plan + validate + preflight,
+│                              no browser), build_pipeline, execute
 ├── cli.py · __main__.py       Subcommands: list, actions, run, validate (--json),
 │                              book, blocks, schema, mcp, brightsky
 ├── agent_api.py               book, find_blocks, make_step, validate_flow, save_flow
