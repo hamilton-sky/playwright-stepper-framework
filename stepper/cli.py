@@ -428,7 +428,18 @@ def cmd_init(args, pipeline) -> int:
 
 def cmd_mcp(args, pipeline) -> int:
     from stepper.mcp_server import main as serve
-    return serve()
+    allow = None
+    if args.allow_domains is not None:
+        allow = [d.strip() for d in args.allow_domains.split(",") if d.strip()]
+    if allow is not None and not args.job:
+        raise CommandError("--allow-domains only applies with --job")
+    if allow:
+        from stepper.agent_api import _catalog
+        unknown = [d for d in allow if d not in _catalog()["domains"]]
+        if unknown:
+            raise CommandError(f"no domain {', '.join(map(repr, unknown))}; known: "
+                               f"{', '.join(_catalog()['domains'])}")
+    return serve(job=args.job, allow_domains=allow)
 
 
 def cmd_heal_apply(args, pipeline) -> int:
@@ -807,6 +818,13 @@ def build_parser() -> argparse.ArgumentParser:
         description="book, find_blocks, make_step, validate_flow, save_flow. "
                     "Needs the mcp extra.",
     )
+    mcp_p.add_argument("--job", action="store_true",
+                       help="Serve a job runner (a queue worker): a run that did not start "
+                            "or timed out is a tool error, env from the caller is refused, "
+                            "and the answer lists report.zip and screenshots as artifacts")
+    mcp_p.add_argument("--allow-domains", metavar="LIST",
+                       help="With --job: the domains a run may open, comma-separated "
+                            "(default web,http,db,noop — every domain but mac)")
     mcp_p.set_defaults(func=cmd_mcp, quiet=True)
 
     # ── heal ──────────────────────────────────────────────────────────────────

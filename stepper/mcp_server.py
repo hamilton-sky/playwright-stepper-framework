@@ -13,9 +13,27 @@ an agent can build, run, read why it failed, and fix without leaving MCP. Add it
 
 Needs the `mcp` package (the `mcp` extra). Works with mcp 1.x (FastMCP) and
 2.x (MCPServer).
+
+    python -m stepper mcp --job [--allow-domains web,http]
+
+serves the same tools for a job runner (a queue worker such as Jobatarium's,
+which starts this server per job and calls one tool). Only run_flow differs:
+
+- a run that never started, or ran past its timeout, is a tool error, so the
+  job fails and the queue retries it. A run that finished with failed steps is
+  an answer, not an error: the job did its work and the report says what broke.
+- `env` from the caller is refused: base URLs, credentials and STEPPER_HOME
+  belong in the worker's own config, which starts this server.
+- a flow that opens a domain outside --allow-domains is refused before it
+  starts. The default leaves out mac, whose actions run scripts on the machine.
+- the answer adds `artifacts` (report.zip and each screenshot, by path) and a
+  `name` on each step, for a worker that uploads files and logs step lines.
 """
 
 from __future__ import annotations
+
+import json
+from typing import Any
 
 from stepper import agent_api
 
@@ -41,15 +59,70 @@ def read_flow(name: str) -> dict:
     return agent_api.read_flow(name)
 
 
-async def run_flow(name: str, variables: dict | None = None, heal: int = 0,
-                   viewport: str | None = None, heal_cache: bool = True,
+async def run_flow(name: str, variables: dict | None = None, flow: dict | list | str | None = None,
+                   heal: int = 0, viewport: str | None = None, heal_cache: bool = True,
                    env: dict | None = None, timeout_s: int = 600) -> dict:
     # A run takes seconds to minutes; waiting for it in a worker thread keeps
     # the server answering the client meanwhile.
     import anyio
     return await anyio.to_thread.run_sync(lambda: agent_api.run_flow(
-        name, variables, heal=heal, viewport=viewport, heal_cache=heal_cache,
+        name, variables, flow=flow, heal=heal, viewport=viewport, heal_cache=heal_cache,
         env=env, timeout_s=timeout_s))
+
+
+#: What `--job` allows when --allow-domains is not given: every domain but mac.
+JOB_DOMAINS = ("web", "http", "db", "noop")
+
+
+def _tool_error():
+    try:
+        from mcp.server.mcpserver.exceptions import ToolError      # mcp >= 2
+    except ImportError:
+        from mcp.server.fastmcp.exceptions import ToolError        # mcp 1.x
+    return ToolError
+
+
+class JobRefused(Exception):
+    """A job-mode run_flow that did not run; the server answers it as a tool error."""
+
+
+def job_run_flow(allow_domains):
+    """run_flow as a job runner gets it (see the module docstring)."""
+    allowed = tuple(allow_domains)
+
+    async def run_flow(name: str, variables: dict | None = None,
+                       flow: dict | list | str | None = None, heal: int = 0,
+                       viewport: str | None = None, timeout_s: int = 600,
+                       env: dict | None = None) -> dict[str, Any]:
+        # dict[str, Any], not dict: the server then sends the report as
+        # structuredContent too, which a worker reads without parsing text.
+        if env:
+            raise _tool_error()("env is not accepted from a job; set it in the worker's "
+                             "config for this server")
+        import anyio
+        report = await anyio.to_thread.run_sync(lambda: agent_api.run_flow(
+            name, variables, flow=flow, heal=heal, viewport=viewport, timeout_s=timeout_s,
+            allow_domains=allowed, bundle=True))
+        try:
+            return job_answer(report)
+        except JobRefused as exc:
+            # A ToolError's message reaches the client; any other exception
+            # becomes "Error executing tool", which tells a job log nothing.
+            raise _tool_error()(str(exc)) from None
+
+    return run_flow
+
+
+def job_answer(report: dict) -> dict:
+    """The report, or a JobRefused when the run did not start or did not finish."""
+    if not report.get("ran") or report.get("timed_out"):
+        detail = {k: report[k] for k in ("errors", "output_tail", "did_you_mean", "run_id")
+                  if report.get(k)}
+        raise JobRefused(f"{report.get('error', 'the run did not finish')}"
+                         + (f" {json.dumps(detail)}" if detail else ""))
+    for step in report.get("steps", []):
+        step.setdefault("name", step.get("description") or step.get("action"))
+    return report
 
 
 def list_runs(flow: str | None = None, status: str | None = None, limit: int = 20) -> dict:
@@ -122,7 +195,9 @@ TOOLS = {
                  "Run a saved workflow in its own process and wait for it. Answers with "
                  "the run's report: status, failures first (step, error, screenshots), "
                  "every step, screenshot names, the end of run.log. Use when: a flow is "
-                 "saved and you need to know whether it works. variables fill the flow's "
+                 "saved and you need to know whether it works, or to try a flow without "
+                 "saving it: pass its JSON as flow (validated first, run once, filed "
+                 "under name). variables fill the flow's "
                  "{{name}} values; env sets what the domains read (STEPPER_HTTP_BASE_URL, "
                  "SAUCEDEMO_BASE_URL, TI_BASE_URL, BROWSER_EXECUTABLE_PATH, ...); heal "
                  "(0-5) lets the healer repair a broken selector. Pitfalls: ran false "
@@ -146,7 +221,7 @@ TOOLS = {
 }
 
 
-def build_server():
+def build_server(job: bool = False, allow_domains=None):
     try:
         from mcp.server.mcpserver import MCPServer as Server       # mcp >= 2
     except ImportError:
@@ -158,12 +233,20 @@ def build_server():
 
     server = Server(name="stepper", instructions=INSTRUCTIONS)
     for name, (fn, description) in TOOLS.items():
+        if job and name == "run_flow":
+            fn = job_run_flow(JOB_DOMAINS if allow_domains is None else allow_domains)
+            description += JOB_NOTE
         server.tool(name=name, description=description)(fn)
     return server
 
 
-def main() -> int:
-    build_server().run("stdio")
+JOB_NOTE = (" Job mode: a run that never started or timed out is an error; env is "
+            "refused; only the allowed domains run; the answer adds artifacts "
+            "(report.zip and screenshots, by path).")
+
+
+def main(job: bool = False, allow_domains=None) -> int:
+    build_server(job, allow_domains).run("stdio")
     return 0
 
 

@@ -703,10 +703,11 @@ def screenshot(run_id: str, name: str, *, stepper_root: Path | None = None) -> d
     return {"path": str(path), "bytes": path.stat().st_size}
 
 
-def run_flow(name: str, variables: dict | None = None, *, heal: int = 0,
+def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int = 0,
              viewport: str | None = None, show: bool = False, heal_cache: bool = True,
              env: dict | None = None, timeout_s: int = 600,
-             stepper_root: Path | None = None) -> dict:
+             allow_domains: list[str] | tuple[str, ...] | None = None,
+             bundle: bool = False, stepper_root: Path | None = None) -> dict:
     """
     Run a saved workflow and wait for it; answers with what read_run gives for
     the new run, plus the exit code. The run is a separate process (`stepper
@@ -717,17 +718,92 @@ def run_flow(name: str, variables: dict | None = None, *, heal: int = 0,
     variables the domains read (STEPPER_HTTP_BASE_URL, SAUCEDEMO_BASE_URL, ...).
     A flow whose domain is not ready here is refused before anything opens,
     and the answer says what is missing.
+
+    `flow` runs a flow that is not saved: its JSON is validated, written to a
+    temporary `<name>.json` and run from there, and the report is filed under
+    `name` like any other run. Nothing is added to workflows/.
+
+    `allow_domains` refuses a flow that opens any other domain, before
+    anything starts — how a job server keeps the mac domain (scripts on the
+    machine) out of reach. `bundle` zips the report folder to report.zip and
+    adds `artifacts`: that zip and every screenshot, by absolute path, for a
+    caller that uploads files.
     """
+    import os
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+
+    root = stepper_root or _STEPPER_ROOT
+    scratch = None
+    if flow is not None:
+        if not isinstance(name, str) or not _NAME.match(name):
+            return {"ran": False, "error": "name must be lower_snake_case, 2-64 characters, "
+                                           "starting with a letter; the run is filed under it"}
+        data, bad = _parse(flow)
+        if bad:
+            return {"ran": False, "error": bad}
+        if isinstance(data, list):
+            data = {"steps": data}
+        check = validate_flow(data)
+        if not check["ok"]:
+            return {"ran": False, "error": "the flow has errors; fix them and run again",
+                    "errors": check["errors"], "warnings": check["warnings"]}
+        domains = check["domains"]
+        scratch = Path(tempfile.mkdtemp(prefix="stepper-flow-"))
+        path = scratch / f"{name}.json"
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    else:
+        path, err = _find_flow(name, root)
+        if err:
+            return {"ran": False, **err}
+        domains = _domains(_load(path) or {}) if allow_domains is not None else []
+
+    try:
+        if allow_domains is not None:
+            refused = [d for d in domains if d not in allow_domains]
+            if refused:
+                return {"ran": False,
+                        "error": f"this server does not run the {', '.join(refused)} "
+                                 f"domain{'s' if len(refused) > 1 else ''}; it allows "
+                                 f"{', '.join(allow_domains) or 'none'}",
+                        "domains": domains}
+        report = _run_flow_process(name, str(path) if scratch else name, root,
+                                   variables=variables, heal=heal, viewport=viewport,
+                                   show=show, heal_cache=heal_cache, env=env,
+                                   timeout_s=timeout_s)
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
+    if bundle and report.get("ran"):
+        report["artifacts"] = _bundle(Path(report["report_dir"]))
+    return report
+
+
+def _bundle(run: Path) -> list[dict]:
+    """Zip a run's report folder to report.zip; that zip and each screenshot."""
+    import zipfile
+
+    archive = run / "report.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+        for item in sorted(run.rglob("*")):
+            if item.is_file() and item != archive and not item.is_symlink():
+                zf.write(item, item.relative_to(run).as_posix())
+    files = [archive] + sorted((run / "screenshots").glob("*.png"))
+    return [{"path": str(f), "name": f.name,
+             "content_type": "application/zip" if f.suffix == ".zip" else "image/png",
+             "bytes": f.stat().st_size} for f in files if f.is_file()]
+
+
+def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, viewport,
+                      show, heal_cache, env, timeout_s) -> dict:
+    """Start `stepper run <target>` and answer with the report filed under `name`."""
     import os
     import subprocess
     import sys
 
-    root = stepper_root or _STEPPER_ROOT
-    path, err = _find_flow(name, root)
-    if err:
-        return {"ran": False, **err}
-
-    cmd = [sys.executable, "-m", "stepper", "run", name]
+    cmd = [sys.executable, "-m", "stepper", "run", target]
     if variables:
         if not isinstance(variables, dict):
             return {"ran": False, "error": "variables must be an object, e.g. {\"query\": \"Dune\"}"}
