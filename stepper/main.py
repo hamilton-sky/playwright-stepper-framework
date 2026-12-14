@@ -270,6 +270,11 @@ def resolve_screenshots_dir(cfg: RunConfig, test_reporter) -> Path:
     The fallback used to be hardcoded to openlibrary, so a SauceDemo run without
     a test reporter wrote its screenshots into another site's directory.
     """
+    if test_reporter is not None and hasattr(test_reporter, "open"):
+        # Make the run's report folder now. It used to appear only when the
+        # suite started, after this ran, so this always took the fallback and
+        # no screenshot ever reached the report.
+        test_reporter.open()
     if test_reporter and test_reporter.manager.current_test_dir:
         return test_reporter.manager.get_screenshots_dir()
     return cfg.artifact_path("screenshots")
@@ -533,21 +538,28 @@ def prepare_run(cfg: RunConfig, resolver=None) -> PreparedRun:
         cfg.run_label, settings.browser, cfg.headless, _stepper_root
     )
 
-    screenshots_dir = resolve_screenshots_dir(cfg, test_reporter)
-    screenshots_dir.mkdir(parents=True, exist_ok=True)
+    # The report directory is made here (resolve_screenshots_dir), so a run
+    # refused below must not leave an empty one behind for list_runs to show.
+    try:
+        screenshots_dir = resolve_screenshots_dir(cfg, test_reporter)
+        screenshots_dir.mkdir(parents=True, exist_ok=True)
 
-    registry, subflow_action, conditions = build_validated_registry(
-        cfg, settings, screenshots_dir, steps
-    )
+        registry, subflow_action, conditions = build_validated_registry(
+            cfg, settings, screenshots_dir, steps
+        )
 
-    # Every domain this run will open, checked before any of them opens. A
-    # missing browser or absent credential is cheaper to learn here than eight
-    # steps in, and the message names the domain rather than the symptom (M5).
-    cfg     = replace(cfg, domain=primary_domain(cfg, steps, registry))
-    domains = plan_domains(cfg, steps, registry)
-    missing = preflight_domains(cfg, settings, domains)
-    if missing:
-        raise DomainNotReadyError(_not_ready_message(missing), missing)
+        # Every domain this run will open, checked before any of them opens. A
+        # missing browser or absent credential is cheaper to learn here than eight
+        # steps in, and the message names the domain rather than the symptom (M5).
+        cfg     = replace(cfg, domain=primary_domain(cfg, steps, registry))
+        domains = plan_domains(cfg, steps, registry)
+        missing = preflight_domains(cfg, settings, domains)
+        if missing:
+            raise DomainNotReadyError(_not_ready_message(missing), missing)
+    except BaseException:
+        if test_reporter is not None:
+            test_reporter.discard()
+        raise
 
     return PreparedRun(
         cfg=cfg, steps=steps, settings=settings, resolver=resolver,

@@ -111,7 +111,7 @@ own directory. `web` alone has no `register.py`; importing
 | Actions | 78 registered names — 77 instances, because `collect_items` is an alias bound to the same object as `ol_collect_books`. 23 are the engine's; `load_test_data` and `run_workflow` declare no domain and are handed no session |
 | Workflows | 31, all valid (`python stepper/main.py validate`). The `ti`, `phptravels`, `saucedemo`, `db`, `http` and `noop` flows need no account, no API key and no network — at most a loopback fixture server, a `--vars` page path, or fixture credentials that are nobody's account |
 | Unit tests | ~2,470, no browser / network / credentials, under a minute |
-| Flow tools | `book`, `find_blocks`, `make_step`, `validate_flow`, `save_flow` — `stepper/agent_api.py`, served over MCP by `python -m stepper mcp` |
+| Flow tools | `book`, `find_blocks`, `make_step`, `validate_flow`, `save_flow` to build; `list_flows`, `read_flow`, `run_flow`, `list_runs`, `read_run` (+ `view_screenshot` over MCP) to run and read reports — `stepper/agent_api.py`, served over MCP by `python -m stepper mcp` |
 | Source | ~24,000 lines under `stepper/` + `poms/`, excluding tests |
 | Tests | ~24,000 lines |
 
@@ -289,7 +289,7 @@ only as good as the app's accessibility tree): [mac-domain.md](mac-domain.md).
     openlibrary/ saucedemo/ phptravels/ ti/ pathly/
   stepper/
     main.py · cli.py           composition root — plan, preflight, open, run
-    agent_api.py · mcp_server.py   the five flow tools, and the same over MCP
+    agent_api.py · mcp_server.py   the flow and run tools, and the same over MCP
     book/                      the manual agents read; mostly generated
     bootstrap/                 discovery, settings, infra, reporting
     engine/                    imports no domain and no site

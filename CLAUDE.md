@@ -22,9 +22,10 @@ playwright-stepper-framework/
 ├── stepper/                          # The Automation Engine
 │   ├── main.py                       # Entry point + the run pipeline
 │   ├── __main__.py · cli.py          # `python -m stepper`, subcommands (list, actions, run, validate,
-│   │                                 #   book, blocks, schema, mcp)
-│   ├── agent_api.py                  # book, find_blocks, make_step, validate_flow, save_flow
-│   ├── mcp_server.py                 # the same five functions over MCP (stdio)
+│   │                                 #   book, blocks, schema, mcp, runs)
+│   ├── agent_api.py                  # book, find_blocks, make_step, validate_flow, save_flow,
+│   │                                 #   list_flows, read_flow, run_flow, list_runs, read_run
+│   ├── mcp_server.py                 # the same over MCP (stdio), plus view_screenshot
 │   ├── book/                         # the Stepper book: chapters/*.md + recipes/*.json;
 │   │                                 #   block, domain and type chapters are generated
 │   ├── bootstrap/                    # Startup wiring
@@ -150,6 +151,14 @@ python stepper/main.py blocks add to cart --domain web
 python stepper/main.py book sd_checkout
 python stepper/main.py validate --json sd_happy_path
 python -m stepper mcp                        # needs pip install -e '.[mcp]'
+
+# What ran, and why it failed. Every run writes reports/<run_id>/ — summary,
+# results, step_timings, metadata, screenshots/ and logs/run.log. `runs` reads
+# it back; over MCP an agent uses run_flow, read_run and view_screenshot to go
+# build → run → read the failure → fix without a person.
+python stepper/main.py runs --flow sd_happy_path
+python stepper/main.py runs <run_id>
+python stepper/main.py list --json --site sd
 
 # A browser session and a SQLite connection in one run, sharing one context.
 # No network and no credentials — the page is a checked-in file:// fixture.

@@ -35,12 +35,29 @@ generated from the code, so it cannot be out of date.
 | `recipes` | you want a working skeleton to start from | `book` |
 | `recipe/<name>` | you picked a recipe | `book`, `validate_flow` |
 | `errors` | `validate_flow` returned an issue code you do not know | `book` |
+| `tools` · `tool/<name>` | you want to know what a tool takes and answers | `book` |
 
 A bare block, domain or site name works as an id too: `book sd_checkout`.
 
+## Run it, read why it failed, fix it
+
+1. **`list_flows` before you build** — a flow that does what you need may
+   exist. `ready: false` means it is valid but a domain it uses cannot open on
+   this machine; `not_ready` says what is missing.
+2. **`run_flow`** runs a saved flow and answers with its report. Pass
+   `variables` for its `{{name}}` values and `env` for what a domain reads
+   (`STEPPER_HTTP_BASE_URL`, `SAUCEDEMO_BASE_URL`, …). `ran: false` means it
+   never started; `output_tail` says why.
+3. **On a failure, `read_run`**: `failures` names the step, its error and its
+   screenshots. `view_screenshot` shows what the page looked like.
+4. **Fix with `read_flow`**, edit, `validate_flow`, then
+   `save_flow(..., replace: true)`, and run again.
+
 ## Where the tools are
 
-The same five functions, three ways:
+`book tools` lists every tool in the order the work uses them, and
+`book <tool>` (e.g. `book run_flow`) gives one tool's arguments, pitfalls and
+what to call next. The same functions, three ways:
 
 | | MCP (`python -m stepper mcp`) | CLI (`python stepper/main.py …`) | Python (`stepper.agent_api`) |
 |---|---|---|---|
@@ -49,6 +66,12 @@ The same five functions, three ways:
 | build a step | `make_step` | — | `make_step()` |
 | check a flow | `validate_flow` | `validate --json <name or ->` | `validate_flow()` |
 | save a flow | `save_flow` | — | `save_flow()` |
+| list flows | `list_flows` | `list [--json]` | `list_flows()` |
+| read a flow | `read_flow` | `validate --json <name>` | `read_flow()` |
+| run a flow | `run_flow` | `run <name>` | `run_flow()` |
+| list runs | `list_runs` | `runs [--flow f]` | `list_runs()` |
+| read a run | `read_run` | `runs <run_id>` | `read_run()` |
+| see a screenshot | `view_screenshot` | the path from `runs <run_id>` | `screenshot()` |
 
 `schema --format json-schema` prints the JSON Schema a workflow file follows,
 for an editor or a structured-output model.

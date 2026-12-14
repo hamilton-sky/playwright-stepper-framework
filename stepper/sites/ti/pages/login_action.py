@@ -19,6 +19,10 @@ class TiLoginPage(PageModule):
 
         Credentials come from TI_USER / TI_PASS, or poms/ti/config/config.yaml —
         the-internet publishes them on the login page itself.
+
+        Passes once the form is submitted, whatever the site answers: a wrong
+        password still passes here. Follow it with ti_view_secure, which fails
+        unless the secure area opened.
         """
 
         action_name = "ti_login"
