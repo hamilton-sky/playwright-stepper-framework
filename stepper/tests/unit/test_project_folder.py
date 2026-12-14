@@ -187,3 +187,13 @@ def test_run_flow_runs_in_the_project_and_reports_there(home):
     got = agent_api.run_flow("my_noop_run", timeout_s=120)
     assert got["ran"] and got["status"] == "passed", got
     assert Path(got["report_dir"]).parent == home / "reports"
+
+
+def test_init_tells_the_user_to_install_the_browser(tmp_path, capsys):
+    from types import SimpleNamespace
+    from stepper.cli import run_cli
+    pipeline = SimpleNamespace(load_env=lambda: None, _stepper_root=project.PACKAGE_ROOT)
+    assert run_cli(pipeline, argv=["init", str(tmp_path / "p")]) == 0
+    out = capsys.readouterr().out
+    assert "playwright install chromium" in out
+    assert ".env" in out
