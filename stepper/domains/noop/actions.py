@@ -84,7 +84,3 @@ class NoopActions(PageModule):
     @classmethod
     def register(cls, registry) -> None:
         cls.register_actions(registry, cls.NoopSetAction(), cls.NoopEchoAction())
-
-
-#: Deprecated name, for one release: this was `stepper.sites.noop.pages.noop_page.NoopPage`.
-NoopPage = NoopActions

@@ -54,16 +54,3 @@ class StepHook:
     async def after(self, session, step: StepConfig, result: StepResult, idx: int) -> None:
         """Observe or amend the finished result. Return value is ignored."""
         return None
-
-
-# CaptchaHook, ScreenshotHook and default_web_hooks are the web domain's hooks
-# and live in stepper/domains/web/hooks.py. Resolved lazily for one release, so
-# this module does not import a domain at load time.
-_MOVED_TO_WEB = {"CaptchaHook", "ScreenshotHook", "default_web_hooks"}
-
-
-def __getattr__(name):
-    if name in _MOVED_TO_WEB:
-        from stepper.domains.web import hooks as _web_hooks
-        return getattr(_web_hooks, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -50,8 +50,6 @@ stepper/domains/*/artifacts/heal_suggestions.json
 stepper/domains/db/artifacts/
 
 jira-to-stepper-pipeline/
-plans/*
-!plans/brightsky-verify/
 strategy/
 
 

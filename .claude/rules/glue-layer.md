@@ -82,8 +82,8 @@ already holds — one flat namespace across every site means a collision would
 otherwise just overwrite, and the only symptom is a workflow running the wrong
 site's action.
 
-`action_prefix` was called `site` until the structure review; `site` still works
-for one release and warns. A prefix belongs to one component:
+`action_prefix` was called `site` until the structure review; a class that
+still declares `site` is refused with a `TypeError` naming the fix. A prefix belongs to one component:
 `register_actions()` refuses a second folder that reuses it.
 
 The one exception in the tree is `OLBookSearchPage`. Its action is registered as

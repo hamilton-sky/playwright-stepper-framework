@@ -219,8 +219,8 @@ stepper/
 
 The pre-#48 import paths — `stepper.sites.{db,http,mac,_noop}`,
 `stepper.bootstrap.session`, `stepper.engine.pages`,
-`stepper.engine.browser.{anti_detection,conditions}` — still import for one
-release as shims that point at the new modules. New code uses the paths above.
+`stepper.engine.browser.{anti_detection,conditions}` — were kept for one
+release as aliases and are now removed. Use the paths above.
 
 examples/plain_pom/            POMs driven with no engine and no resolver
 docs/playwright-pitfalls.md    Failure modes the POM layer guards against
