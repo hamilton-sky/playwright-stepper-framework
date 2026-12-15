@@ -160,3 +160,4 @@ Facts found while planning (outside sources cited):
 09 — stepper/ui/server.py (state_dir, read_state, serve, open_ui, stop_ui), POST /quit added to app.py (it was missing), cmd_ui + ui parser; launcher flags are stubs exiting 2 until ticket 10
 09 — a GET whose `code` does not redeem is 403 even with a valid cookie (po ruling); reload works because the 303 strips `code`.
 10 — stepper/ui/launcher.py (build_launcher, install_launcher, uninstall_launcher), icon-1024.png + stepper.ico in static/; ours-check by bundle id / X-Stepper-Launcher=1 / install-shortcut.ps1 folder
+10 — launcher builds per-OS files with build_launcher, installs only what it made (ownership marker checks); icon-1024.png and stepper.ico committed

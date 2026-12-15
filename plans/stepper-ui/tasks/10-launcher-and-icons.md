@@ -1,7 +1,7 @@
 # Install a "Stepper" app launcher with icon B on macOS, Linux and Windows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 09
 Test first: yes
 Level: 3
@@ -129,3 +129,17 @@ if a finding is intended, the ticket needs a line like: Floor: allow <category>
 ## Review findings (round 2, footprint check)
 
 the build changed paths outside the ticket's `Touches:` line (stepper/ui/launcher.py stepper/ui/static/ stepper/cli.py stepper/tests/unit/test_ui_launcher.py): stepper/tests/unit/test_ui_server.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
+
+## Answer (round 3, after the plan repair)
+
+**Built**: no new files. The launcher, icons, CLI wiring and tests were already committed (rounds 1 and 2). This round only added B607 to the three `subprocess.run` nosec comments in `stepper/ui/launcher.py` (`# nosec B603,B607 - ...`), as the Done when names B404, B603 and B607.
+
+**Proof**: `python3 -m pytest stepper/tests/unit/test_ui_launcher.py stepper/tests/unit/test_ui_server.py -q` printed `20 passed`. `pyrepnix --no-color check` printed `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`, exit 0. Acceptance story 5: `14 passed`. `grep nosec stepper/ui/launcher.py` shows B404 on the import and B603,B607 on the sips, iconutil and powershell calls.
+
+**Decisions**: unchanged from the earlier answer (`icon=` keyword on `build_launcher`; Windows files in `%APPDATA%\Stepper`).
+
+**Shortcuts taken**: unchanged: macOS and Windows install paths run only through `build_launcher`; a literal backslash in a python path is untested in `Exec`.
+
+**Review fixes**: round 1 skipifs removed earlier. Round 2 (footprint): the stub test in `test_ui_server.py` had to go; the repaired plan now lists that file in `Touches:`, so it is no longer an extra file.
+
+**For later tickets**: none.
