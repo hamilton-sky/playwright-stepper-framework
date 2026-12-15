@@ -19,6 +19,7 @@ Only `run_flow` behaves differently in job mode:
 | run finished with failed steps | answer, `status: failed` | answer, `status: failed` — the job succeeded; the report says what broke |
 | `env` from the caller | sets the run's environment | **refused** — set it in the worker's config |
 | domains | any | `--allow-domains` (default `web,http,db,noop`) |
+| browser window | `show` from the caller | headless, unless the server runs with `--show` (the worker's config decides) |
 | answer | the run's report | the report as `structuredContent`, plus `artifacts` and a `name` on each step |
 
 Why a failed test is not a failed job: a queue retries failed jobs (Jobatarium
@@ -78,13 +79,15 @@ In `jobatarium.worker.json` on the machine with Stepper and a browser:
     "SAUCEDEMO_BASE_URL": "http://127.0.0.1:8097"
   },
   "tools": [
-    { "handler": "stepper.run_flow",   "tool": "run_flow" },
-    { "handler": "stepper.list_flows", "tool": "list_flows" },
-    { "handler": "stepper.read_run",   "tool": "read_run" }
+    { "handler": "mcp.stepper.run_flow",   "tool": "run_flow" },
+    { "handler": "mcp.stepper.list_flows", "tool": "list_flows" },
+    { "handler": "mcp.stepper.read_run",   "tool": "read_run" }
   ]
 }
 ```
 
+Name each handler `mcp.<something>`: Jobatarium's New job form lists a worker's
+handlers only when they start with `mcp.` (any name works over the API).
 Map only the tools a job may call; `save_flow` stays unreachable unless listed.
 Keep the worker's `concurrency` at 1 per browser machine.
 
@@ -95,7 +98,7 @@ POST /api/jobs
 Authorization: Bearer $JOBATARIUM_API_KEY
 Idempotency-Key: sd-happy-2026-12-14
 
-{"organizationId": "<org>", "handler": "stepper.run_flow", "targetWorkerId": "<worker>",
+{"organizationId": "<org>", "handler": "mcp.stepper.run_flow", "targetWorkerId": "<worker>",
  "payload": {"arguments": {"name": "sd_happy_path",
                            "variables": {"base_url": "http://127.0.0.1:8097"}}}}
 ```

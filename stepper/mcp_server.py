@@ -26,6 +26,8 @@ which starts this server per job and calls one tool). Only run_flow differs:
   belong in the worker's own config, which starts this server.
 - a flow that opens a domain outside --allow-domains is refused before it
   starts. The default leaves out mac, whose actions run scripts on the machine.
+- `--show` (the worker's config, never the job) runs the browser visibly on
+  the worker's screen; jobs are headless otherwise.
 - the answer adds `artifacts` (report.zip and each screenshot, by path) and a
   `name` on each step, for a worker that uploads files and logs step lines.
 """
@@ -86,7 +88,7 @@ class JobRefused(Exception):
     """A job-mode run_flow that did not run; the server answers it as a tool error."""
 
 
-def job_run_flow(allow_domains):
+def job_run_flow(allow_domains, show: bool = False):
     """run_flow as a job runner gets it (see the module docstring)."""
     allowed = tuple(allow_domains)
 
@@ -102,7 +104,7 @@ def job_run_flow(allow_domains):
         import anyio
         report = await anyio.to_thread.run_sync(lambda: agent_api.run_flow(
             name, variables, flow=flow, heal=heal, viewport=viewport, timeout_s=timeout_s,
-            allow_domains=allowed, bundle=True))
+            show=show, allow_domains=allowed, bundle=True))
         try:
             return job_answer(report)
         except JobRefused as exc:
@@ -221,7 +223,7 @@ TOOLS = {
 }
 
 
-def build_server(job: bool = False, allow_domains=None):
+def build_server(job: bool = False, allow_domains=None, show: bool = False):
     try:
         from mcp.server.mcpserver import MCPServer as Server       # mcp >= 2
     except ImportError:
@@ -234,7 +236,7 @@ def build_server(job: bool = False, allow_domains=None):
     server = Server(name="stepper", instructions=INSTRUCTIONS)
     for name, (fn, description) in TOOLS.items():
         if job and name == "run_flow":
-            fn = job_run_flow(JOB_DOMAINS if allow_domains is None else allow_domains)
+            fn = job_run_flow(JOB_DOMAINS if allow_domains is None else allow_domains, show)
             description += JOB_NOTE
         server.tool(name=name, description=description)(fn)
     return server
@@ -245,8 +247,8 @@ JOB_NOTE = (" Job mode: a run that never started or timed out is an error; env i
             "(report.zip and screenshots, by path).")
 
 
-def main(job: bool = False, allow_domains=None) -> int:
-    build_server(job, allow_domains).run("stdio")
+def main(job: bool = False, allow_domains=None, show: bool = False) -> int:
+    build_server(job, allow_domains, show).run("stdio")
     return 0
 
 
