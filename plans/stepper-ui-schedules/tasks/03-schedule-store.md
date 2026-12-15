@@ -1,7 +1,7 @@
 # Add the schedules.json store and next-run times
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -94,6 +94,15 @@ prints passed
 **Shortcuts taken**: none. Limit: `next_run` looks 8 days ahead and ignores DST (naive local time, as the spec says).
 
 **For later tickets**: `edit(project, change)` returns the written list. `load`/`edit` take a project path or None (None means `require_project()`). Ticket 05 must keep `days` in week order and put `at` on every kind except `every`. The read-only `list_schedules` can call `load` without the lock.
+
+
+**Review fixes (round 1)**: failing tests committed first (9 failed), then fixed in store.py; now `67 passed`.
+1. `_ID`, `_TIME`, `_FLOW` now use `fullmatch`; tests for a trailing newline on each. The same flaw in `agent_api._NAME` is outside this ticket: a follow-up.
+2. `every_hours` must be `type(...) is int`; 6.0 is refused with the "must be one of" message.
+3. A label must be `isprintable()`, so U+0085, U+2028 and U+2029 are refused.
+4. `edit` checks the project folder exists first and says so, with no 10 s wait.
+5. `load` catches `RecursionError` with `ValueError`.
+6. Not done: CLAUDE.md is outside Touches. The directory tree needs `stepper/schedules/` when the feature lands (a later ticket or the final one).
 
 
 ## Review findings (round 1, pair review)

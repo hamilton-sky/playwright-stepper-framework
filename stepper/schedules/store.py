@@ -28,7 +28,6 @@ LOCK_WAIT_S = 10
 _ID = re.compile(r"^[0-9a-f]{8}$")
 _TIME = re.compile(r"^([01][0-9]|2[0-3]):([0-5][0-9])$")
 _FLOW = re.compile(r"^[a-z][a-z0-9_]{1,63}$")  # the pattern of agent_api._NAME
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class ScheduleFileError(ValueError):
@@ -55,7 +54,7 @@ def state_dir(project) -> Path:
 # ── validation ───────────────────────────────────────────────────────────────
 
 def _bad_time(value) -> str | None:
-    if isinstance(value, str) and _TIME.match(value):
+    if isinstance(value, str) and _TIME.fullmatch(value):
         return None
     shown = value if isinstance(value, str) else repr(value)
     return f"{shown} is not a time; use HH:MM, 00:00-23:59"
@@ -66,7 +65,7 @@ def validate(entry) -> str | None:
     if not isinstance(entry, dict):
         return f"entry must be an object, not {type(entry).__name__}"
     sid = entry.get("id")
-    if not isinstance(sid, str) or not _ID.match(sid):
+    if not isinstance(sid, str) or not _ID.fullmatch(sid):
         return f"id {sid!r} is not valid; use 8 lowercase hex characters"
     kind = entry.get("kind")
     if kind not in KINDS:
@@ -97,7 +96,7 @@ def validate(entry) -> str | None:
 
     if kind == "every":
         hours = entry.get("every_hours")
-        if isinstance(hours, bool) or hours not in EVERY_HOURS:
+        if type(hours) is not int or hours not in EVERY_HOURS:
             return (f"every_hours must be one of {', '.join(map(str, EVERY_HOURS))}"
                     f" (got {hours!r})")
     elif "every_hours" in entry:
@@ -107,7 +106,7 @@ def validate(entry) -> str | None:
     if not isinstance(flows, list) or not 1 <= len(flows) <= MAX_FLOWS:
         return f"flows must be a list of 1 to {MAX_FLOWS} flow names"
     for name in flows:
-        if not isinstance(name, str) or not _FLOW.match(name):
+        if not isinstance(name, str) or not _FLOW.fullmatch(name):
             return f"flows has {name!r}, which is not a flow name"
 
     label = entry.get("label")
@@ -116,7 +115,7 @@ def validate(entry) -> str | None:
             return f"label must be text, not {type(label).__name__}"
         if len(label) > MAX_LABEL:
             return f"label is {len(label)} characters; the limit is {MAX_LABEL}"
-        if _CONTROL.search(label):
+        if not label.isprintable():
             return "label must not contain control characters or newlines"
 
     if "paused" in entry and not isinstance(entry["paused"], bool):
@@ -148,7 +147,7 @@ def load(project=None) -> list[dict]:
         raise ScheduleFileError(f"{path} cannot be read: {exc}") from exc
     try:
         data = json.loads(text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise ScheduleFileError(f"{path} is not valid JSON: {exc}") from exc
     if not isinstance(data, dict) or data.get("version") != VERSION \
             or not isinstance(data.get("schedules"), list):
@@ -177,6 +176,9 @@ def edit(project, change) -> list[dict]:
     """Load, apply `change(entries) -> new entries`, validate, write. The only writer."""
     root = _root(project)
     lock = root / "schedules.lock"
+    if not root.is_dir():
+        raise ScheduleFileError(f"project folder {root} does not exist; "
+                                f"nothing was written")
     try:
         handle = run_lock.hold_waiting(lock, LOCK_WAIT_S)
     except TimeoutError as exc:
@@ -250,7 +252,7 @@ def describe(entry: dict) -> str:
 # ── last result ──────────────────────────────────────────────────────────────
 
 def _last_path(project, schedule_id) -> Path:
-    if not isinstance(schedule_id, str) or not _ID.match(schedule_id):
+    if not isinstance(schedule_id, str) or not _ID.fullmatch(schedule_id):
         raise ValueError(f"id {schedule_id!r} is not a schedule id")
     return state_dir(project) / f"{schedule_id}.last.json"
 
