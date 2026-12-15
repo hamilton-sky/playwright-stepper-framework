@@ -1,7 +1,7 @@
 # Write each finished step to progress.jsonl and let read_run fall back to it
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -104,3 +104,35 @@ prints 0 new
 **Shortcuts taken**: none.
 
 **For later tickets**: `progress.jsonl` rows are bare step rows (no `test_id` wrapper). Run `pyrepnix check` after any edit in `agent_api.py`: line moves make baselined findings new.
+
+## Review findings (round 1, pair review)
+
+QUALITY
+1. major stepper/engine/reporter/run_report_reporter.py (record_step): `json.dumps(step_row(...))` has no `default=str`, but `RunReportManager.save_step_results` writes the same rows with `json.dumps(..., default=str)`, and `StepResult.output` is an open `dict`. A step whose output holds a non-JSON value (a Path, datetime, set) now raises TypeError out of `record_step`. The `except OSError` does not catch it. Before this change the same step finished normally and results.json stringified the value. I reproduced it: `record_step` with `output={"p": Path("/x")}` raises "Object of type PosixPath is not JSON serializable". This breaks the ticket's rule that a write problem never fails the run, and it makes progress.jsonl and results.json rows differ (the "can never drift" aim). Change to `json.dumps(..., default=str)` and catch `(OSError, TypeError, ValueError)` with a warning. Add a test with a Path in `output`. (rule: docs/statuses-and-exit-codes.md: the reporter must not turn a passing step into a failure; ticket: "never fails the run")
+2. minor stepper/agent_api.py (_run_steps): reads the whole progress.jsonl into memory with no size cap, and `read_run`/`list_runs` call it per run. A run with huge outputs makes every listing slow. Consider a cap on the bytes read. (no rule)
+3. minor stepper/engine/reporter/run_report_reporter.py (open): `launch.json` is written only when the folder is created in this call. This matches the ticket and was probed, so no change is needed. (no rule)
+
+Hostile-caller probes (level 3), none a finding: STEPPER_RUN_TAG (anchored `fullmatch` on lowercase hex, so `../x`, 31 or 33 characters, uppercase and the empty string are all ignored; the value goes into JSON content, never into a path). discard() with a symlinked launch.json, a symlink to a directory, a dangling symlink, launch.json in a subfolder, a launch.json that is a directory, and any other file (all kept or handled correctly; `rglob` does not follow directory symlinks; a folder whose entries are all empty directories is still removed, as before). progress.jsonl as a directory (OSError, logged). A half-written or non-dict line in progress.jsonl (skipped by `_run_steps`). A results.json that is not a dict (falls back to progress). The new `# nosec` comments sit on the first line of each call.
+
+Not reviewed: no later commits after 45928e0 touch this ticket. Left no files behind; git status is clean. The Answer section was not read.
+
+STATUS: fail
+EVIDENCE: ran a script calling RunReportReporter.record_step with StepResult(output={"p": Path("/x")}); it printed "RAISED TypeError Object of type PosixPath is not JSON serializable". `pyrepnix --no-color check` printed "0 new, 60 in baseline, 3 resolved". `python3 -m pytest stepper/tests/unit/test_run_progress.py -q` printed "18 passed".
+REVIEW: FAIL
+
+SPEC
+- Done when 1 (test_run_progress.py passes, covering progress lines equal results.json rows, launch.json for 32 hex and not for ../x or 31 chars, discard() cases): MET - `python3 -m pytest stepper/tests/unit/test_run_progress.py -q` printed 18 passed. I read the tests: they cover each listed case (launch.json only removed; progress.jsonl, PNG under screenshots, run.log under logs, subfolder launch.json, symlinked launch.json and post-start_suite all kept). The discard rule in the diff matches the ticket: it removes only when every file or symlink under the folder is the top-level non-symlink launch.json (rule: CLAUDE.md: a step or run must not report or lose what it did not account for; no other rule applies).
+- Done when 2 (read_run and list_runs on truncated progress.jsonl give incomplete, total_steps 2, both steps): MET - covered by test_read_run_uses_progress_when_results_are_missing and test_list_runs_counts_the_same, both in the 18 passed above.
+- Done when 3 (existing tests still pass): MET - `python3 -m pytest stepper/tests/unit/test_run_tools.py stepper/tests/unit/test_run_report_reporter.py stepper/tests/unit/test_job_mode.py -q` printed 72 passed. The conductor also ran the whole Test command at 45928e0 and it passed (MET (conductor)).
+- Done when 4 (pyrepnix check exits 0 and prints 0 new): MET - `pyrepnix --no-color check` printed "Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)"; exit status 0.
+- acceptance: MET (conductor) - the conductor ran the story 1 acceptance file and it passed.
+- scope: OK - range e91ebc1..45928e0 (END is HEAD, no later commits). Code files are stepper/agent_api.py, stepper/engine/reporter/run_report_reporter.py and the new stepper/tests/unit/test_run_progress.py, all in the ticket's Touches. plans/stepper-ui/learnings.md and map.md get one line each, which is ticket bookkeeping. The ticket file itself was held back. The removed os/subprocess/sys imports in run_flow and the two nosec comments are called for by the ticket. Nothing from tickets 03 or 07 (no run-without-waiting, no running status). The stepper/engine/ change imports only stdlib (rule: CLAUDE.md: the engine imports no domain and no site).
+- test first: OK - commit 6fbef44 added the failing test, the conductor saw it fail before the code, and the 45928e0 commit made it pass. The discard and read_run tests would fail on the old code (old discard keeps any folder with a file; old read_run reads results.json only).
+
+Level 3 probe of the new discard() rule: it cannot remove more than the old one did. It removes only when start_suite has not run and the only file or symlink under the folder is a real top-level launch.json. A dangling or directory symlink counts as a symlink and keeps the folder. A launch.json that is a directory is not a file, so it is ignored, and rmtree then removes a folder with no files, as the old rule did. No finding. (no rule)
+
+Observation, not a finding: record_step writes a line before finish_suite, and discard() only runs when _start_time is None, so a folder with progress.jsonl cannot be reached by discard() in practice, and the test confirms it would be kept anyway. (no rule)
+
+STATUS: done
+EVIDENCE: `python3 -m pytest stepper/tests/unit/test_run_progress.py -q` printed 18 passed; the three existing suites printed 72 passed; `pyrepnix --no-color check` printed "0 new, 60 in baseline, 3 resolved" and exited 0; `git status --short` showed no changes from me.
+REVIEW: PASS
