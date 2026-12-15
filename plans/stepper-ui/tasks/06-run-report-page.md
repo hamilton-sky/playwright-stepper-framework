@@ -127,3 +127,25 @@ INFO     httpx2:_client.py:1085 HTTP Request: GET http://127.0.0.1:8765/live "HT
 =========================== short test summary info ============================
 FAILED plans/stepper-ui/acceptance/test_story_2_browse_flows_and_reports.py::test_every_page_has_the_theme_and_sidebar_toggles_and_assets
 1 failed, 20 passed in 1.63s
+
+## Ask: po
+
+Test: `test_every_page_has_the_theme_and_sidebar_toggles_and_assets` in
+`plans/stepper-ui/acceptance/test_story_2_browse_flows_and_reports.py` (line 173). It is the
+only failure of that file (20 passed, 1 failed), reproduced fresh just now.
+
+It requests `/live` along with `/flows`, `/reports` and the run page, and wants the theme
+toggle, sidebar toggle, `app.css` and `shell.js` on each. `GET /live` is 404 because it is
+ticket 08's route (spec.md Stories, Story 4, line 121 and the routes table, line 345). This
+ticket's "Not in this ticket" names the live view as ticket 08, and its `Touches:` would
+have to grow to cover a live page and the queue it reads. The run page itself passes the
+same checks: the failure comes from `/live` alone.
+
+What I checked: the other three paths in the test pass; `GET /live` returns 404 in the log.
+Options:
+1. Keep ticket 06's `Acceptance:` line but accept that this one test turns green only once
+   ticket 08 resolves (the conductor's final acceptance run, ticket 12, covers it).
+2. Move this test's mapping to ticket 08 (or 12) and drop it from ticket 06's gate.
+3. Widen ticket 06 to a stub `/live` page with the shell: this builds ticket 08 early and
+   conflicts with "Not in this ticket".
+I recommend option 1 or 2. I did not guess and made no code change this round.
