@@ -1,7 +1,7 @@
 # Add the run queue: at most N runs at once, the rest wait, Stop ends one
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 03, 04
 Test first: yes
 Level: 3
@@ -105,3 +105,9 @@ prints 0 new
 
 **For later tickets**: 08 must call `tick()` on a timer and `shutdown()` on quit; `snapshot()` rows carry no steps (08 adds them from `read_run`). `QueueFull` and `ValueError` map to 429 and 400.
 
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+skip: stepper/tests/unit/test_ui_runs.py: @pytest.mark.skipif(os.name != "posix", reason="process groups")
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
