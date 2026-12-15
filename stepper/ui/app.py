@@ -9,9 +9,9 @@ import os
 import re
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
-from urllib.parse import parse_qsl, quote
+from urllib.parse import parse_qsl, quote, urlencode
 
 HERE = Path(__file__).parent
 log = logging.getLogger("stepper.ui.app")
@@ -102,6 +102,41 @@ def until(when, now=None):
 def absolute(started_at):
     then = _parse(started_at)
     return then.strftime("%Y-%m-%d %H:%M:%S") if then else str(started_at or "")
+
+
+def clock(started_at):
+    """'14:32': the time of day a card shows."""
+    then = _parse(started_at)
+    return then.strftime("%H:%M") if then else ""
+
+
+def day_label(day, today=None):
+    """'Today', 'Yesterday' or 'Sat 12 Dec' for a YYYY-MM-DD date."""
+    try:
+        d = date.fromisoformat(day)
+    except (TypeError, ValueError):
+        return str(day or "")
+    today = today or date.today()
+    if d == today:
+        return "Today"
+    if d == today - timedelta(days=1):
+        return "Yesterday"
+    return f"{d:%a} {d.day} {d:%b}" + ("" if d.year == today.year else f" {d.year}")
+
+
+def _by_day(runs, today=None):
+    """Runs grouped under day headings, newest first: [{"label", "id", "runs"}]."""
+    groups: list[dict] = []
+    for r in runs:
+        day = r["run_id"][:10]
+        if not groups or groups[-1]["day"] != day:
+            groups.append({"day": day, "id": f"d-{day}", "label": day_label(day, today), "runs": []})
+        groups[-1]["runs"].append(r)
+    return groups
+
+
+REPORT_WINDOW_DAYS = 7
+PER_PAGE = {"cards": 24, "list": 100}
 
 
 def duration(ms):
@@ -294,10 +329,12 @@ def _read_job(row, root, flows):
             "log": list(run.get("log_tail") or [])}
 
 
-def _read_jobs(queue, root, flows, cache):
-    """Every job in the queue, read now. A finished job is read again only if it changed."""
+def _read_jobs(queue, root, flows, cache, only=None):
+    """Every job Live shows (or just `only`), read now. A finished job is read again only if it changed."""
     views = []
-    for row in queue.snapshot():
+    for row in queue.live_snapshot():
+        if only and row["job_id"] != only:
+            continue
         key = (row["state"], row.get("run_id"))
         hit = cache.get(row["job_id"])
         if hit and hit[0] == key and row["state"] not in _LIVE:
@@ -346,8 +383,26 @@ def _new_lines(old, new):
 
 
 def _head(view):
-    return {k: view[k] for k in ("job_id", "flow", "state", "run_id", "error", "total_steps",
-                                 "latest_screenshot")}
+    return {k: view.get(k) for k in ("job_id", "flow", "state", "run_id", "error", "total_steps",
+                                     "latest_screenshot", "started_at", "ended_at", "queue_pos")}
+
+
+def _card(view):
+    """What a Live card says about a job: its link, progress and the step it is on."""
+    plan = view["plan"]
+    done = [s for s in plan if s["row"]]
+    failed = [s for s in done if s["state"] == "failed"]
+    current = next((s for s in plan if s["state"] == "running"), None)
+    live = view["state"] in _LIVE
+    if live or not view.get("run_id"):
+        href = f"/live/{quote(view['job_id'])}"
+    else:
+        href = f"/runs/{quote(view['run_id'])}"
+    duration_ms = sum((s["row"] or {}).get("duration_ms") or 0 for s in done)
+    return {"href": href, "total": len(plan), "done": len(done), "failed": len(failed),
+            "failed_at": failed[0]["num"] if failed else None,
+            "current": current, "duration_ms": duration_ms,
+            "plan_json": json.dumps([s["description"] for s in plan])}
 
 
 async def _tick_loop(queue):
@@ -383,7 +438,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
     codes = codes if codes is not None else CodeBook()
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     templates.env.filters.update(ago=ago, absolute=absolute, duration=duration,
-                            until=until)
+                            until=until, clock=clock)
     templates.env.globals["STATUSES"] = _STATUSES
     templates.env.globals["STATES"] = {**_STATUSES, **_STATE_LABELS}
 
@@ -415,18 +470,45 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         from stepper import agent_api
 
         root = request.app.state.stepper_root
-        flow = request.query_params.get("flow", "").strip()
-        status = request.query_params.get("status", "").strip()
-        got = agent_api.list_runs(flow=flow or None, status=status or None, limit=200,
-                                  stepper_root=root)
-        names = {r["flow"] for r in got["runs"]}
-        if flow or status:
-            names |= {r["flow"] for r in agent_api.list_runs(limit=200, stepper_root=root)["runs"]}
+        q = request.query_params
+        flow = q.get("flow", "").strip()
+        status = q.get("status", "").strip()
+        view = "list" if q.get("view") == "list" else "cards"
+        try:
+            page = max(1, int(q.get("page", "1")))
+        except ValueError:
+            page = 1
+        per = PER_PAGE[view]
+        got = agent_api.list_runs(flow=flow or None, status=status or None, limit=per,
+                                  offset=(page - 1) * per, stepper_root=root)
+        names = {r["flow"] for r in agent_api.list_runs(limit=200, stepper_root=root)["runs"]}
         if flow:
             names.add(flow)
-        return _page(request, "reports.html", "reports", runs=got["runs"],
-                     no_project="error" in got, flow=flow, status=status,
-                     flow_names=sorted(names), filters=_FILTERS)
+        since = date.today() - timedelta(days=REPORT_WINDOW_DAYS - 1)
+        summary = None if "error" in got else agent_api.run_summary(
+            since.isoformat(), flow=flow or None, stepper_root=root)
+        total = got.get("total", len(got["runs"]))
+        if not got["runs"] and total and page > 1:          # past the end: show the last page
+            page = (total - 1) // per + 1
+            got = agent_api.list_runs(flow=flow or None, status=status or None, limit=per,
+                                      offset=(page - 1) * per, stepper_root=root)
+        first = (page - 1) * per + 1 if got["runs"] else 0
+
+        def link(**changes):
+            params = {"status": status, "flow": flow, "view": view if view == "list" else "",
+                      "page": "", **changes}
+            query = urlencode({k: v for k, v in params.items() if v not in ("", None, 1)})
+            return "/reports" + (f"?{query}" if query else "")
+
+        return _page(request, "reports.html", "reports", runs=got["runs"], days=_by_day(got["runs"]),
+                     no_project="error" in got, flow=flow, status=status, view=view,
+                     flow_names=sorted(names), filters=_FILTERS, summary=summary,
+                     since_label=day_label(since.isoformat()), total=total, first=first,
+                     last=first + len(got["runs"]) - 1, page=page,
+                     newer=link(page=page - 1) if page > 1 else None,
+                     older=link(page=page + 1) if page * per < total else None,
+                     cards_href=link(view=""), list_href=link(view="list"),
+                     failed_href=link(status="failed"))
 
     def run_page(request):
         from stepper import agent_api
@@ -494,20 +576,49 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         # ServerErrorMiddleware sits outside LocalOnly, so this response adds the headers itself
         return error_page(request, 500)
 
+    def _live_views(queue, root, only=None):
+        flows = {}
+        views = _read_jobs(queue, root, flows, {}, only=only)
+        return [(lambda v: {**v, "card": _card(v)})({**v, "plan": _step_list(v, root, flows)})
+                for v in views]
+
+    def _live_context(views, queue):
+        running = [v for v in views if v["state"] == "running"]
+        return {
+            "counts": {"running": len(running),
+                       "queued": sum(1 for v in views if v["state"] == "queued"),
+                       "finished": sum(1 for v in views if v["state"] not in _LIVE),
+                       "failed": sum(1 for v in views if v["state"] in ("failed", "not_started", "stopped"))},
+            "overall": {"done": sum(v["card"]["done"] for v in running),
+                        "total": sum(v["card"]["total"] for v in running)},
+            "max_parallel": getattr(queue, "max_parallel", None),
+        }
+
     async def live_page(request):
         queue, root = request.app.state.queue, request.app.state.stepper_root
-        flows = {}
+        views = await asyncio.to_thread(_live_views, queue, root)
+        mode = "grid" if len(views) >= 2 else "full"
+        return _page(request, "live.html", "live", jobs=views, mode=mode, stream="/live/stream",
+                     **_live_context(views, queue))
 
-        def build():
-            views = _read_jobs(queue, root, flows, {})
-            return [{**v, "plan": _step_list(v, root, flows)} for v in views]
-
-        return _page(request, "live.html", "live", jobs=await asyncio.to_thread(build))
+    async def live_job_page(request):
+        queue, root = request.app.state.queue, request.app.state.stepper_root
+        job_id = request.path_params["job_id"]
+        views = await asyncio.to_thread(_live_views, queue, root, job_id)
+        if not views:
+            row = next((j for j in queue.snapshot() if j["job_id"] == job_id), None)
+            if row and row.get("run_id"):
+                return RedirectResponse(f"/runs/{quote(row['run_id'])}", status_code=303)
+            return error_page(request, 404, "This run is no longer on Live. Its report is on Reports.")
+        others = sum(1 for _ in queue.live_snapshot())
+        return _page(request, "live.html", "live", jobs=views, mode="detail", others=others,
+                     stream=f"/live/stream?job={quote(job_id)}", **_live_context(views, queue))
 
     async def live_stream(request):
         from starlette.responses import StreamingResponse
 
         queue, root = request.app.state.queue, request.app.state.stepper_root
+        only = request.query_params.get("job") or None
 
         async def events():
             flows, cache = {}, {}
@@ -517,7 +628,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             first, quiet_since = True, time.monotonic()
             while True:
                 idle = not queue.active()
-                views = await asyncio.to_thread(_read_jobs, queue, root, flows, cache)
+                views = await asyncio.to_thread(_read_jobs, queue, root, flows, cache, only)
                 if first:
                     yield _sse("state", {"jobs": views})
                     first = False
@@ -878,6 +989,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/schedules/{schedule_id}", save_schedule, methods=["POST"]),
             Route("/live", live_page, methods=["GET"]),
             Route("/live/stream", live_stream, methods=["GET"]),
+            Route("/live/{job_id}", live_job_page, methods=["GET"]),
             Route("/runs", start_runs, methods=["POST"]),
             Route("/jobs/{job_id}/stop", stop_job, methods=["POST"]),
             Route("/reports/delete", delete_reports, methods=["POST"]),

@@ -212,7 +212,7 @@ def test_snapshot_shows_only_the_public_fields_and_keeps_the_newest_finished(tmp
         queue.tick()
     jobs = queue.snapshot()
     assert len(jobs) == 50 and jobs[-1]["flow"] == "flow_77"
-    assert set(jobs[0]) == {"job_id", "flow", "state", "run_id", "error"}
+    assert set(jobs[0]) == {"job_id", "flow", "state", "run_id", "error", "started_at", "ended_at"}
 
 
 def test_job_ids_are_sixteen_hex_digits_and_distinct(tmp_path):
@@ -299,3 +299,47 @@ def test_stop_on_a_process_that_already_ended_leaves_its_real_status_to_the_tick
     assert queue.stop(job_id) is False
     queue.tick()
     assert states(queue) == ["passed"]
+
+
+def test_a_finished_run_leaves_live_after_the_linger_but_stays_in_the_queue(tmp_path, monkeypatch):
+    """Live showed a failed run from minutes before on top of the one actually running."""
+    from stepper.ui import runs
+
+    clock = [1000.0]
+    monkeypatch.setattr(runs.time, "monotonic", lambda: clock[0])
+    starter = Starter(tmp_path)
+    queue = RunQueue(start=starter, find=lambda n, t, **kw: None)
+    queue.submit(["old"])
+    queue.tick()
+    starter.procs[0].finish(1)
+    queue.tick()
+    assert [j["flow"] for j in queue.live_snapshot()] == ["old"]     # just finished: still shown
+
+    clock[0] += runs.LINGER_S + 1
+    queue.submit(["new"])
+    queue.tick()
+    assert [j["flow"] for j in queue.live_snapshot()] == ["new"]
+    assert [j["flow"] for j in queue.snapshot()] == ["old", "new"]
+
+
+def test_a_running_job_stays_on_live_however_long_it_runs(tmp_path, monkeypatch):
+    from stepper.ui import runs
+
+    clock = [0.0]
+    monkeypatch.setattr(runs.time, "monotonic", lambda: clock[0])
+    queue = RunQueue(start=Starter(tmp_path), find=lambda n, t, **kw: None)
+    queue.submit(["long"])
+    queue.tick()
+    clock[0] += 10 * runs.LINGER_S
+    queue.tick()
+    assert [j["state"] for j in queue.live_snapshot()] == ["running"]
+
+
+def test_live_snapshot_numbers_the_queue_and_times_the_runs(tmp_path):
+    queue = RunQueue(1, start=Starter(tmp_path), find=lambda n, t, **kw: None)
+    queue.submit(["flow_a", "flow_b", "flow_c"])
+    queue.tick()
+    rows = queue.live_snapshot()
+    assert [r["queue_pos"] for r in rows] == [None, 1, 2]
+    assert rows[0]["started_at"] and rows[1]["started_at"] is None
+    assert queue.max_parallel == 1
