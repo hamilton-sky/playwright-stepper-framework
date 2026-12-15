@@ -390,7 +390,3 @@ class HttpActions(PageModule):
     def register(cls, registry) -> None:
         cls.register_actions(registry, cls.HttpRequestAction(), cls.HttpAssertStatusAction(),
                              cls.HttpAssertJsonAction(), cls.HttpStoreAction())
-
-
-#: Deprecated name, for one release: this was `stepper.sites.http.pages.http_page.HttpPage`.
-HttpPage = HttpActions

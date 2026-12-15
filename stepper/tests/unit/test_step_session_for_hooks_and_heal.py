@@ -87,7 +87,7 @@ async def test_session_for_falls_back_to_the_primary_for_an_unknown_action():
 
 
 def test_the_session_save_reads_the_web_adapters_context_from_a_session_set():
-    from stepper.main import _browser_context
+    from stepper.bootstrap.pipeline import _browser_context
 
     browser_context = object()
     web_adapter = SimpleNamespace(context=browser_context)
@@ -98,14 +98,14 @@ def test_the_session_save_reads_the_web_adapters_context_from_a_session_set():
 
 
 def test_a_pipeline_that_already_holds_a_context_keeps_it():
-    from stepper.main import _browser_context
+    from stepper.bootstrap.pipeline import _browser_context
 
     held = object()
     assert _browser_context(SimpleNamespace(context=held, sessions=None)) is held
 
 
 async def test_a_login_with_no_browser_context_does_not_crash(tmp_path):
-    from stepper.main import _save_session_if_logged_in
+    from stepper.bootstrap.pipeline import _save_session_if_logged_in
 
     registry = MagicMock()
     registry.create.return_value = SimpleNamespace(establishes_session=True)

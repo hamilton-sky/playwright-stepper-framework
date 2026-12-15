@@ -40,19 +40,6 @@ def build_resolver(use_visual_ai: bool):
 # outside a run would know no web conditions.
 import stepper.domains.web.session  # noqa: E402,F401
 
-# Browser launch, CDP attach and the browser preflight moved to the web
-# domain; re-exported here for one release.
-from stepper.domains.web.launch import (  # noqa: E402,F401
-    ELECTRON_PORT_VAR,
-    ElectronConnectError,
-    _browsers_root,
-    _missing_browser_build,
-    browser_preflight,
-    connect_electron_cdp,
-    electron_port_open,
-    launch_browser,
-)
-
 
 def register_all_sites(registry, stepper_root: Path, screenshots_dir=None) -> None:
     """

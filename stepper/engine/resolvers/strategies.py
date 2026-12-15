@@ -53,7 +53,7 @@ from poms.shared.diagnostics import log_swallowed
 logger = logging.getLogger(__name__)
 
 #: The bi-encoder the semantic phase embeds with. A local copy under
-#: stepper/models/ wins when present (`python stepper/download_models.py`);
+#: stepper/models/ wins when present (`python scripts/download_models.py`);
 #: otherwise sentence-transformers fetches this id into its own cache.
 _MINILM_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 _MINILM_LOCAL = pathlib.Path(__file__).parents[2] / "models" / "all-MiniLM-L6-v2"
@@ -283,7 +283,7 @@ class SemanticResolver(ResolverStrategy):
             import numpy as np
 
             # Prefer a local copy under stepper/models/ when one is there —
-            # `python stepper/download_models.py` puts it there, and an offline
+            # `python scripts/download_models.py` puts it there, and an offline
             # or air-gapped run needs it. Otherwise name the hub model and let
             # sentence-transformers download it once into its own cache.
             #

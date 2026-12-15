@@ -339,7 +339,7 @@ def test_no_heal_cache_reaches_the_pipeline(tmp_path, argv, expected):
     run meant to measure the healer replayed heal_cache.json instead.
     """
     import dataclasses
-    from stepper import main as real_main
+    from stepper.bootstrap import pipeline as real_main
 
     wf = tmp_path / "wf.json"
     wf.write_text('{"steps": []}')

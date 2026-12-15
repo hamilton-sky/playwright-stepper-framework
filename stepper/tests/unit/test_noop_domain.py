@@ -48,7 +48,7 @@ def test_a_noop_run_never_imports_playwright():
     script = textwrap.dedent(f"""
         import asyncio, sys
         sys.path.insert(0, {str(_REPO_ROOT)!r})
-        from stepper.main import run
+        from stepper.bootstrap.pipeline import run
 
         results = asyncio.run(run(workflow_path={str(_WORKFLOW)!r}))
         leaked  = sorted(m for m in sys.modules if m.split(".")[0] == "playwright")
@@ -76,7 +76,7 @@ def test_a_noop_run_never_loads_the_embedding_model():
     script = textwrap.dedent(f"""
         import asyncio, sys
         sys.path.insert(0, {str(_REPO_ROOT)!r})
-        from stepper.main import run
+        from stepper.bootstrap.pipeline import run
 
         asyncio.run(run(workflow_path={str(_WORKFLOW)!r}))
         leaked = sorted(m for m in ("sentence_transformers", "torch") if m in sys.modules)
@@ -96,7 +96,7 @@ def test_validate_opens_nothing_and_imports_nothing():
     script = textwrap.dedent(f"""
         import sys
         sys.path.insert(0, {str(_REPO_ROOT)!r})
-        from stepper.main import validate_plan, RunConfig
+        from stepper.bootstrap.pipeline import validate_plan, RunConfig
 
         validate_plan(RunConfig(workflow_path={str(_WORKFLOW)!r}))
         leaked = sorted(m for m in sys.modules if m.split(".")[0] == "playwright")

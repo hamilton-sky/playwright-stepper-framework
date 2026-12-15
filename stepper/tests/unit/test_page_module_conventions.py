@@ -283,25 +283,13 @@ def test_glue_action_is_an_action_strategy():
 
 # ── action_prefix (was `site`) ────────────────────────────────────────────────
 
-def test_the_old_site_spelling_still_works_and_warns():
-    with pytest.warns(DeprecationWarning, match="action_prefix"):
+def test_the_old_site_spelling_is_refused_with_the_new_name():
+    with pytest.raises(TypeError, match="action_prefix = 'xx'"):
         class _Old(PageModule):
             site = "xx"
 
             @classmethod
             def register(cls, registry) -> None: ...
-
-    assert _Old.action_prefix == "xx"
-
-
-def test_action_prefix_is_readable_as_site_for_one_release():
-    class _New(PageModule):
-        action_prefix = "xx"
-
-        @classmethod
-        def register(cls, registry) -> None: ...
-
-    assert _New.site == "xx"
 
 
 def test_two_components_cannot_share_a_prefix(monkeypatch):

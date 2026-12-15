@@ -20,7 +20,7 @@ playwright-stepper-framework/
 │   └── pathly/                       # Pathly Studio POMs
 │
 ├── stepper/                          # The Automation Engine
-│   ├── main.py                       # Entry point + the run pipeline
+│   ├── main.py                       # Entry point (python stepper/main.py)
 │   ├── __main__.py · cli.py          # `python -m stepper`, subcommands (list, actions, run, validate,
 │   │                                 #   book, blocks, schema, mcp, runs, init)
 │   ├── agent_api.py                  # book, find_blocks, make_step, validate_flow, save_flow,
@@ -31,6 +31,7 @@ playwright-stepper-framework/
 │   ├── bootstrap/                    # Startup wiring
 │   │   ├── discovery.py              # where domains, sites and workflows live — the only place
 │   │   ├── infra.py                  # register_all_sites, build_resolver
+│   │   ├── pipeline.py               # the run pipeline: RunConfig → prepare_run → execute
 │   │   ├── project.py                # the user's project folder (stepper init, STEPPER_HOME):
 │   │   │                             #   .env, sites/, reports/, artifacts/ — outside the package
 │   │   ├── settings.py · reporting.py
@@ -86,7 +87,9 @@ playwright-stepper-framework/
 │   ├── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
 │   ├── mac-domain.md                 # The mac domain
 │   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
-├── scripts/purge-model-history.sh    # Strip the old vendored model from git history
+├── scripts/
+│   ├── download_models.py            # Pre-cache the ML models into stepper/models/
+│   └── purge-model-history.sh        # Strip the old vendored model from git history
 ├── .github/workflows/                # CI
 ├── pyproject.toml                    # Package + pytest config (unit suite is the default)
 ├── requirements.txt

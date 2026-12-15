@@ -464,7 +464,3 @@ class MacActions(PageModule):
             cls.MacDragAction(),
             cls.MacScreenshotAction(),
         )
-
-
-#: Deprecated name, for one release: this was `stepper.sites.mac.pages.mac_page.MacPage`.
-MacPage = MacActions

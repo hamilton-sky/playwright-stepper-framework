@@ -14,7 +14,6 @@ DIP: each site's register.py calls register(); bootstrap/discovery.py finds
 
 from __future__ import annotations
 import logging
-import warnings
 from abc import ABC, abstractmethod
 
 logger = logging.getLogger(__name__)
@@ -27,10 +26,7 @@ class PageModule(ABC):
     Each concrete subclass represents one page of one site.
 
     Contract:
-      - action_prefix : short prefix string, e.g. "ol", "sd", "db". (It was
-                      called ``site``; that name still works, for one release,
-                      but db and http are not sites, and the value was never a
-                      site's name — "ol" for openlibrary.)
+      - action_prefix : short prefix string, e.g. "ol", "sd", "db".
       - domain : which session this page's actions act on. Defaults to "web".
       - register(): plugs this page's domain actions into the ActionRegistry
 
@@ -50,9 +46,6 @@ class PageModule(ABC):
 
     action_prefix: str  # subclasses declare this as a plain class attribute
 
-    #: Deprecated spelling of `action_prefix`; always equal to it.
-    site: str
-
     #: Which component claimed each prefix, so a second one cannot reuse it.
     #: The registry already refuses a duplicate action *name*; this catches the
     #: same prefix in two folders before the first name collision does.
@@ -60,16 +53,11 @@ class PageModule(ABC):
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        own = cls.__dict__
-        if "action_prefix" in own:
-            cls.site = cls.action_prefix
-        elif "site" in own:
-            warnings.warn(
-                f"{cls.__qualname__}: PageModule.site is now action_prefix; "
-                f"`site` stops working in the next release.",
-                DeprecationWarning, stacklevel=2,
+        if "site" in cls.__dict__ and "action_prefix" not in cls.__dict__:
+            raise TypeError(
+                f"{cls.__qualname__}: PageModule.site was renamed action_prefix; "
+                f"declare action_prefix = {cls.__dict__['site']!r}."
             )
-            cls.action_prefix = cls.site
 
     #: The domain whose session these actions act on. Every shipped site is a
     #: browser site; a non-web domain overrides it. See engine/domain.py.

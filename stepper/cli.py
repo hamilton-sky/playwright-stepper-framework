@@ -1,12 +1,11 @@
 """
 cli.py — the command line interface.
 
-main.py owns the run pipeline (RunConfig → prepare_run → build_pipeline →
-execute_pipeline); this module owns how a person drives it.
+bootstrap/pipeline.py owns the run pipeline (RunConfig → prepare_run →
+build_pipeline → execute_pipeline); this module owns how a person drives it.
 
-The pipeline module is *passed in* rather than imported. main.py runs as a
-script, so importing it back by name would create a second copy of the module —
-`run_cli(sys.modules[__name__])` avoids that and keeps the dependency explicit.
+The pipeline module is *passed in* rather than imported, which keeps the
+dependency explicit and lets tests hand in a stand-in.
 
 Commands
     run         Run a workflow file or a natural-language task

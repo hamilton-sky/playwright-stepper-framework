@@ -129,7 +129,7 @@ def test_list_flows_says_whether_this_machine_can_run_each():
 
 
 def test_list_flows_names_each_missing_domain_once(monkeypatch):
-    from stepper import main
+    from stepper.bootstrap import pipeline as main
     monkeypatch.setattr(main, "preflight_domains",
                         lambda cfg, settings, domains: {"web": ["no browser"]}
                         if "web" in domains else {})
@@ -193,7 +193,7 @@ def test_a_run_refused_before_it_started_leaves_no_folder(tmp_path):
 
 
 def test_screenshots_go_into_the_report_folder():
-    from stepper.main import RunConfig, resolve_screenshots_dir
+    from stepper.bootstrap.pipeline import RunConfig, resolve_screenshots_dir
 
     class Reporter:
         def __init__(self, base):

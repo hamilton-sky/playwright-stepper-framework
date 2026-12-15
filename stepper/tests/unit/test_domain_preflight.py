@@ -259,11 +259,11 @@ def test_the_browsers_root_follows_the_environment(monkeypatch):
 
 # ── Asking every domain a run will use ────────────────────────────────────────
 
-from stepper.main import PlanReport, RunConfig, plan_report, preflight_domains  # noqa: E402
+from stepper.bootstrap.pipeline import PlanReport, RunConfig, plan_report, preflight_domains  # noqa: E402
 
 
 def test_every_domain_is_asked_and_only_the_unready_are_reported(monkeypatch):
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
 
     domains = {
         "ok":  Domain(name="ok", session=NullSession),
@@ -280,7 +280,7 @@ def test_a_preflight_that_raises_is_reported_not_propagated(monkeypatch):
     One domain's broken check must not stop the others being asked, and
     `validate` walking 17 workflows must not die on the first.
     """
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
 
     def boom(cfg, settings):
         raise RuntimeError("the check itself is broken")
@@ -296,7 +296,7 @@ def test_a_preflight_that_raises_is_reported_not_propagated(monkeypatch):
 
 def test_every_reason_from_one_domain_is_kept(monkeypatch):
     """All errors at once — the same principle PlanValidator is built on."""
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
 
     monkeypatch.setattr(main, "get_domain", lambda name: Domain(
         name=name, session=NullSession,
@@ -323,7 +323,7 @@ def registered_sites():
     fails on whether some earlier test happened to build one.
     """
     from stepper.bootstrap.infra import register_all_sites
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
     from stepper.engine.actions.factory import ActionRegistry
 
     register_all_sites(ActionRegistry(), main._stepper_root)
@@ -359,7 +359,7 @@ def test_validate_reports_an_unready_domain_without_calling_the_plan_invalid(mon
     The posture split. A missing browser does not make the JSON malformed, and
     CI runs `validate` on machines that legitimately lack one.
     """
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
     monkeypatch.setattr(main, "preflight_domains",
                         lambda cfg, settings, domains: {"web": ["no browser"]})
 
@@ -371,7 +371,7 @@ def test_validate_reports_an_unready_domain_without_calling_the_plan_invalid(mon
 
 
 def test_run_refuses_to_prepare_when_a_domain_is_not_ready(monkeypatch):
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
     monkeypatch.setattr(main, "preflight_domains",
                         lambda cfg, settings, domains: {"web": ["no browser"]})
 
@@ -384,7 +384,7 @@ def test_run_refuses_to_prepare_when_a_domain_is_not_ready(monkeypatch):
 
 @needs_playwright
 def test_a_ready_run_still_prepares(installed_chromium):
-    import stepper.main as main
+    import stepper.bootstrap.pipeline as main
     prepared = main.prepare_run(RunConfig(workflow_path=_WEB_WORKFLOW),
                                 resolver=_STUB_RESOLVER)
 

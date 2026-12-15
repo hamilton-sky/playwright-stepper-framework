@@ -104,7 +104,7 @@ are not domains: they are *sites* on the `web` domain and live under
 every `sites/*/register.py`, through `bootstrap/discovery.py`, so **no central
 file lists the domains** and adding one edits nothing outside its own directory.
 (`web` is the exception with no `register.py`: importing
-`stepper/domains/web/session.py`, which `main.py` does, registers it.)
+`stepper/domains/web/session.py`, which `bootstrap/pipeline.py` does, registers it.)
 
 ```python
 # stepper/domains/db/register.py
@@ -159,8 +159,9 @@ poms/                          POM layer — no dependency on stepper/
 │   └── pages/                 One class per page; selectors live here and nowhere else
 
 stepper/
-├── main.py                    Entry — RunConfig, prepare_run (plan + validate +
-│                              preflight, no browser), build_pipeline, execute
+├── main.py                    Entry point; the pipeline is in bootstrap/pipeline.py:
+│                              RunConfig, prepare_run (plan + validate + preflight,
+│                              no browser), build_pipeline, execute
 ├── cli.py · __main__.py       Subcommands: list, actions, run, validate (--json),
 │                              book, blocks, schema, mcp, brightsky
 ├── agent_api.py               book, find_blocks, make_step, validate_flow, save_flow,
@@ -169,7 +170,7 @@ stepper/
 ├── book/                      The Stepper book: chapters/*.md (start-here, rules,
 │                              errors), recipes/*.json; every other chapter generated
 ├── bootstrap/                 discovery, settings, infra (registration, resolver),
-│                              reporter wiring
+│                              reporter wiring, pipeline (the run pipeline)
 ├── engine/                    Imports no domain and no site
 │   ├── interfaces.py          ActionStrategy, ResolverStrategy, ReporterStrategy,
 │   │                          StepConfig, StepResult, ExecutionContext
@@ -215,13 +216,12 @@ stepper/
 │   ├── fixtures/              Local stand-in served on loopback (where present)
 │   └── register.py            Wires the site's PageModules into the registry
 ├── brightsky/                 BrightSky verification adapter
-├── download_models.py         Pre-caches the ML models into stepper/models/
 └── tests/unit/                Fast, mocked, no browser
 
 The pre-#48 import paths — `stepper.sites.{db,http,mac,_noop}`,
 `stepper.bootstrap.session`, `stepper.engine.pages`,
-`stepper.engine.browser.{anti_detection,conditions}` — still import for one
-release as shims that point at the new modules. New code uses the paths above.
+`stepper.engine.browser.{anti_detection,conditions}` — were kept for one
+release as aliases and are now removed. Use the paths above.
 
 examples/plain_pom/            POMs driven with no engine and no resolver
 docs/playwright-pitfalls.md    Failure modes the POM layer guards against

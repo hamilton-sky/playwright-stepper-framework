@@ -19,7 +19,7 @@ _repo_root   = _stepper_dir.parent                       # playwright-stepper-fr
 if str(_repo_root) not in sys.path:
     sys.path.insert(0, str(_repo_root))
 
-from stepper.main import run  # noqa: E402  (stepper/main.py)
+from stepper.bootstrap.pipeline import run  # noqa: E402
 
 WORKFLOWS_DIR = _stepper_dir / "sites" / "openlibrary" / "workflows"
 

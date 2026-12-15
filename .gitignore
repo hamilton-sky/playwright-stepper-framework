@@ -50,8 +50,6 @@ stepper/domains/*/artifacts/heal_suggestions.json
 stepper/domains/db/artifacts/
 
 jira-to-stepper-pipeline/
-plans/*
-!plans/brightsky-verify/
 strategy/
 
 
@@ -74,7 +72,7 @@ stepper/reports/
 
 storage_state.json
 
-# ML model weights. `python stepper/download_models.py` fetches these, and both
+# ML model weights. `python scripts/download_models.py` fetches these, and both
 # loaders fall back to the hub id when the directory is absent, so nothing here
 # is needed to run — it is a cache.
 #

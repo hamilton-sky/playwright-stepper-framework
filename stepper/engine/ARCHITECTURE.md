@@ -55,7 +55,7 @@ flowcheck           Checks raw step dicts against those declarations: params,
 ## Execution flow
 
 ```
-main.py
+bootstrap/pipeline.py  (driven by main.py → cli.py)
   │
   ├─ JsonFilePlanner.plan()          load JSON, substitute variables{}, apply defaults
   │       │
