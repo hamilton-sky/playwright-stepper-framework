@@ -346,3 +346,24 @@ Three acceptance tests in `plans/stepper-ui-schedules/acceptance/test_story_1_sc
 3. `test_windows_task_is_registered_from_xml_and_a_cmd_wrapper` (line 355): the fake `schtasks` in `conftest.py` logs argv with `echo "$@"`. Under `/bin/sh` (dash) `echo` turns `\4` in `\Stepper\4...` into an octal escape (the failing log shows `\Stepper\x072da900b` for id `a2da900b`), so the test passes or fails by the random id. spec.md line 347 says `id` matches `^[0-9a-f]{8}$`, so an id with a digit after `\Stepper\` is valid and the code is right. Fix is in the fake: log with `printf '%s\n' "$@"`.
 
 Ruling asked: TEST WRONG for all three, so the tester fixes the tests (the regex braces and the fake schtasks log line). The code does not change.
+
+## Consulted (po)
+
+**Question:**
+
+Three acceptance tests in `plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py` still fail (`3 failed, 32 passed`). The code is done, including the cron quoting repair (commit 5b6e9d3, `test_cron_line_runs_fire_in_the_project...` passes). The three that remain are test defects, which the earlier `## Consulted (po)` already ruled TEST WRONG for the first two. They are not fixed because the tester has not changed them yet, and I may not change tests or code for them. I changed nothing this round.
+
+1. `test_add_daily_prints_id_next_run_and_job` (line 38): `DATE_TIME = r"\d{4}-\d{2}-\d{2} {t}"` goes through `.format(t="09:00")`, so `{4}` and `{2}` are read as format fields and it raises `IndexError: Replacement index 4 out of range` before it checks any output. spec.md line 197 gives the next-run text as `next 2026-12-16 09:00  (cron)`, which the CLI prints. Fix is in the test: `\d{{4}}-\d{{2}}-\d{{2}} {t}`.
+2. `test_list_prints_one_line_per_schedule` (line 168): the same `DATE_TIME.format(t="09:00")` `IndexError`, same cause, same fix.
+3. `test_windows_task_is_registered_from_xml_and_a_cmd_wrapper` (line 355): the fake `schtasks` in `conftest.py` logs argv with `echo "$@"`. Under `/bin/sh` (dash) `echo` turns `\4` in `\Stepper\4...` into an octal escape (the failing log shows `\Stepper\x072da900b` for id `a2da900b`), so the test passes or fails by the random id. spec.md line 347 says `id` matches `^[0-9a-f]{8}$`, so an id with a digit after `\Stepper\` is valid and the code is right. Fix is in the fake: log with `printf '%s\n' "$@"`.
+
+Ruling asked: TEST WRONG for all three, so the tester fixes the tests (the regex braces and the fake schtasks log line). The code does not change.
+
+**Answer:**
+
+TEST WRONG for all three. The code does not change. The tester fixes the tests:
+1 and 2. In `test_story_1_schedule_flows_from_the_cli.py:14`, double the quantifier braces so `.format` leaves them alone: `DATE_TIME = r"\d{{4}}-\d{{2}}-\d{{2}} {t}"`. Keep `{t}` single. This fixes both line 38 and line 168.
+3. In `conftest.py:45` (`_LOGGER`), log argv with `printf '%s\n' "$@"` instead of `echo "$@"`. `_LOGGER` also backs the fake `launchctl`. The change is safe there too, because it only stops escape mangling. The Windows test's `\Stepper\{sid}` check then holds for every valid id.
+Builder: change nothing. Wait for the tester's fix, then rerun the acceptance file.
+
+The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
