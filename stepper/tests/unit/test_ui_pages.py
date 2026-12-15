@@ -13,7 +13,11 @@ from stepper.ui.app import create_app
 PORT = 8765
 ORIGIN = f"http://127.0.0.1:{PORT}"
 RUN_ID = "2026-12-14_15-28-03_db_smoke_001"
-PAGES = ["/", "/flows", "/reports", "/static/app.css"]
+PAGES = ["/", "/flows", "/reports", "/static/app.css", f"/runs/{RUN_ID}",
+         f"/runs/{RUN_ID}/screenshots/step_01.png"]
+FAILED_ID = "2026-12-14_16-00-00_sd_happy_path_001"
+PARTIAL_ID = "2026-12-14_17-00-00_db_smoke_001"
+PNG = b"\x89PNG\r\n\x1a\nreal-bytes"
 
 
 def _db_smoke_run(home, run_id=RUN_ID):
@@ -164,6 +168,7 @@ def test_nothing_loads_from_another_origin_and_nothing_is_inline(client, no_proj
     bodies = [client.get(p).text for p in ("/flows", "/reports", "/no/such")]
     bodies.append(client.get("/static/app.css").text)
     bodies.append(no_project_client.get("/flows").text)
+    bodies.append(client.get(f"/runs/{RUN_ID}").text)
     external = re.compile(r"""(?:src=|href=|url\(|@import)\s*["']?\s*https?://""", re.I)
     for body in bodies:
         assert not external.search(body)
@@ -171,3 +176,104 @@ def test_nothing_loads_from_another_origin_and_nothing_is_inline(client, no_proj
         for m in re.finditer(r"<script\b([^>]*)>(.*?)</script>", body, re.S | re.I):
             assert m.group(2).strip() == ""
         assert not re.search(r"<[a-z][^>]*\son[a-z]+\s*=", body, re.I)
+
+
+def _failed_run(home):
+    run = home / "reports" / FAILED_ID
+    (run / "screenshots").mkdir(parents=True)
+    (run / "logs").mkdir()
+    steps = [
+        {"num": 1, "action": "sd_login", "description": "log in", "status": "passed",
+         "duration_ms": 1200, "screenshots": [], "error": ""},
+        {"num": 2, "action": "sd_checkout", "description": "check out", "status": "failed",
+         "duration_ms": 900, "screenshots": ["fail_02.png"],
+         "error": "sd_checkout: fill_postal_code() did not act <b>"},
+        {"num": 3, "action": "sd_view_cart", "description": "look at the cart",
+         "status": "skipped", "duration_ms": 0, "screenshots": [], "error": "",
+         "skip_reason": "when was false"},
+    ]
+    (run / "results.json").write_text(json.dumps({"test_id": FAILED_ID, "steps": steps}))
+    (run / "summary.json").write_text(json.dumps({
+        "suite": "sd_happy_path", "started_at": "2026-12-14T16:00:00", "total_steps": 3,
+        "passed": 1, "failed": 1, "skipped": 1, "total_duration_ms": 2100}))
+    (run / "screenshots" / "fail_02.png").write_bytes(PNG)
+    (run / "logs" / "run.log").write_text("boot\nboom\n")
+
+
+def _partial_run(home):
+    run = home / "reports" / PARTIAL_ID
+    run.mkdir(parents=True)
+    rows = [{"num": 1, "action": "db_execute", "description": "make table",
+             "status": "passed", "duration_ms": 5, "screenshots": [], "error": ""}]
+    (run / "progress.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_run_report_names_every_step_and_its_header(client):
+    r = client.get(f"/runs/{RUN_ID}")
+    assert r.status_code == 200
+    for text in ("make table", "read rows", "db_smoke", "Passed", RUN_ID, "Reports",
+                 'action="/runs"', 'value="db_smoke"', "Run again", "<caption",
+                 "line 1", "line 2", 'role="meter"', "100%"):
+        assert text in r.text, text
+    assert "/static/lightbox.js" in r.text
+    assert "Failure" not in r.text
+
+
+def test_screenshot_route_serves_the_png_bytes(client):
+    r = client.get(f"/runs/{RUN_ID}/screenshots/step_01.png")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/png"
+    assert r.content == b"\x89PNG fake"
+    assert f"/runs/{RUN_ID}/screenshots/step_01.png" in client.get(f"/runs/{RUN_ID}").text
+
+
+def test_failed_run_shows_the_callout_with_error_and_screenshot(home, secret):
+    _failed_run(home)
+    c = _client(secret)
+    r = c.get(f"/runs/{FAILED_ID}")
+    assert r.status_code == 200
+    assert "fill_postal_code() did not act &lt;b&gt;" in r.text
+    assert "<b>" not in r.text
+    assert 'aria-label="Failure"' in r.text
+    shot = f"/runs/{FAILED_ID}/screenshots/fail_02.png"
+    assert r.text.count(shot) >= 2
+    assert "when was false" in r.text
+    assert "look at the cart" in r.text
+    assert "50%" in r.text
+    assert c.get(shot).content == PNG
+
+
+def test_incomplete_run_shows_its_steps_and_says_it_did_not_finish(home, secret):
+    _partial_run(home)
+    r = _client(secret).get(f"/runs/{PARTIAL_ID}")
+    assert r.status_code == 200
+    assert "make table" in r.text
+    assert "did not finish" in r.text
+
+
+@pytest.mark.parametrize("path", [
+    "/runs/2026-01-01_00-00-00_nope_001",
+    "/runs/not-a-run",
+    f"/runs/{RUN_ID}/screenshots/..%2Fsummary.json",
+    f"/runs/{RUN_ID}/screenshots/missing.png",
+    "/runs/2026-01-01_00-00-00_nope_001/screenshots/a.png",
+])
+def test_unknown_run_or_screenshot_is_the_404_page(client, path):
+    r = client.get(path)
+    assert r.status_code == 404
+    assert "text/html" in r.headers["content-type"]
+    assert "Back to Flows" in r.text
+
+
+def test_screenshot_refuses_a_name_with_a_path_in_it(home):
+    from stepper import agent_api
+
+    _db_smoke_run(home)
+    assert "error" in agent_api.screenshot(RUN_ID, "../summary.json", stepper_root=home)
+
+
+def test_lightbox_script_handles_the_keys_and_focus(client):
+    js = client.get("/static/lightbox.js")
+    assert js.status_code == 200
+    for needle in ("Escape", "ArrowLeft", "ArrowRight", "focus", "data-lightbox"):
+        assert needle in js.text
