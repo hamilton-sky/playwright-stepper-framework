@@ -78,13 +78,15 @@ In `jobatarium.worker.json` on the machine with Stepper and a browser:
     "SAUCEDEMO_BASE_URL": "http://127.0.0.1:8097"
   },
   "tools": [
-    { "handler": "stepper.run_flow",   "tool": "run_flow" },
-    { "handler": "stepper.list_flows", "tool": "list_flows" },
-    { "handler": "stepper.read_run",   "tool": "read_run" }
+    { "handler": "mcp.stepper.run_flow",   "tool": "run_flow" },
+    { "handler": "mcp.stepper.list_flows", "tool": "list_flows" },
+    { "handler": "mcp.stepper.read_run",   "tool": "read_run" }
   ]
 }
 ```
 
+Name each handler `mcp.<something>`: Jobatarium's New job form lists a worker's
+handlers only when they start with `mcp.` (any name works over the API).
 Map only the tools a job may call; `save_flow` stays unreachable unless listed.
 Keep the worker's `concurrency` at 1 per browser machine.
 
@@ -95,7 +97,7 @@ POST /api/jobs
 Authorization: Bearer $JOBATARIUM_API_KEY
 Idempotency-Key: sd-happy-2026-12-14
 
-{"organizationId": "<org>", "handler": "stepper.run_flow", "targetWorkerId": "<worker>",
+{"organizationId": "<org>", "handler": "mcp.stepper.run_flow", "targetWorkerId": "<worker>",
  "payload": {"arguments": {"name": "sd_happy_path",
                            "variables": {"base_url": "http://127.0.0.1:8097"}}}}
 ```
