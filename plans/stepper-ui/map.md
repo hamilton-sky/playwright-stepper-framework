@@ -158,3 +158,4 @@ Facts found while planning (outside sources cited):
 07 — round 2: one unreadable run folder no longer stalls the queue; fullmatch on names; stop() leaves an already-ended run to its tick
 08 — POST /runs, POST /jobs/{id}/stop, GET /live and the SSE GET /live/stream in app.py (lifespan ticks the queue every 0.25 s); form body parsed by hand (no python-multipart); live.js de-dupes steps by (job_id, num) and closes on `end`
 09 — stepper/ui/server.py (state_dir, read_state, serve, open_ui, stop_ui), POST /quit added to app.py (it was missing), cmd_ui + ui parser; launcher flags are stubs exiting 2 until ticket 10
+09 — a GET whose `code` does not redeem is 403 even with a valid cookie (po ruling); reload works because the 303 strips `code`.

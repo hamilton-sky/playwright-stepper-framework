@@ -1,7 +1,7 @@
 # Add `stepper ui`: serve on 127.0.0.1, state file, --open, --stop and Quit
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 08
 Test first: yes
 Level: 3
@@ -246,3 +246,9 @@ The fix: in `LocalOnly.__call__` (stepper/ui/security.py, lines 93-106), when `c
 What to do now: the fix is in ticket 04's file, which is outside ticket 09's Touches, so do not make it under ticket 09. Report back that the ruling is CODE WRONG and the change belongs in `stepper/ui/security.py`. The orchestrator or planner then either widens ticket 09's Touches to include `stepper/ui/security.py` (and `stepper/tests/unit/test_ui_security.py`, which should get a cookie-plus-spent-code case) or adds a small follow-up ticket for it. Which of those to use is a planning choice and does not change scope, because the spec already promises this behaviour. The rest of ticket 09's Done-when bullets stand as they are.
 
 Cost to users: almost none. The 303 strips `code` from the redirect, so reloading the page after landing carries no code and keeps working on the cookie. Only re-opening the original code URL (history or bookmark) gets a 403. That fits the spec's own reason for one-time codes (line 268: "a used code is worthless"), and the 403 page already points to `stepper ui --open`.
+
+## Review fixes (round 2, po ruling)
+
+- `stepper/ui/security.py`: in `LocalOnly.__call__`, a GET with `code` parameters where none redeems now answers 403 ("spent or unknown code", no `Set-Cookie`) before the cookie check, with or without a valid cookie. A GET with no `code` and every non-GET are unchanged.
+- `stepper/tests/unit/test_ui_security.py`: new `test_spent_code_is_403_even_with_a_valid_cookie` (one cookie-keeping client redeems a code, 303; the same code again gets 403 with no `Set-Cookie`; `/api/health` with that cookie is still 200). Committed first and failing (the second request was served, 303 from `/`), then the fix.
+- Proof: `pytest test_ui_security.py test_ui_server.py test_cli.py -q` printed `84 passed`; `pytest plans/stepper-ui/acceptance/test_story_3_only_the_person_who_launched_it_gets_in.py -q` printed `38 passed` (including `test_a_code_works_once_only`); `pyrepnix --no-color check` printed `0 new`, exit 0.

@@ -104,6 +104,10 @@ class LocalOnly:
                 ]})
                 await send_with_headers({"type": "http.response.body", "body": b""})
                 return
+            if codes:
+                await self._refuse(scope, receive, send_with_headers, 403, "spent or unknown code",
+                                   "Forbidden. Open Stepper from `stepper ui --open`.")
+                return
 
         jar = SimpleCookie()
         try:
