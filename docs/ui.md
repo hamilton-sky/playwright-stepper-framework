@@ -180,9 +180,12 @@ with the reason on the page:
 |---|---|---|
 | a run that is still running | 409 | its folder is being written |
 | a flow a schedule uses | 409 | the schedule would fail; remove it from the schedule first |
-| a flow that ships with Stepper, or a symbolic link | 403 | only plain files in your project folder |
-| a name or id that is not one, or a path outside the project | 400 | nothing is touched |
+| a flow that ships with Stepper, or a flow that is a symbolic link | 403 | only plain files in your project folder |
+| a name or id that is not one, a run or screenshot reached through a symbolic link, or a path outside the project | 400 | nothing is touched |
 | a run, screenshot, flow or schedule that is not there | 404 | |
+
+Each refusal is shown as soon as Delete is pressed on the row: the confirmation
+page only appears for an item that can be deleted.
 
 Deleting several runs where some are refused deletes the rest and shows both
 lists (409). `stepper delete run|screenshot|flow` does the same from the

@@ -295,6 +295,22 @@ def test_edit_shows_the_form_filled_in(env, ui):
     assert not re.search(r'name="day"[^>]*value="tue"[^>]*checked', r.text)
 
 
+def test_a_schedule_removed_between_the_two_reads_is_404_not_500(env, ui, monkeypatch):
+    from stepper import agent_api
+    s = add(["db_smoke"], "daily", at="07:30")
+    real = agent_api.list_schedules
+    calls = []
+
+    def vanishing(**kw):
+        calls.append(1)
+        got = real(**kw)
+        return got if len(calls) == 1 else {**got, "schedules": []}
+    monkeypatch.setattr(agent_api, "list_schedules", vanishing)
+    assert ui.get(f"/schedules/{s['id']}/edit").status_code == 404
+    calls.clear()
+    assert post(ui, f"/schedules/{s['id']}/delete").status_code == 404
+
+
 def test_saving_an_edit_replaces_the_schedule_and_the_job(env, ui):
     s = add(["db_smoke"], "daily", at="09:00")
     r = post(ui, f"/schedules/{s['id']}", {"label": "Later", "flow": ["noop_smoke"],

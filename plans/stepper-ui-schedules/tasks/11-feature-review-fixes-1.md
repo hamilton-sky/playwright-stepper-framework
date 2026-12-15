@@ -1,7 +1,7 @@
 # Fix the findings of the feature review, round 1
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: no
 Level: 2
@@ -38,3 +38,26 @@ The review of the whole feature (from commit 4429a5e27071e5963850223879ad607b52e
 > REVIEW: FAIL
 
 ## Answer
+
+**Built**: `stepper/schedules/os_jobs.py` (F1, F6), `stepper/agent_api.py` (F2, F5, `dry_run` for F8), `stepper/ui/app.py` (F3, F8), `stepper/bootstrap/pipeline.py` (F4), `docs/schedules.md`, `docs/ui.md` (F7), and tests in test_schedule_os_jobs.py, test_schedule_api.py, test_ui_deletes.py, test_ui_schedules.py, test_run_lock.py.
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/ -q --deselect ...SKILL.md]` printed `3041 passed, 1 skipped, 1 deselected` (my own run; the conductor's gate runs it too).
+- `python3 -m pytest plans/stepper-ui-schedules/acceptance -q` printed `166 passed`.
+- `pyrepnix check` printed `60 findings (0 new, 60 in baseline, 3 resolved)`; `python3 -m compileall -q stepper poms` printed nothing (exit 0).
+
+**Review fixes**:
+1. Windows uninstall: if `/Delete` fails, `/Query /TN` decides; a failing query means "absent" and the `.cmd`/`.xml` are still removed; a query that succeeds raises JobError with the delete's output. Tests: fake schtasks with failing `/Delete` and failing `/Query` (gone) and with a present task (still fails).
+2. `_schedule_answer` takes the caller's `stepper_root`: the environment's project for the real package root (same test as `reports_dir`), the given folder otherwise. All seven functions pass it. Test: `list_schedules(stepper_root=other)` reports `other/schedules.json`.
+3. Both `next(...)` calls in app.py (edit page, delete confirm) use `next(..., None)` and return 404. Test removes the schedule between the two reads.
+4. Fixed at the source: `build_session_set` releases the run lock when a session constructor raises, then re-raises. That covers `run` (~L848), `run_data_rows` (~L1020), `brightsky/executor.py` (~L388) and the docstring example at L820 (which is documentation, not a caller), with no change to those four places. Test: a raising constructor leaves `run.lock` free.
+5. Pause: when `store.edit` fails the job is installed again, mirroring resume. Test included.
+6. `CronBackend.install` and `uninstall` hold `schedules.lock` (the store's lock) around the crontab read and rewrite; a lock that cannot be taken in `store.LOCK_WAIT_S` is a JobError. No call site is inside `store.edit`, so there is no re-entry. Test holds the lock and expects a refusal with no crontab call.
+7. Docs fixed: weekly days must be in week order and unique, or the schedule is refused; the `.log` row says Windows's `.cmd` appends to it too; the ui.md refusal table gives a symlinked flow as 403 and a run or screenshot behind a symlink as 400.
+8. Option A done. `delete_run`, `delete_screenshot` and `delete_flow` got a keyword-only `dry_run=False` that runs every check and deletes nothing. The four UI delete routes call it before showing the confirmation page and answer 400/403/404/409 at once; deletable items still get the confirmation page. For `/reports/delete` the page shows if any chosen run can be deleted; if all are refused, the refusal comes straight away. No existing test and no acceptance test conflicted, so Option B was not needed and no existing test was changed. Added `test_a_refusal_comes_before_the_confirmation_page`; docs/ui.md notes the ordering.
+
+**Decisions**: refusals other than 404/403 (400, running 409, in-use 409) also come before the confirmation page, since the same dry run finds them. The Windows rollback on a failed pause install can raise JobError, which `_schedule_answer` turns into an error answer.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: none.

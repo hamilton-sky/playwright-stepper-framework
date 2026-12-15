@@ -131,6 +131,24 @@ def test_a_failing_resume_stays_paused(env):
     assert "error" in got and _saved(env)[0]["paused"] is True
 
 
+def test_a_failing_pause_edit_puts_the_job_back(env):
+    s = _add()
+
+    def broken(project, change):
+        raise store.ScheduleFileError("cannot write schedules.json")
+    env.mp.setattr(store, "edit", broken)
+    got = agent_api.pause_schedule(s["id"])
+    assert "error" in got and len(_lines(env)) == 1
+    assert _saved(env)[0]["paused"] is False
+
+
+def test_schedules_follow_a_callers_stepper_root(env, tmp_path):
+    other = tmp_path / "other"
+    other.mkdir()
+    assert agent_api.list_schedules(stepper_root=other)["path"] == str(other / "schedules.json")
+    assert agent_api.list_schedules()["path"] == str(env.project / "schedules.json")
+
+
 def test_update_replaces_the_job_and_keeps_paused(env):
     s = _add()
     got = agent_api.update_schedule(s["id"], ["noop_smoke"], "daily", at="11:30")

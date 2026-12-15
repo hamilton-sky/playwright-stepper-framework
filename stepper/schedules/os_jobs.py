@@ -16,10 +16,12 @@ import shutil
 import subprocess  # nosec B404 - runs the OS's own scheduler tools with argv lists, never user input
 import sys
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 from collections import namedtuple
 from pathlib import Path
 
 from stepper.bootstrap import project as _project
+from stepper.engine.reporter import run_lock
 from stepper.schedules import store
 
 TOOL_TIMEOUT_S = 30
@@ -104,6 +106,22 @@ def _run(name: str, args: list[str], stdin: bytes | None = None, check: bool = T
     return done
 
 
+@contextmanager
+def _table_lock(project):
+    """The store's own lock, held across a crontab read and rewrite."""
+    root = store._root(project)
+    lock = root / "schedules.lock"
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        handle = run_lock.hold_waiting(lock, store.LOCK_WAIT_S)
+    except (TimeoutError, OSError) as exc:
+        raise JobError(f"cannot lock {lock} to change the crontab: {exc}") from exc
+    try:
+        yield
+    finally:
+        run_lock.release(handle)
+
+
 def _write_atomic(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -169,20 +187,22 @@ class CronBackend:
 
     def install(self, entry, project) -> dict:
         job, hour, minute = _prepare(entry, project)
-        lines = self._others(self._read(), entry["id"])
-        if lines and not lines[-1].endswith((b"\n", b"\r")):
-            lines[-1] += b"\n"
-        lines.append((self._line(entry, job, hour, minute) + "\n").encode())
         _make_dir(Path(job.log).parent)
-        self._install_table(lines)
+        with _table_lock(project):
+            lines = self._others(self._read(), entry["id"])
+            if lines and not lines[-1].endswith((b"\n", b"\r")):
+                lines[-1] += b"\n"
+            lines.append((self._line(entry, job, hour, minute) + "\n").encode())
+            self._install_table(lines)
         return {"backend": "cron", "path": "crontab"}
 
     def uninstall(self, schedule_id, project) -> None:
         sid = _check_id(schedule_id)
-        lines = self._read()
-        kept = self._others(lines, sid)
-        if len(kept) != len(lines):
-            self._install_table(kept)
+        with _table_lock(project):
+            lines = self._read()
+            kept = self._others(lines, sid)
+            if len(kept) != len(lines):
+                self._install_table(kept)
 
 
 # ── launchd ──────────────────────────────────────────────────────────────────
@@ -303,7 +323,14 @@ class SchtasksBackend:
 
     def uninstall(self, schedule_id, project) -> None:
         sid = _check_id(schedule_id)
-        _run("schtasks", ["/Delete", "/TN", self._task(sid), "/F"])
+        task = self._task(sid)
+        done = _run("schtasks", ["/Delete", "/TN", task, "/F"], check=False)
+        if done.returncode != 0:
+            # A failed delete is fine when the task is gone; ask rather than read the text.
+            if _run("schtasks", ["/Query", "/TN", task], check=False).returncode == 0:
+                detail = (done.stderr or done.stdout).decode("utf-8", "replace").strip()
+                raise JobError(f"schtasks /Delete /TN {task} failed (exit {done.returncode}) "
+                               f"and the task is still there: {detail}")
         for path in self._files(project, sid):
             try:
                 path.unlink(missing_ok=True)

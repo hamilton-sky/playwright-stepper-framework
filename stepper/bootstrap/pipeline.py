@@ -592,13 +592,21 @@ def build_session_set(prepared: PreparedRun, shared=None) -> SessionSet:
     reuses one browser across rows; a secondary domain has no rows to share.
     """
     cfg = prepared.cfg
-    adapters = {
-        name: get_domain(name).session(
-            cfg, prepared.settings, prepared.test_reporter,
-            shared=shared if name == cfg.domain else None,
-        )
-        for name in domain_names()
-    }
+    try:
+        adapters = {
+            name: get_domain(name).session(
+                cfg, prepared.settings, prepared.test_reporter,
+                shared=shared if name == cfg.domain else None,
+            )
+            for name in domain_names()
+        }
+    except BaseException:
+        # No `sessions` exists for the caller to hand to close_run, so free the
+        # run folder's lock (taken by prepare_run) here before the error goes on.
+        test_reporter = getattr(prepared, "test_reporter", None)
+        if test_reporter is not None:
+            test_reporter.release()
+        raise
     return SessionSet(adapters, primary=cfg.domain)
 
 

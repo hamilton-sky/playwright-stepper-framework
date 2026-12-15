@@ -498,10 +498,19 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         ids = list(dict.fromkeys(v for k, v in fields if k == "run"))
         if not 1 <= len(ids) <= MAX_DELETE_RUNS:
             return error_page(request, 400, f"Choose 1 to {MAX_DELETE_RUNS} runs to delete.")
+        root = request.app.state.stepper_root
         if ("confirm", "yes") not in fields:
+            checks = [await asyncio.to_thread(agent_api.delete_run, i, stepper_root=root,
+                                              dry_run=True) for i in ids]
+            if all(c.get("code") for c in checks):
+                if len({c["code"] for c in checks}) == 1:
+                    return _refusal(request, checks[0])
+                return _page(request, "confirm.html", "reports", status_code=409,
+                             heading="Some runs were not deleted", deleted=[],
+                             refused=[(i, str(c.get("error"))) for i, c in zip(ids, checks)],
+                             back="/reports")
             heading = f"Delete {len(ids)} run report{'' if len(ids) == 1 else 's'}?"
             return _confirm_page(request, heading, ids, [("run", i) for i in ids], "/reports")
-        root = request.app.state.stepper_root
         deleted, refused = [], []
         for run_id in ids:
             answer = await asyncio.to_thread(agent_api.delete_run, run_id, stepper_root=root)
@@ -523,6 +532,10 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         if fields is None:
             return error_page(request, 400, "That request could not be used.")
         if ("confirm", "yes") not in fields:
+            check = await asyncio.to_thread(agent_api.delete_run, run_id, dry_run=True,
+                                            stepper_root=request.app.state.stepper_root)
+            if check.get("code"):
+                return _refusal(request, check)
             return _confirm_page(request, "Delete run report?", [run_id], [], f"/runs/{quote(run_id, safe='')}")
         answer = await asyncio.to_thread(agent_api.delete_run, run_id,
                                          stepper_root=request.app.state.stepper_root)
@@ -539,6 +552,11 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             return error_page(request, 400, "That request could not be used.")
         back = f"/runs/{quote(run_id, safe='')}"
         if ("confirm", "yes") not in fields:
+            check = await asyncio.to_thread(agent_api.delete_screenshot, run_id, name,
+                                            dry_run=True,
+                                            stepper_root=request.app.state.stepper_root)
+            if check.get("code"):
+                return _refusal(request, check)
             return _confirm_page(request, f"Delete screenshot {name}?", [f"{name} (run {run_id})"],
                                  [], back)
         answer = await asyncio.to_thread(agent_api.delete_screenshot, run_id, name,
@@ -555,6 +573,10 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         if fields is None:
             return error_page(request, 400, "That request could not be used.")
         if ("confirm", "yes") not in fields:
+            check = await asyncio.to_thread(agent_api.delete_flow, name, dry_run=True,
+                                            stepper_root=request.app.state.stepper_root)
+            if check.get("code"):
+                return _refusal(request, check)
             return _confirm_page(request, f"Delete flow {name}?", [name], [], "/flows", active="flows")
         answer = await asyncio.to_thread(agent_api.delete_flow, name,
                                          stepper_root=request.app.state.stepper_root)
@@ -622,9 +644,11 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         missing = await asyncio.to_thread(_no_such_schedule, request, schedule_id)
         if missing:
             return missing
-        row = next(r for r in (await asyncio.to_thread(
+        row = next((r for r in (await asyncio.to_thread(
             agent_api.list_schedules, stepper_root=request.app.state.stepper_root))["schedules"]
-            if r["id"] == schedule_id)
+            if r["id"] == schedule_id), None)
+        if row is None:
+            return error_page(request, 404)
         form = {"label": row.get("label") or "", "flows": list(row["flows"]), "kind": row["kind"],
                 "at": row.get("at") or "", "days": list(row.get("days") or []),
                 "every_hours": str(row.get("every_hours") or 6)}
@@ -693,8 +717,11 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             return _bad_form(request)
         root = request.app.state.stepper_root
         if ("confirm", "yes") not in fields:
-            row = next(r for r in (await asyncio.to_thread(
-                agent_api.list_schedules, stepper_root=root))["schedules"] if r["id"] == schedule_id)
+            row = next((r for r in (await asyncio.to_thread(
+                agent_api.list_schedules, stepper_root=root))["schedules"]
+                if r["id"] == schedule_id), None)
+            if row is None:
+                return error_page(request, 404)
             view = _schedule_view(row)
             return _confirm_page(request, f"Delete schedule {view['name']}?",
                                  [f"{view['name']}: {view['words']}, {', '.join(row['flows'])}"],

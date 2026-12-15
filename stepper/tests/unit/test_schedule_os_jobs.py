@@ -34,6 +34,13 @@ if name == "crontab":
             f.write(stdin.encode("utf-8", "surrogateescape"))
 elif name == "launchctl" and args and args[0] == "bootout":
     sys.exit(3)
+elif name == "schtasks" and args and args[0] == "/Delete" and os.path.exists(os.path.join(d, "schtasks.fail_delete")):
+    sys.stderr.write("ERROR: the task could not be deleted\\n")
+    sys.exit(1)
+elif name == "schtasks" and args and args[0] == "/Query" and os.path.exists(os.path.join(d, "schtasks.task_present")):
+    sys.exit(0)
+elif name == "schtasks" and args and args[0] == "/Query":
+    sys.exit(1)
 """
 
 
@@ -269,6 +276,46 @@ def test_schtasks_install_and_uninstall(env, monkeypatch):
     backend.uninstall("0badc0de", env.project)
     assert not xml.exists() and not cmd.exists()
     assert _calls(env, "schtasks")[-1]["argv"] == ["/Delete", "/TN", "\\Stepper\\0badc0de", "/F"]
+
+
+def test_schtasks_uninstall_treats_a_task_already_gone_as_removed(env):
+    from stepper.schedules import os_jobs
+    backend = os_jobs.backend_for("Windows")
+    backend.install(_entry(), env.project)
+    (env.fake / "schtasks.fail_delete").write_text("")
+    backend.uninstall("0badc0de", env.project)
+    assert not (env.project / "schedules" / "0badc0de.xml").exists()
+    assert not (env.project / "schedules" / "0badc0de.cmd").exists()
+    assert [c["argv"][0] for c in _calls(env, "schtasks")][-2:] == ["/Delete", "/Query"]
+
+
+def test_schtasks_uninstall_still_fails_when_the_task_is_still_there(env):
+    from stepper.schedules import os_jobs
+    backend = os_jobs.backend_for("Windows")
+    backend.install(_entry(), env.project)
+    (env.fake / "schtasks.fail_delete").write_text("")
+    (env.fake / "schtasks.task_present").write_text("")
+    with pytest.raises(os_jobs.JobError, match="still there"):
+        backend.uninstall("0badc0de", env.project)
+    assert (env.project / "schedules" / "0badc0de.cmd").exists()
+
+
+def test_cron_install_and_uninstall_wait_for_the_stores_lock(env, monkeypatch):
+    from stepper.engine.reporter import run_lock
+    from stepper.schedules import os_jobs, store
+    monkeypatch.setattr(store, "LOCK_WAIT_S", 0.2)
+    backend = os_jobs.backend_for("Linux")
+    held = run_lock.hold(env.project / "schedules.lock")
+    try:
+        with pytest.raises(os_jobs.JobError, match="cannot lock"):
+            backend.install(_entry(), env.project)
+        with pytest.raises(os_jobs.JobError, match="cannot lock"):
+            backend.uninstall("0badc0de", env.project)
+    finally:
+        run_lock.release(held)
+    assert _calls(env, "crontab") == []
+    backend.install(_entry(), env.project)
+    assert b"stepper-schedule:0badc0de" in _table(env)
 
 
 def test_schtasks_weekly_trigger(env):

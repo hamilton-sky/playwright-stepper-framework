@@ -23,7 +23,7 @@ Exactly one of `--daily`, `--weekly` or `--every` sets the kind.
 | Kind | Flags | Runs |
 |---|---|---|
 | daily | `--daily HH:MM` | every day at that time |
-| weekly | `--weekly mon,tue,wed,thu,fri,sat,sun` and `--at HH:MM` | on those days, in week order, at that time |
+| weekly | `--weekly mon,tue,wed,thu,fri,sat,sun` and `--at HH:MM` | on those days, at that time; list the days in week order (mon first), each once, or Stepper refuses the schedule |
 | every | `--every N`, optional `--at HH:MM` (default `00:00`) | every N hours, counted from `--at` |
 
 - `--at` is required with `--weekly`, optional with `--every`, and refused
@@ -62,7 +62,7 @@ All in your project folder:
 | Path | What |
 |---|---|
 | `schedules.json` | the schedules; written only by Stepper, under `schedules.lock` |
-| `schedules/<id>.log` | what the OS job's runs printed, appended (macOS and Linux; Windows writes its own `.cmd` and XML beside it) |
+| `schedules/<id>.log` | what the OS job's runs printed, appended (on Windows the job's `.cmd` appends to it too, and the `.cmd` and XML sit beside it) |
 | `schedules/<id>.last.json` | the last result, read by `list` and the Schedules page |
 
 The OS job, by system:

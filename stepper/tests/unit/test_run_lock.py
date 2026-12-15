@@ -122,6 +122,25 @@ def test_close_run_releases_when_close_all_raises(tmp_path):
     assert run_lock.is_held(run / "run.lock") is False
 
 
+def test_build_session_set_releases_the_lock_when_a_session_constructor_raises(tmp_path, monkeypatch):
+    from stepper.bootstrap import pipeline
+    from stepper.engine.reporter.run_report_reporter import RunReportReporter
+    rep = RunReportReporter(reports_base=str(tmp_path / "r"), test_name="f")
+    run = rep.open()
+    assert run_lock.is_held(run / "run.lock") is True
+
+    class Broken:
+        def session(self, *args, **kwargs):
+            raise RuntimeError("constructor failed")
+
+    monkeypatch.setattr(pipeline, "get_domain", lambda name: Broken())
+    prepared = SimpleNamespace(cfg=SimpleNamespace(domain="noop"), settings=None,
+                               test_reporter=rep)
+    with pytest.raises(RuntimeError, match="constructor failed"):
+        pipeline.build_session_set(prepared)
+    assert run_lock.is_held(run / "run.lock") is False
+
+
 def test_close_run_without_a_test_reporter(tmp_path):
     from stepper.bootstrap import pipeline
 

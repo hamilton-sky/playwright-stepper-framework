@@ -773,12 +773,16 @@ def _delete_run_dir(run_id, root: Path) -> tuple[Path | None, dict | None]:
     return run, None
 
 
-def delete_run(run_id, *, stepper_root: Path | None = None) -> dict:
-    """Delete one run's whole folder: {"deleted": True, "run_id"} or a refusal."""
+def delete_run(run_id, *, stepper_root: Path | None = None, dry_run: bool = False) -> dict:
+    """Delete one run's whole folder: {"deleted": True, "run_id"} or a refusal.
+
+    `dry_run` makes every check and deletes nothing: {"deleted": False, "dry_run": True}."""
     import shutil
     run, err = _delete_run_dir(run_id, stepper_root or _STEPPER_ROOT)
     if err:
         return err
+    if dry_run:
+        return {"deleted": False, "dry_run": True, "run_id": run_id}
     try:
         shutil.rmtree(run)
     except OSError as exc:
@@ -786,8 +790,11 @@ def delete_run(run_id, *, stepper_root: Path | None = None) -> dict:
     return {"deleted": True, "run_id": run_id}
 
 
-def delete_screenshot(run_id, name, *, stepper_root: Path | None = None) -> dict:
-    """Delete one screenshot file of a run: {"deleted": True, "run_id", "name"} or a refusal."""
+def delete_screenshot(run_id, name, *, stepper_root: Path | None = None,
+                      dry_run: bool = False) -> dict:
+    """Delete one screenshot file of a run: {"deleted": True, "run_id", "name"} or a refusal.
+
+    `dry_run` makes every check and deletes nothing: {"deleted": False, "dry_run": True}."""
     run, err = _delete_run_dir(run_id, stepper_root or _STEPPER_ROOT)
     if err:
         return err
@@ -805,6 +812,8 @@ def delete_screenshot(run_id, name, *, stepper_root: Path | None = None) -> dict
     if path.resolve().parent != shots.resolve():
         return _refused("invalid", f"screenshot '{name}' is not inside the run's screenshots "
                                    "folder; nothing was deleted")
+    if dry_run:
+        return {"deleted": False, "dry_run": True, "run_id": run_id, "name": name}
     try:
         path.unlink()
     except OSError as exc:
@@ -812,10 +821,11 @@ def delete_screenshot(run_id, name, *, stepper_root: Path | None = None) -> dict
     return {"deleted": True, "run_id": run_id, "name": name}
 
 
-def delete_flow(name, *, stepper_root: Path | None = None) -> dict:
+def delete_flow(name, *, stepper_root: Path | None = None, dry_run: bool = False) -> dict:
     """
     Delete a flow the user saved in the project folder. Refuses one that ships
-    with Stepper, a symlink, and a flow a schedule runs.
+    with Stepper, a symlink, and a flow a schedule runs. `dry_run` makes every
+    check and deletes nothing: {"deleted": False, "dry_run": True}.
     """
     from stepper.bootstrap import project
     from stepper.schedules import store
@@ -848,6 +858,8 @@ def delete_flow(name, *, stepper_root: Path | None = None) -> dict:
         who = ", ".join(e["id"] + (f" ({e['label']})" if e.get("label") else "") for e in using)
         return _refused("in_use", f"'{name}' is used by schedule {who}; remove it from the "
                                   "schedule first", schedules=[e["id"] for e in using])
+    if dry_run:
+        return {"deleted": False, "dry_run": True, "name": name}
     try:
         path.unlink()
     except OSError as exc:
@@ -1111,12 +1123,15 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
 # half-made remains: add removes its entry when the job cannot be installed,
 # remove keeps its entry when the job cannot be removed.
 
-def _schedule_answer(flag: str, ok: bool, do) -> dict:
-    """Run `do(project)`, turning every refusal into {flag: False, "error": ...}."""
-    from stepper.bootstrap.project import NoProject
+def _schedule_answer(flag: str, ok: bool, do, root: Path | None = None) -> dict:
+    """Run `do(project)`, turning every refusal into {flag: False, "error": ...}.
+
+    The project is the environment's, except for a caller's own `stepper_root`
+    (not the real package), which holds its schedules as it holds its reports."""
+    from stepper.bootstrap.project import NoProject, uses_package_root
     from stepper.schedules import fire, os_jobs, store
     try:
-        return do(fire.project_folder())
+        return do(fire.project_folder() if uses_package_root(root) else Path(root))
     except (NoProject, store.ScheduleFileError, os_jobs.JobError) as exc:
         return {flag: ok, "error": str(exc)}
 
@@ -1175,7 +1190,7 @@ def list_schedules(*, stepper_root: Path | None = None) -> dict:
         path = str(store.schedules_path(project))
         return {"schedules": [_schedule_row(e, project) for e in store.load(project)],
                 "path": path}
-    return _schedule_answer("schedules", [], do)
+    return _schedule_answer("schedules", [], do, stepper_root)
 
 
 def add_schedule(flows, kind, *, at=None, days=None, every_hours=None, label=None,
@@ -1205,7 +1220,7 @@ def add_schedule(flows, kind, *, at=None, days=None, every_hours=None, label=Non
                                                  f"be removed again: {again}"}
             return {"added": False, "error": str(exc)}
         return {"added": True, "schedule": _schedule_row(made, project)}
-    return _schedule_answer("added", False, do)
+    return _schedule_answer("added", False, do, stepper_root)
 
 
 def update_schedule(schedule_id, flows, kind, *, at=None, days=None, every_hours=None,
@@ -1231,7 +1246,7 @@ def update_schedule(schedule_id, flows, kind, *, at=None, days=None, every_hours
                 store.edit(project, lambda es: [old if e["id"] == schedule_id else e for e in es])
                 return {"updated": False, "error": str(exc)}
         return {"updated": True, "schedule": _schedule_row(entry, project)}
-    return _schedule_answer("updated", False, do)
+    return _schedule_answer("updated", False, do, stepper_root)
 
 
 def remove_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
@@ -1257,10 +1272,10 @@ def remove_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
         except OSError as exc:
             answer["warning"] = f"the last result could not be removed: {exc}"
         return answer
-    return _schedule_answer("removed", False, do)
+    return _schedule_answer("removed", False, do, stepper_root)
 
 
-def _set_paused(schedule_id, paused: bool) -> dict:
+def _set_paused(schedule_id, paused: bool, root: Path | None = None) -> dict:
     from stepper.schedules import os_jobs, store
 
     def do(project):
@@ -1276,25 +1291,27 @@ def _set_paused(schedule_id, paused: bool) -> dict:
         try:
             store.edit(project, lambda es: [changed if e["id"] == schedule_id else e for e in es])
         except store.ScheduleFileError:
-            if not paused:
+            if paused:
+                backend.install(entry, project)
+            else:
                 backend.uninstall(schedule_id, project)
             raise
         return {"paused": paused, "schedule": _schedule_row(changed, project)}
-    return _schedule_answer("paused", None, do)
+    return _schedule_answer("paused", None, do, root)
 
 
 def pause_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
     """Remove the OS job and mark the schedule paused; the entry stays."""
-    return _set_paused(schedule_id, True)
+    return _set_paused(schedule_id, True, stepper_root)
 
 
 def resume_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
     """Install the OS job again and clear `paused`."""
-    return _set_paused(schedule_id, False)
+    return _set_paused(schedule_id, False, stepper_root)
 
 
 def run_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
     """Run a schedule's flows now, in order, and record the last result (even when paused)."""
     from stepper.schedules import fire
     root = stepper_root or _STEPPER_ROOT
-    return _schedule_answer("ran", False, lambda project: fire.run(project, schedule_id, root))
+    return _schedule_answer("ran", False, lambda project: fire.run(project, schedule_id, root), root)

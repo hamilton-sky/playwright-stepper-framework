@@ -128,6 +128,22 @@ def test_flow_without_confirm_asks(env, ui):
     assert r.status_code == 200 and "Delete flow my_noop_flow?" in r.text and path.is_file()
 
 
+def test_a_refusal_comes_before_the_confirmation_page(env, ui, locked):
+    run = make_run(env)
+    for path, code in [("/runs/2026-01-01_00-00-00_missing_001/delete", 404),
+                       (shot(RUN_A, "missing.png"), 404),
+                       ("/flows/no_such_flow/delete", 404),
+                       ("/flows/db_smoke/delete", 403),
+                       ("/runs/not_a_run/delete", 400)]:
+        r = post(ui, path)
+        assert r.status_code == code and "cannot be undone" not in r.text, path
+    r = post(ui, "/reports/delete", {"run": ["2026-01-01_00-00-00_missing_001"]})
+    assert r.status_code == 404 and "cannot be undone" not in r.text
+    locked(run)
+    assert post(ui, f"/runs/{RUN_A}/delete").status_code == 409
+    assert (run / "screenshots" / "step_01.png").is_file()
+
+
 def test_the_confirmation_page_escapes_what_it_names(env, ui):
     r = post(ui, "/runs/%3Cscript%3Ealert(1)%3C%2Fscript%3E/delete")
     assert "<script>alert" not in r.text
