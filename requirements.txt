@@ -18,3 +18,9 @@ google-generativeai==0.8.6
 sentence-transformers==5.4.0
 numpy==2.4.2
 Pillow==12.1.0
+# The local web UI. CI's unit job installs this file and needs these to collect
+# stepper/tests/unit/test_ui_security.py.
+starlette==1.7.0
+Jinja2==3.1.6
+uvicorn==0.54.0
+httpx2==2.13.1

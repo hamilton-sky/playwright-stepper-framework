@@ -1,7 +1,7 @@
 # Create the stepper/ui package: app factory, local-only middleware, ui extra
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -100,3 +100,16 @@ prints 0 new
 - map.md § Decisions so far (Starlette 1.x facts)
 
 ## Answer
+
+**Built**: `stepper/ui/__init__.py`, `app.py`, `security.py`, `templates/error.html`, `static/icon.svg` (copy of icon-b.svg); `pyproject.toml` (`ui` extra, `ui` in `all`, UI deps in `test`, package-data globs); `requirements.txt` (four pins); `stepper/tests/unit/test_ui_security.py` (test-only commit 4df6999 first).
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_ui_security.py stepper/tests/unit/test_packaging.py -q` printed `45 passed` (health 200/403/403/400 x3, origin cases, code flow incl. expired and reused, CSP on every response, 404/500 error pages without traceback, static icon 200 svg / 403).
+- `pyrepnix --no-color check` printed `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`.
+- `python3 -m compileall -q stepper poms` exit 0.
+
+**Decisions**: `create_app` takes an extra keyword `codes=None` and `CodeBook` an injectable `clock`, so tests can age a code without sleeping. The 500 handler adds the security headers itself, because Starlette's ServerErrorMiddleware sits outside `LocalOnly`. `CodeBook.redeem` compares every live code with `secrets.compare_digest`. Failed refusals log method, path and reason only.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: `app.state` holds `port, token, queue, stepper_root, on_quit, codes, templates`. `error.html` is standalone; ticket 05's base layout may adopt it. A 405 or other HTTPException uses Starlette's default plain response (still gets the headers via `LocalOnly`). The cookie set by a redeemed code persists in a TestClient jar, so a "second use" test needs a fresh client.

@@ -96,7 +96,7 @@ def test_code_redeems_to_a_cookie_once(bare, client, secret):
     assert "SameSite=strict" in cookie or "SameSite=Strict" in cookie
     assert "Path=/" in cookie
     assert "Secure" not in cookie
-    again = bare.get(f"/?code={code}")
+    again = TestClient(bare.app, base_url=ORIGIN, follow_redirects=False).get(f"/?code={code}")
     assert again.status_code == 403
     assert "set-cookie" not in again.headers
 

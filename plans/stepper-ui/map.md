@@ -149,3 +149,4 @@ Facts found while planning (outside sources cited):
 02 — step_row() shared by results.json and progress.jsonl; record_step appends a line; open() writes launch.json for a 32-hex STEPPER_RUN_TAG; discard() also removes a folder holding only a regular top-level launch.json; agent_api._run_steps falls back to progress.jsonl
 03 — start_run (Popen, new session, STEPPER_RUN_TAG, output to a stepper-run-*.log file) and find_run (newest folder for the flow whose launch.json tag matches); run_flow and start_run share _run_command
 03 — start_run/find_run in agent_api (non-blocking Popen, STEPPER_RUN_TAG); run folder claim in RunReportManager is now atomic (mkdir exist_ok=False)
+04 — stepper/ui package: create_app (health, open-code, error.html, static), LocalOnly + CodeBook in security.py, `ui` extra and pins; create_app also takes `codes=`
