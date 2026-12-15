@@ -8,7 +8,7 @@ Level: 3
 Story: schedules
 Builder: backend
 Acceptance: python3 -m pytest plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py -q
-Touches: stepper/schedules/fire.py, stepper/agent_api.py, stepper/cli.py, stepper/tests/unit/test_schedule_api.py, stepper/tests/unit/test_schedule_cli.py
+Touches: stepper/schedules/fire.py, stepper/agent_api.py, stepper/cli.py, stepper/tests/unit/test_schedule_api.py, stepper/tests/unit/test_schedule_cli.py, stepper/schedules/os_jobs.py, stepper/tests/unit/test_schedule_os_jobs.py
 
 This joins ticket 03's store and ticket 04's backends into the operations the CLI, the
 UI (ticket 08) and agents call, and adds the entry point the OS job runs.
@@ -48,6 +48,21 @@ appends its stdout and stderr to `schedules/<id>.log`, so writing there too woul
 every line twice.
 `fire` is listed in `--help` as run by the OS scheduler. Add two examples to `_EPILOG`.
 
+**Repair: the cron line's quoting (ticket 04's files).** The po ruled (decisions.md, the
+05 Ask, item 3: CODE WRONG) that spec.md § Happy path writes the cron line with every
+path single-quoted: `cd '<project>' && STEPPER_HOME='<project>' ... >> '<project>/schedules/<id>.log' 2>&1`.
+In `stepper/schedules/os_jobs.py`, `CronBackend._line` uses `shlex.quote`, which leaves a
+safe path bare. Change it to always single-quote the cwd, every env value (`STEPPER_HOME`,
+`PYTHONPATH`) and the log path, writing a `'` inside a value as `'\''`; a small helper next
+to `_line` is enough, nothing else in os_jobs.py changes. Then update the two tests in
+`stepper/tests/unit/test_schedule_os_jobs.py` that pin the bare form
+(`test_cron_daily_weekly_every`: `STEPPER_HOME=<project>`; `test_cron_checkout_sets_pythonpath`:
+`PYTHONPATH=<root> `) to expect the quoted form, and add one test that a project path
+containing `'` comes out as `'\''` inside the quotes. Write those test changes first, failing.
+The other two story-1 failures (the `DATE_TIME` braces and the fake schtasks `echo`) are
+TEST WRONG by the same ruling: the tester fixes them after every ticket resolves; do not
+work around them here.
+
 ## Not in this ticket
 
 - The Schedules page and its routes: ticket 08.
@@ -68,6 +83,10 @@ every line twice.
   prints `error: no schedule '<id>'` on stderr and exits 1.
 - `python3 -m stepper schedule --help` lists `list`, `add`, `remove`, `pause`, `resume`,
   `run-now` and `fire`.
+- `python3 -m pytest stepper/tests/unit/test_schedule_os_jobs.py -q` passes, with the cron
+  line's cwd, `STEPPER_HOME`, `PYTHONPATH` and log path always single-quoted and a `'` in a
+  path written as `'\''`; `test_cron_line_runs_fire_in_the_project_and_logs_to_the_schedule_log`
+  in the story-1 acceptance file passes.
 - All existing tests still pass, and `pyrepnix check` prints `0 new`.
 
 ```check
@@ -75,6 +94,10 @@ $ python3 -m pytest stepper/tests/unit/test_schedule_api.py stepper/tests/unit/t
 prints passed
 $ python3 -m stepper schedule --help
 prints run-now
+$ python3 -m pytest stepper/tests/unit/test_schedule_os_jobs.py -q
+prints passed
+$ python3 -m pytest plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py -q -k test_cron_line_runs_fire_in_the_project
+prints passed
 $ pyrepnix check
 prints 0 new
 ```
