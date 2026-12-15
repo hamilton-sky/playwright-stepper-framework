@@ -1,7 +1,7 @@
 # Run the bar end to end and record the results
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 03, 06, 08, 09, 10, 11
 Test first: no
 Level: 1
@@ -48,3 +48,17 @@ prints 0 new
 - commands.md (Test, Security)
 
 ## Answer
+
+**Built**: nothing changed in code; this ticket only records the bar.
+
+**Proof**:
+1. Unit suite (commands.md Test, with the one deselect): `2759 passed, 1 skipped, 1 deselected in 63.98s`, exit 0. Verbose run showed each of `test_ui_security.py`, `test_ui_pages.py`, `test_ui_live.py`, `test_ui_runs.py`, `test_ui_server.py`, `test_ui_launcher.py`, `test_run_progress.py`, `test_start_run.py` has tests that ran.
+2. The three bar tests: (a) `test_ui_pages.py` + `test_ui_security.py` (token 200, refused without it, foreign Host refused); (b) `test_ui_live.py` (`db_smoke` + `noop_smoke` through queue and stream); (c) `test_ui_launcher.py`. Run together with the Done when check command: `92 passed in 4.65s`.
+3. `pyrepnix --no-color check`: `Result: healthy — 60 findings (0 new, 60 in baseline, 3 resolved)`, exit 0.
+4. Plain `pytest stepper/tests/unit/`: `1 failed, 2759 passed, 1 skipped in 66.84s`. The one failure is `test_doc_paths_exist.py::test_every_named_path_exists[.claude/skills/feature-flow/SKILL.md]`, the untracked feature-flow file that fails before the feature too.
+
+**Decisions**: none.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: none. No command failed apart from the known deselected case.

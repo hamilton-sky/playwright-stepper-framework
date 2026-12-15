@@ -163,3 +163,4 @@ Facts found while planning (outside sources cited):
 10 — launcher builds per-OS files with build_launcher, installs only what it made (ownership marker checks); icon-1024.png and stepper.ico committed
 10 — launcher hardened after review: curly quotes and BOM in the .ps1, desktop-entry escapes, only-ours icon removal, symlink refusal
 11 — docs/ui.md written; CLAUDE.md (tree, routing, run commands, pyrepnix line) and README (UI section, docs row) updated
+12 — bar recorded: unit suite 2759 passed (1 deselected), pyrepnix 0 new exit 0, plain pytest fails only the SKILL.md case
