@@ -433,13 +433,15 @@ def cmd_mcp(args, pipeline) -> int:
         allow = [d.strip() for d in args.allow_domains.split(",") if d.strip()]
     if allow is not None and not args.job:
         raise CommandError("--allow-domains only applies with --job")
+    if args.show and not args.job:
+        raise CommandError("--show only applies with --job")
     if allow:
         from stepper.agent_api import _catalog
         unknown = [d for d in allow if d not in _catalog()["domains"]]
         if unknown:
             raise CommandError(f"no domain {', '.join(map(repr, unknown))}; known: "
                                f"{', '.join(_catalog()['domains'])}")
-    return serve(job=args.job, allow_domains=allow)
+    return serve(job=args.job, allow_domains=allow, show=args.show)
 
 
 def cmd_ui(args, pipeline) -> int:
@@ -857,6 +859,9 @@ def build_parser() -> argparse.ArgumentParser:
     mcp_p.add_argument("--allow-domains", metavar="LIST",
                        help="With --job: the domains a run may open, comma-separated "
                             "(default web,http,db,noop — every domain but mac)")
+    mcp_p.add_argument("--show", action="store_true",
+                       help="With --job: run the browser visibly on this machine's screen "
+                            "(jobs cannot ask for it themselves)")
     mcp_p.set_defaults(func=cmd_mcp, quiet=True)
 
     ui_p = sub.add_parser(

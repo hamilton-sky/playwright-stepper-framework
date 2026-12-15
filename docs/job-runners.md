@@ -19,6 +19,7 @@ Only `run_flow` behaves differently in job mode:
 | run finished with failed steps | answer, `status: failed` | answer, `status: failed` — the job succeeded; the report says what broke |
 | `env` from the caller | sets the run's environment | **refused** — set it in the worker's config |
 | domains | any | `--allow-domains` (default `web,http,db,noop`) |
+| browser window | `show` from the caller | headless, unless the server runs with `--show` (the worker's config decides) |
 | answer | the run's report | the report as `structuredContent`, plus `artifacts` and a `name` on each step |
 
 Why a failed test is not a failed job: a queue retries failed jobs (Jobatarium

@@ -293,17 +293,36 @@ class SelectAction(ActionStrategy):
         return StepResult(step=step, status="passed", confidence=result.confidence)
 
 
+def _seconds_rule(value) -> str | None:
+    if isinstance(value, bool) or not 0 < value <= 600:
+        return f"{value!r} is not between 0 and 600 seconds"
+    return None
+
+
 class WaitAction(ActionStrategy):
-    """Wait for a selector, URL fragment, or fixed seconds."""
+    """Wait for a selector, URL fragment, or a number of seconds."""
     action_name = "wait"
     fields = ("wait_for", "input_value")
-    params = ()
+    params = (
+        Param("seconds", "number",
+              doc="Wait this many seconds, e.g. to let a video play or an animation "
+                  "end. Without it, the step waits for wait_for, or 2 seconds.",
+              rule=_seconds_rule, rule_doc="more than 0 and at most 600"),
+    )
     example = {"action": "wait", "description": "Wait for the results list",
                "wait_for": "#results"}
     domain      = "web"
 
     async def _execute(self, page, step: StepConfig, resolver,
                        context: ExecutionContext, behaviour=None) -> StepResult:
+        seconds = (step.extra or {}).get("seconds")
+        if seconds is not None:
+            why = _seconds_rule(seconds) if isinstance(seconds, (int, float)) else \
+                f"{seconds!r} is not a number"
+            if why:
+                return StepResult(step=step, status="failed", error=f"wait: seconds {why}")
+            await asyncio.sleep(float(seconds))
+            return StepResult(step=step, status="passed")
         target = step.wait_for or step.input_value
         if target:
             await _wait_for(page, target)

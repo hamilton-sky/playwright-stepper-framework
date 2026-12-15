@@ -161,3 +161,55 @@ def test_the_cli_refuses_a_bad_allowlist(argv, words, capsys):
     assert code != 0
     out = capsys.readouterr()
     assert words in out.out + out.err
+
+
+# ── --show and wait seconds (the first real jobs: a video that should play) ──
+
+def test_show_comes_from_the_server_never_from_the_job(monkeypatch):
+    pytest.importorskip("mcp")
+    from stepper import mcp_server
+    seen = {}
+
+    def fake_run_flow(name, variables=None, **kw):
+        seen.update(kw)
+        return {"ran": True, "status": "passed", "steps": []}
+
+    monkeypatch.setattr(agent_api, "run_flow", fake_run_flow)
+    asyncio.run(mcp_server.job_run_flow(["web"], show=True)("x_flow"))
+    assert seen["show"] is True
+    asyncio.run(mcp_server.job_run_flow(["web"])("x_flow"))
+    assert seen["show"] is False
+
+
+def test_the_cli_refuses_show_without_job(capsys):
+    from stepper import cli
+    from stepper.bootstrap import pipeline
+    assert cli.run_cli(pipeline, ["mcp", "--show"]) != 0
+    out = capsys.readouterr()
+    assert "only applies with --job" in out.out + out.err
+
+
+def test_wait_seconds_sleeps_that_long_and_refuses_a_bad_value(monkeypatch):
+    from stepper.engine.actions.basic import WaitAction
+    from stepper.engine.interfaces import ExecutionContext, StepConfig
+
+    slept = []
+
+    async def fake_sleep(s):
+        slept.append(s)
+
+    monkeypatch.setattr("stepper.engine.actions.basic.asyncio.sleep", fake_sleep)
+    run = lambda extra: asyncio.run(WaitAction().execute(            # noqa: E731
+        None, StepConfig(action="wait", description="let it play", extra=extra),
+        None, ExecutionContext()))
+    assert run({"seconds": 30}).status == "passed" and slept == [30.0]
+    assert run({"seconds": 0}).status == "failed"
+    assert run({"seconds": "soon"}).status == "failed"
+
+
+def test_validate_checks_wait_seconds():
+    ok = agent_api.validate_flow({"steps": [
+        {"action": "wait", "description": "let it play", "extra": {"seconds": 20}}]})
+    bad = agent_api.validate_flow({"steps": [
+        {"action": "wait", "description": "let it play", "extra": {"seconds": 9000}}]})
+    assert ok["ok"] and not bad["ok"]
