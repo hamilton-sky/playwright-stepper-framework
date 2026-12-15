@@ -147,3 +147,25 @@ fix; may need a unit test for it); (2) a new ticket for that fix, ticket 03 bloc
 
 Which of the options above? The race is an engine-level bug, a same-second run-folder collision in
 `create_test_report_dir`, that the new concurrent-start requirement exposes.
+
+## Consulted (architect)
+
+**Question:**
+
+Which of the options above? The race is an engine-level bug, a same-second run-folder collision in
+`create_test_report_dir`, that the new concurrent-start requirement exposes.
+
+**Answer:**
+
+I couldn't see the options the question calls "above". They are only in the ticket's `## Answer`, which I may not read. So this is my decision on its own terms, not a pick by letter.
+
+**Fix the race inside ticket 03, at its source: make the folder claim in `RunReportManager.create_test_report_dir` atomic.** Do not work around it in `start_run` or `find_run`. That means no stagger, no sleep, no retry, and no tag folded into the folder name. Do not defer it to ticket 07 or to a follow-up either.
+
+What to do now:
+1. Change `stepper/engine/reporter/run_report_manager.py`. Inside the `while` loop, create the run folder itself with `self.current_test_dir.mkdir(parents=True, exist_ok=False)` and take the folder only if that call succeeds. On `FileExistsError`, add one to `run_num` and try the next number. This replaces the current `exists()` check followed by a later `mkdir(exist_ok=True)`, which leaves a gap between the check and the create.
+   - Keep the existing cap at 999: at that point fall back to `exist_ok=True`, as the code does today.
+   - Leave the subfolders (`screenshots`, `videos`, `logs`, `attachments`) on `exist_ok=True`, created after the claim.
+   - The public signature, the folder-name format and the behaviour for one process stay the same.
+2. Add a deterministic test to `stepper/tests/unit/test_run_report_manager.py` that simulates losing the race. Patch `Path.exists` to return False, or pre-create the `_001` folder after the name is computed. Then assert that a second manager gets `_002` and not the same folder. The existing `test_two_runs_in_one_second_get_two_folders` in `test_run_tools.py` must still pass.
+3. Keep the ticket's own concurrent `start_run` test as the end-to-end proof. It should now pass every time rather than by timing.
+4. In your report, say that `Touches:` grew by these two files and why. This is a file-boundary change made to deliver what the spec promises, not new scope. Run `python3 -m pytest stepper/tests/unit/test_run_report_manager.py stepper/tests/unit/test_run_tools.py -q` along with the ticket's checks, and `pyrepnix check` must still print `0 new`.
