@@ -1,7 +1,7 @@
 # Build the page shell, the Flows page and the Reports page
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 Test first: yes
 Level: 2
@@ -121,6 +121,31 @@ prints 0 new
 **Shortcuts taken**: Flows has no search box or per-site filter chips from the mockup (not in the ticket); the Reports list shows no screenshot thumbnails or "Allure" link. Add them when a ticket asks. The Reports flow select is limited to flows with at least one run (or the selected one).
 
 **For later tickets**: 06 owns `/runs/<run_id>` (rows already link to it) and should extend `base.html` with `{% block content %}` and `active=` for the nav. 08 adds `/runs` POST and `/live` (the sidebar and Flows forms already point there; `active == "live"` is wired). 09 adds `/quit` (the sidebar form posts to it). `_page(request, name, active, **ctx)` in `app.py` is the render helper; `STATUSES` is a Jinja global.
+
+## Answer (round 2, review fixes)
+
+**Built**: `stepper/ui/app.py` (`_parse`, `duration`), `stepper/ui/static/app.css`, `stepper/ui/static/shell.js`, `stepper/ui/templates/base.html`, `stepper/ui/templates/flows.html`, `stepper/tests/unit/test_ui_pages.py` (test-only commit 89b930a first; 6 new tests failed, then passed).
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_ui_pages.py stepper/tests/unit/test_ui_security.py -q`: 59 passed.
+- `pyrepnix --no-color check`: exit 0, `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`.
+- `python3 -m compileall -q stepper poms`: no output; `test_layer_contract.py`: 123 passed; `python3 stepper/main.py validate`: exit 0.
+- Whole Test command: left to the conductor's gate.
+
+**Review fixes**:
+1. Focus ring: `.sidebar :focus-visible { outline-color: #8AA6F7; }` in `app.css`, both themes (about 8:1 on `#18181B`).
+2. Option (a): `shell.js` stores the changed control (name, and value for a radio) in `sessionStorage` under `stepper.focus` before `form.submit()`, and focuses it again on the next load. Submit-on-change stays as the ticket says. Each arrow key still reloads, but focus and place are kept. Test: the script holds `sessionStorage`, `stepper.focus`, `.focus()`.
+3. `_parse` converts an aware time to local naive; `duration` returns `-` for anything that is not a number. Test: a summary with `started_at` `...Z` and `total_duration_ms: "soon"` gives 200 on `/flows` and `/reports`.
+4. The `aria-disabled` Run button now has `aria-label="Run <name>, unavailable"` and `aria-describedby` pointing at a visually hidden span holding the reason; a click copies the reason into an `aria-live` status paragraph (`#run-note`).
+5. Constant names: theme toggle `aria-label="Dark theme"` with `aria-pressed`; sidebar toggle `aria-label="Sidebar"` with `aria-expanded`; `shell.js` no longer rewrites the label.
+6. New tests for the invalid, unreadable and not-ready rows (via a patched `agent_api.list_flows`) and for the `aria-label` plus `.label` pairing on the nav links.
+Also (round 2 minor): `<main id="main" tabindex="-1">` so the skip link moves focus everywhere.
+
+**Decisions**: the flow-branch test patches `agent_api.list_flows` rather than building invalid flow files, so it exercises `_flow_view` alone.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: none.
 
 ## Review findings (round 1, checkpoint, story review of pages)
 

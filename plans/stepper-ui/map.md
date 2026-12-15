@@ -153,3 +153,4 @@ Facts found while planning (outside sources cited):
 05 — page shell (base.html, app.css, shell.js with stepper.theme/stepper.sidebar), GET /flows, /reports, / (303); no-project detected by list_runs `error`; `_page()` helper and `STATUSES` global for later pages
 06 — GET /runs/{run_id} (run.html, lightbox.js) and the screenshot FileResponse route, both via agent_api.read_run/screenshot; any {"error"} is the 404 page; `skipped` added to STATUSES
 06 — run report page, screenshot route, lightbox; the one Story 2 acceptance failure is /live (ticket 08), per po
+05 — review fixes: sidebar focus ring #8AA6F7, filter focus kept via sessionStorage, tz-safe ago/duration, constant toggle names, aria-describedby on unavailable Run

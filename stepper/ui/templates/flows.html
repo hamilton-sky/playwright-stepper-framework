@@ -8,6 +8,7 @@
 {{ empty_no_project() }}
 {% else %}
 <form id="run-selected" method="post" action="/runs"></form>
+<p class="visually-hidden" id="run-note" role="status" aria-live="polite"></p>
 <div class="toolbar"><button class="btn btn--primary" type="submit" form="run-selected"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run selected</button></div>
 <div class="table-wrap">
 <table class="t">
@@ -15,7 +16,7 @@
     <th scope="col" class="check-col"><span class="visually-hidden">Select</span></th>
     <th scope="col">Flow</th><th scope="col">Domains</th><th scope="col">Check</th><th scope="col">Last run</th><th scope="col"><span class="visually-hidden">Run</span></th>
   </tr></thead>
-  {% for group in groups %}
+  {% for group in groups %}{% set gi = loop.index %}
   <tbody>
     <tr class="group"><th scope="rowgroup" colspan="6">{{ group.name }}</th></tr>
     {% for f in group.flows %}
@@ -26,7 +27,7 @@
       <td><span class="check check--{{ f.check.kind }}">{{ f.check.text }}</span></td>
       <td>{% if f.last_run %}{% set st = STATUSES.get(f.last_run.status, (f.last_run.status, "")) %}<a class="badge badge--{{ f.last_run.status }}" href="/runs/{{ f.last_run.run_id }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</a> <span class="subtle" title="{{ f.last_run.started_at | absolute }}">{{ f.last_run.started_at | ago }}</span>{% else %}<span class="subtle">Never run</span>{% endif %}</td>
       <td class="run-col">
-        {% if f.disabled %}<button class="btn btn--sm" type="button" aria-disabled="true" title="{{ f.disabled }}">Run</button>
+        {% if f.disabled %}<button class="btn btn--sm" type="button" aria-disabled="true" aria-label="Run {{ f.name }}, unavailable" aria-describedby="why-{{ gi }}-{{ loop.index }}" title="{{ f.disabled }}">Run</button><span class="visually-hidden" id="why-{{ gi }}-{{ loop.index }}">{{ f.disabled }}</span>
         {% else %}<form method="post" action="/runs"><button class="btn btn--sm" type="submit" name="flow" value="{{ f.name }}" aria-label="Run {{ f.name }}">Run</button></form>{% endif %}
       </td>
     </tr>

@@ -33,15 +33,15 @@
         <code>127.0.0.1:{{ port }}</code> <span class="where label">local only</span>
       </div>
       <div class="tools">
-        <button class="btn btn--ghost" id="theme-toggle" type="button" aria-label="Switch colour theme" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg><span class="label">Theme</span></button>
-        <button class="btn btn--ghost" id="sidebar-toggle" type="button" aria-expanded="true" aria-label="Collapse sidebar"><svg class="icon" aria-hidden="true"><use href="#i-collapse"/></svg><span class="label">Collapse</span></button>
+        <button class="btn btn--ghost" id="theme-toggle" type="button" aria-label="Dark theme" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg><span class="label">Theme</span></button>
+        <button class="btn btn--ghost" id="sidebar-toggle" type="button" aria-label="Sidebar" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-collapse"/></svg><span class="label">Collapse</span></button>
       </div>
       <form method="post" action="/quit">
         <button class="btn btn--ghost btn--block" type="submit" aria-label="Quit server"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="label">Quit server</span></button>
       </form>
     </div>
   </aside>
-  <main class="main" id="main">
+  <main class="main" id="main" tabindex="-1">
     <div class="content">
 {% block content %}{% endblock %}
     </div>

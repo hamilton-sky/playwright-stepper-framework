@@ -3,6 +3,7 @@
   var root = document.documentElement;
   var THEME = "stepper.theme";
   var SIDEBAR = "stepper.sidebar";
+  var FOCUS = "stepper.focus";
 
   function read(key) {
     try { return window.localStorage.getItem(key); } catch (e) { return null; }
@@ -38,7 +39,6 @@
       var sync = function () {
         var collapsed = root.classList.contains("sidebar-collapsed");
         sidebarButton.setAttribute("aria-expanded", collapsed ? "false" : "true");
-        sidebarButton.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
       };
       sync();
       sidebarButton.addEventListener("click", function () {
@@ -49,15 +49,35 @@
     }
 
     // A filter form submits when a control changes; without script the Apply button does it.
+    // The reload drops focus, so the control is remembered and focused again on the next page.
     var forms = document.querySelectorAll("form[data-autosubmit]");
     Array.prototype.forEach.call(forms, function (form) {
-      form.addEventListener("change", function () { form.submit(); });
+      form.addEventListener("change", function (event) {
+        var c = event.target;
+        try { window.sessionStorage.setItem(FOCUS, c.name + "\n" + (c.type === "radio" ? c.value : "")); } catch (e) { /* no storage: focus is lost on reload */ }
+        form.submit();
+      });
+      var saved = null;
+      try { saved = window.sessionStorage.getItem(FOCUS); window.sessionStorage.removeItem(FOCUS); } catch (e) { saved = null; }
+      if (saved) {
+        var parts = saved.split("\n");
+        var controls = form.querySelectorAll("[name]");
+        Array.prototype.some.call(controls, function (c) {
+          if (c.name === parts[0] && (c.type !== "radio" || c.value === parts[1])) { c.focus(); return true; }
+          return false;
+        });
+      }
     });
 
     // A button marked aria-disabled stays focusable but does nothing.
     document.addEventListener("click", function (event) {
       var target = event.target.closest ? event.target.closest("[aria-disabled='true']") : null;
-      if (target) { event.preventDefault(); }
+      if (target) {
+        event.preventDefault();
+        var note = document.getElementById("run-note");
+        var why = document.getElementById(target.getAttribute("aria-describedby") || "");
+        if (note && why) { note.textContent = why.textContent; }
+      }
     });
   });
 })();

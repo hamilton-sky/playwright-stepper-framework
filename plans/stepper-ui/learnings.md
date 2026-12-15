@@ -11,3 +11,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 (04) A TestClient keeps the cookie a 303 sets, so test a reused code with a fresh client; ServerErrorMiddleware is outside add_middleware, so the 500 handler must add security headers itself.
 (05) A TestClient app with no STEPPER_HOME in a source checkout reads the checkout's own reports/ (gitignored); page tests set STEPPER_HOME to a tmp init_project() folder (init_project returns a tuple, not the path).
 (06) Starlette decodes %2F before routing, so `..%2Fx` is a 404 at the router and never reaches agent_api.screenshot's guard; test the guard by a direct call.
+(05) Page tests that need odd flow rows patch agent_api.list_flows (the route imports agent_api inside the handler); a summary.json with a Z time used to 500 both pages.

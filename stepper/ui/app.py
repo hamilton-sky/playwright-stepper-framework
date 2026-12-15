@@ -20,9 +20,11 @@ _FILTERS = ("passed", "failed", "healed", "incomplete")
 
 def _parse(started_at):
     try:
-        return datetime.fromisoformat(str(started_at))
+        then = datetime.fromisoformat(str(started_at))
     except ValueError:
         return None
+    # a hand-edited summary may carry a zone; the rows compare against local naive time
+    return then.astimezone().replace(tzinfo=None) if then.tzinfo else then
 
 
 def ago(started_at, now=None):
@@ -50,7 +52,7 @@ def absolute(started_at):
 
 
 def duration(ms):
-    if ms is None:
+    if isinstance(ms, bool) or not isinstance(ms, (int, float)):
         return "-"
     if ms < 60_000:
         return f"{ms / 1000:.1f} s"
