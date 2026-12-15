@@ -38,12 +38,18 @@ ai       = ["anthropic>=0.86", "openai>=2.0", "groq>=1.0", "google-generativeai>
 # The unit suite collects test_visual_compare_action.py, which imports PIL and
 # exercises numpy — so a test install needs the visual extra too.
 test     = ["pytest>=9.0", "pytest-asyncio>=1.3", "allure-pytest>=2.15",
-            "playwright-stepper-framework[visual]"]
+            "playwright-stepper-framework[visual]",
+            "playwright-stepper-framework[ui]", "httpx2>=2.0"]
 # `stepper mcp` — the flow-building tools (book, find_blocks, make_step,
 # validate_flow, save_flow) over MCP. The same functions work without it, from
 # the CLI and from stepper/agent_api.py.
 mcp      = ["mcp>=1.2"]
-all      = ["playwright-stepper-framework[visual,semantic,ai,test,mcp]"]
+# The lint and code-security checks of the pyrepnix gate; pyrepnix counts a tool
+# only when the project declares it.
+lint     = ["ruff>=0.6", "bandit>=1.8"]
+# `stepper ui` — the local web UI, served on loopback.
+ui       = ["starlette>=1.0", "Jinja2>=3.1", "uvicorn>=0.30"]
+all      = ["playwright-stepper-framework[visual,semantic,ai,test,mcp,ui]"]
 
 [project.urls]
 Homepage = "https://github.com/hamilton-sky/playwright-stepper-framework"
@@ -83,6 +89,9 @@ exclude = ["stepper.tests*", "stepper.sites.*"]
     "chapters/*.md", "recipes/*.json",
     # assert_layout's in-page probe script, next to the action that runs it.
     "layout_probes.js",
+    # The local web UI's pages and assets.
+    "templates/*.html",
+    "static/*.css", "static/*.js", "static/*.svg", "static/*.png", "static/*.ico",
 ]
 
 [tool.pytest.ini_options]
@@ -99,3 +108,46 @@ norecursedirs = ["plans", "examples", ".stepper", "reports", "node_modules", ".g
 log_cli = false
 log_cli_level = "INFO"
 addopts = "--alluredir=reports/allure-results"
+
+# Lint is ruff, narrowed to syntax errors and pyflakes. pyrepnix fingerprints
+# findings by line, so a wide rule set would fail the gate on old findings that
+# an edit merely moves.
+[tool.ruff]
+extend-exclude = ["plans"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]
+
+# Code security is bandit. B101 (assert) is skipped: every pytest assert would
+# otherwise be a finding.
+[tool.bandit]
+exclude_dirs = ["plans"]
+skips = ["B101"]
+
+[tool.pyrepnix]
+# pyrepnix (github.com/hamilton-sky/pyrepnix) runs the repo's health checks as
+# one gate. The unit suite already runs in CI and in the feature-flow gate, so
+# pyrepnix does not run it a second time; release metadata has no changelog yet.
+# severity-threshold "info" makes every new finding fail, bandit LOW included,
+# so the exit code and the printed "N new" agree. Only lint and code-security
+# are on; the rest are off, and package-health would error on the missing twine.
+severity-threshold = "info"
+
+[tool.pyrepnix.categories]
+types = "off"
+lint = "required"
+format = "off"
+tests = "off"
+coverage = "off"
+dead-code = "off"
+duplication = "off"
+security = "off"
+"code-security" = "required"
+property-testing = "off"
+architecture = "off"
+secrets = "off"
+licenses = "off"
+documentation = "off"
+release = "off"
+ci = "off"
+package-health = "off"

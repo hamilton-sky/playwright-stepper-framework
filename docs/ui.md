@@ -1,0 +1,141 @@
+# The Stepper UI
+
+`stepper ui` serves a local web page where you can browse your flows, read run
+reports (tiles, steps, screenshots, log) and start one run or several. Steps
+stream onto the page as they finish. The page is for you alone: it listens on
+this machine only and refuses anything that does not carry a one-time sign-in.
+
+## Install
+
+The UI needs three extra packages, grouped as the `ui` extra:
+
+```bash
+pip install 'playwright-stepper-framework[ui]'     # from the package
+pip install -e '.[ui]'                             # from a checkout
+```
+
+Without them, `stepper ui` stops and prints that line.
+
+## Start, open, stop
+
+```bash
+stepper ui                  # serve in this terminal and open the browser
+stepper ui --no-browser     # serve, but do not open the browser
+stepper ui --open           # open the running server; start one in the background if none runs
+stepper ui --stop           # stop the running server
+```
+
+`python -m stepper ui ...` and `python stepper/main.py ui ...` do the same.
+
+| Flag | Meaning |
+|---|---|
+| `--port N` | Port to listen on. Default: a free one. |
+| `--max-parallel N` | Runs going at once, 1 to 8. Default 3. |
+| `--no-browser` | Do not open the browser. |
+| `--open` | Open the running server, or start one in the background. |
+| `--stop` | Stop the running server. |
+| `--install-launcher` | Install a "Stepper" app that runs `stepper ui --open`. |
+| `--uninstall-launcher` | Remove that app. |
+
+`--open`, `--stop`, `--install-launcher` and `--uninstall-launcher` are
+alternatives: use one at a time. The page also has a Quit button, which does
+what `--stop` does.
+
+Only one server runs per user. A second `stepper ui` prints
+``stepper ui is already running; open it with `stepper ui --open` `` and exits 1.
+`--open` is the command to bind to a key or a launcher: it is safe to run
+whether or not a server is up. A server started this way writes its log to
+`ui.log` beside the state file.
+
+The server serves the project it was started in (see "Installed as a package:
+your project folder" in the README): flows, `reports/` and `.env` come from
+there.
+
+## The state file
+
+A running server records itself in `ui.json`, which `--open` and `--stop` read
+to find it. It holds the process id, port, token, project and start time, and
+is written readable by you alone (mode 0600). It is removed when the server
+ends.
+
+| Platform | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/Stepper/` |
+| Linux | `$XDG_CONFIG_HOME/stepper/`, or `~/.config/stepper/` when that is unset or not an absolute path |
+| Windows | `%APPDATA%\Stepper\` |
+
+## What the token protects
+
+A run can execute code: a flow may start a browser, write files, call an
+app's API, or (the mac domain) run AppleScript. So a page that starts runs
+is a way to run code, and anything that could reach it could use it. Other
+web pages in your browser can reach `127.0.0.1` too. Every request is checked:
+
+- **Loopback only.** The server binds `127.0.0.1`. Other machines cannot
+  connect.
+- **Host check.** The `Host` header must be `127.0.0.1:<port>` or
+  `localhost:<port>`; anything else is a 400. This stops DNS-rebinding, where a
+  hostile site points its own name at your machine.
+- **A one-time code in the URL.** `stepper ui` and `--open` open
+  `http://127.0.0.1:<port>/?code=...`. The code works once and expires after
+  two minutes. Redeeming it answers with a redirect to the same address
+  without the code, and sets the session cookie. A used, expired or unknown
+  code is a 403.
+- **An HttpOnly, SameSite=Strict cookie.** The cookie (`stepper_ui`) holds the
+  launch token. Page scripts cannot read it, and the browser does not send it
+  on a request started by another site. A request without it is a 403.
+- **An Origin check.** A `POST` (start a run, stop a run, quit) must carry an
+  `Origin` of the server's own address, or it is a 403.
+- **Locked-down responses.** A Content-Security-Policy that allows only the
+  page's own scripts and styles and forbids framing, `nosniff`, and no
+  referrer.
+
+The token is new every time the server starts. Closing the tab is safe: run
+`stepper ui --open` for a new code. It is not a login for a shared machine:
+anyone who can read `ui.json` as you can sign in as you.
+
+## Runs, the queue and Stop
+
+Pick flows on the Flows page and press Run. Each flow becomes a job. At most
+`--max-parallel` jobs run at once; the rest wait their turn in the queue (up
+to 50 waiting). The Live page shows every job and its steps as they happen.
+
+Each job is a normal `stepper` run in its own process, so it writes the usual
+`reports/<run_id>/` folder and shows on the Reports page like any other run.
+Stop on a job ends that run and everything it started. Quitting the server
+stops the runs it started.
+
+Two files in a run folder make this work:
+
+- `progress.jsonl`: one line per step, appended the moment the step ends, in
+  the same shape as a row of `results.json`. The page reads it while the run is
+  going, and `read_run` falls back to it when a run was cut off before
+  `results.json` was written.
+- `launch.json`: written when a run opens its folder, with the tag the UI gave
+  it (`STEPPER_RUN_TAG`). It is how the queue finds which folder belongs to
+  which job.
+
+## The launcher
+
+`stepper ui --install-launcher` installs an app named Stepper, with the
+Stepper icon, that runs `<this python> -m stepper ui --open` in the folder you
+ran the install from. It uses the Python that ran the command, so install it
+from the environment where Stepper is installed.
+
+| Platform | What it makes | Where |
+|---|---|---|
+| macOS | `Stepper.app` | `~/Applications/` |
+| Linux | `stepper.desktop`, plus its icon | `$XDG_DATA_HOME/applications/` (default `~/.local/share/applications/`), icon in `.../stepper/` |
+| Windows | `Stepper.lnk` in the Start Menu, via PowerShell | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\` |
+
+The macOS app is **unsigned**. The first time, Gatekeeper may refuse it:
+right-click it in Finder, choose Open, and confirm. The icon is made with
+`sips` and `iconutil`; without them the app installs without an icon.
+
+`--uninstall-launcher` removes only what the installer made. If a file of
+that name exists and is not ours, both commands leave it alone and say so.
+
+## Not here yet
+
+Schedules (runs at a set time) come next, as the `stepper-ui-schedules`
+feature. For now a run starts when you press Run.

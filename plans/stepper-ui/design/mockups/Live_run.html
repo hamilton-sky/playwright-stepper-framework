@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stepper · Live run</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#F6F6F4}
+a{color:#2453D6;text-decoration:none}a:hover{color:#1A3FA8;text-decoration:underline}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{border-bottom:1px solid #E7E7E4;padding:10px 14px;text-align:left;vertical-align:middle}
+.t thead th{background:#FAFAF9;font-size:12px;font-weight:600;color:#52525B;text-transform:uppercase;letter-spacing:.04em}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:none}
+</style>
+</helmet>
+<div style="min-height:100vh;display:flex;flex-wrap:wrap;font-family:Inter,system-ui,sans-serif;color:#18181B;font-size:14px">
+  <nav aria-label="Main" style="flex:1 1 220px;max-width:240px;box-sizing:border-box;padding:20px 16px;background:#18181B;color:#F4F4F5;display:flex;flex-direction:column;gap:4px">
+    <div style="display:flex;align-items:center;gap:10px;padding:4px 8px 20px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7EA2FF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 18h5v-5h5V8h5"/><circle cx="19" cy="5" r="1.6" fill="#7EA2FF"/></svg>
+      <span style="font-weight:700;font-size:16px">Stepper</span>
+    </div>
+    <a href="Main.dc.html" style="color:#FFFFFF;background:#2E2E33;border-radius:8px;padding:10px 12px;font-weight:600">Flows</a>
+    <a href="Reports.dc.html" style="color:#D4D4D8;border-radius:8px;padding:10px 12px">Reports</a>
+    <a href="Flow.dc.html" style="color:#D4D4D8;border-radius:8px;padding:10px 12px">Blocks</a>
+    <div style="margin-top:auto;padding:12px 8px 0;font-size:12px;color:#A1A1AA;line-height:1.5">
+      <div style="font-family:'JetBrains Mono',monospace">127.0.0.1:8765</div>
+      <div>Local only · token in URL</div>
+    </div>
+  </nav>
+  <main style="flex:999 1 560px;min-width:0;box-sizing:border-box;padding:28px 40px;display:flex;flex-direction:column;gap:20px">
+    <div style="font-size:13px;color:#71717A"><a href="Main.dc.html">Flows</a> / <a href="Flow.dc.html">sd_happy_path</a> / run</div>
+    <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px">
+      <div style="min-width:0">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="display:inline-block;font-size:12px;font-weight:600;color:#1D4ED8;background:#EFF4FF;padding:3px 8px;border-radius:999px;white-space:nowrap">● Running</span><h1 style="margin:0;font-size:26px;font-weight:700;font-family:'JetBrains Mono',monospace">sd_happy_path</h1></div>
+        <p style="margin:8px 0 0;color:#52525B">Step 3 of 6 · 4.6 s so far · steps tick over as the runner reports them</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a href="Run.dc.html" style="display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 16px;border:1px solid #D4D4D8;border-radius:8px;background:#FFFFFF;color:#18181B;font-weight:500">See the finished report</a>
+      </div>
+    </header>
+    <div role="progressbar" aria-label="Run progress" aria-valuenow="2" aria-valuemin="0" aria-valuemax="6" style="height:8px;background:#E7E7E4;border-radius:4px;overflow:hidden"><div style="width:42%;height:100%;background:#2453D6"></div></div>
+    <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+      <ol aria-label="Steps" style="flex:3 1 480px;min-width:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
+      <li style="list-style:none;background:#FFFFFF;border:1px solid #E7E7E4;border-radius:10px;padding:12px 14px;display:flex;align-items:center;gap:12px;">
+        <span style="flex:none;width:26px;text-align:center;font-size:12px;font-weight:600;color:#52525B">1</span>
+        <div style="flex:1;min-width:0"><div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:#2453D6">sd_login</div><div style="font-size:12px;color:#52525B;margin-top:2px">Log in with standard_user credentials</div></div>
+        <span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12px;color:#52525B">2.1 s</span>
+        <span style="display:inline-block;font-size:12px;font-weight:600;color:#166534;background:#ECFDF3;padding:3px 8px;border-radius:999px;white-space:nowrap">✓ Passed</span>
+      </li>
+      <li style="list-style:none;background:#FFFFFF;border:1px solid #E7E7E4;border-radius:10px;padding:12px 14px;display:flex;align-items:center;gap:12px;">
+        <span style="flex:none;width:26px;text-align:center;font-size:12px;font-weight:600;color:#52525B">2</span>
+        <div style="flex:1;min-width:0"><div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:#2453D6">sd_add_to_cart</div><div style="font-size:12px;color:#52525B;margin-top:2px">Add 'Sauce Labs Backpack' to the cart</div></div>
+        <span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12px;color:#52525B">1.4 s</span>
+        <span style="display:inline-block;font-size:12px;font-weight:600;color:#166534;background:#ECFDF3;padding:3px 8px;border-radius:999px;white-space:nowrap">✓ Passed</span>
+      </li>
+      <li style="list-style:none;background:#EFF4FF;border:2px solid #2453D6;border-radius:10px;padding:12px 14px;display:flex;align-items:center;gap:12px;">
+        <span style="flex:none;width:26px;text-align:center;font-size:12px;font-weight:600;color:#52525B">3</span>
+        <div style="flex:1;min-width:0"><div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:#2453D6">sd_view_cart</div><div style="font-size:12px;color:#52525B;margin-top:2px">Navigate to cart, verify 1 item is present</div></div>
+        <span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12px;color:#52525B">0.6 s</span>
+        <span style="display:inline-block;font-size:12px;font-weight:600;color:#1D4ED8;background:#EFF4FF;padding:3px 8px;border-radius:999px;white-space:nowrap">● Running</span>
+      </li>
+      <li style="list-style:none;background:#FFFFFF;border:1px solid #E7E7E4;border-radius:10px;padding:12px 14px;display:flex;align-items:center;gap:12px;opacity:.7;">
+        <span style="flex:none;width:26px;text-align:center;font-size:12px;font-weight:600;color:#52525B">4</span>
+        <div style="flex:1;min-width:0"><div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:#2453D6">screenshot</div><div style="font-size:12px;color:#52525B;margin-top:2px">Capture cart contents before checkout</div></div>
+        <span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12px;color:#52525B"></span>
+        <span style="display:inline-block;font-size:12px;font-weight:600;color:#52525B;background:#F4F4F5;padding:3px 8px;border-radius:999px;white-space:nowrap">○ Waiting</span>
+      </li>
+      <li style="list-style:none;background:#FFFFFF;border:1px solid #E7E7E4;border-radius:10px;padding:12px 14px;display:flex;align-items:center;gap:12px;opacity:.7;">
+        <span style="flex:none;width:26px;text-align:center;font-size:12px;font-weight:600;color:#52525B">5</span>
+        <div style="flex:1;min-width:0"><div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:#2453D6">sd_checkout</div><div style="font-size:12px;color:#52525B;margin-top:2px">Complete checkout with shipping info, verify confirmation</div></div>
+        <span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12px;color:#52525B"></span>
+        <span style="display:inline-block;font-size:12px;font-weight:600;color:#52525B;background:#F4F4F5;padding:3px 8px;border-radius:999px;white-space:nowrap">○ Waiting</span>
+      </li>
+      <li style="list-style:none;background:#FFFFFF;border:1px solid #E7E7E4;border-radius:10px;padding:12px 14px;display:flex;align-items:center;gap:12px;opacity:.7;">
+        <span style="flex:none;width:26px;text-align:center;font-size:12px;font-weight:600;color:#52525B">6</span>
+        <div style="flex:1;min-width:0"><div style="font-family:'JetBrains Mono',monospace;font-size:13px;color:#2453D6">screenshot</div><div style="font-size:12px;color:#52525B;margin-top:2px">Capture order confirmation screen</div></div>
+        <span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12px;color:#52525B"></span>
+        <span style="display:inline-block;font-size:12px;font-weight:600;color:#52525B;background:#F4F4F5;padding:3px 8px;border-radius:999px;white-space:nowrap">○ Waiting</span>
+      </li>
+      </ol>
+      <div style="flex:2 1 340px;min-width:0;display:flex;flex-direction:column;gap:20px">
+        <section aria-label="Latest screenshot" style="background:#FFFFFF;border:1px solid #E7E7E4;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px">
+          <h2 style="margin:0;font-size:15px">Latest screenshot</h2>
+          <div aria-hidden="true" style="width:100%;aspect-ratio:16/10;box-sizing:border-box;border:1px solid #D4D4D8;border-radius:6px;overflow:hidden;background:#FFFFFF;display:flex;flex-direction:column"><div style="height:10%;background:#3F3F46;display:flex;align-items:center;padding:0 6%"><div style="width:22%;height:30%;background:#A1A1AA;border-radius:2px"></div></div><div style="flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5%;padding:6%"><div style="background:#F4F4F5;border-radius:2px;display:flex;flex-direction:column;justify-content:flex-end;padding:6%"><div style="height:14%;background:#71717A;width:60%;border-radius:1px"></div></div><div style="background:#F4F4F5;border-radius:2px;display:flex;flex-direction:column;justify-content:flex-end;padding:6%"><div style="height:14%;background:#71717A;width:60%;border-radius:1px"></div></div><div style="background:#F4F4F5;border-radius:2px;display:flex;flex-direction:column;justify-content:flex-end;padding:6%"><div style="height:14%;background:#71717A;width:60%;border-radius:1px"></div></div><div style="background:#F4F4F5;border-radius:2px;display:flex;flex-direction:column;justify-content:flex-end;padding:6%"><div style="height:14%;background:#71717A;width:60%;border-radius:1px"></div></div><div style="background:#F4F4F5;border-radius:2px;display:flex;flex-direction:column;justify-content:flex-end;padding:6%"><div style="height:14%;background:#71717A;width:60%;border-radius:1px"></div></div><div style="background:#F4F4F5;border-radius:2px;display:flex;flex-direction:column;justify-content:flex-end;padding:6%"><div style="height:14%;background:#71717A;width:60%;border-radius:1px"></div></div></div></div>
+          <div style="font-size:12px;color:#52525B">After step 2 · appears as soon as the runner saves it</div>
+        </section>
+        <section aria-label="Live log" style="background:#18181B;border-radius:12px;padding:14px 16px">
+          <h2 style="margin:0 0 8px;font-size:15px;color:#FFFFFF">Live log</h2>
+          <pre style="margin:0;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.6;white-space:pre-wrap;color:#E4E4E7">15:41:02 INFO  run sd_happy_path · web · headless
+15:41:04 INFO  [1] sd_login ✓ 2.1s
+15:41:05 INFO  [2] sd_add_to_cart ✓ 1.4s
+15:41:05 INFO  [3] sd_view_cart …</pre>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

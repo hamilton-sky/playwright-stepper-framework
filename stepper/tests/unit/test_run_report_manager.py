@@ -63,6 +63,29 @@ def test_two_runs_of_the_same_test_do_not_share_a_directory(manager):
     assert first.is_dir() and second.is_dir()
 
 
+def test_losing_the_race_for_a_folder_number_takes_the_next_one(tmp_path, monkeypatch):
+    """Two processes both see _001 free; the claim itself must be atomic."""
+    import datetime as real_datetime
+    from pathlib import Path
+
+    from stepper.engine.reporter import run_report_manager as mod
+
+    class _Frozen(real_datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 2, 3, 4, 5)
+
+    monkeypatch.setattr(mod, "datetime", _Frozen)
+    reports = tmp_path / "reports"
+    first = ReportManager(str(reports)).create_test_report_dir("smoke", 1)
+    # The second process checked before the first one created its folder.
+    monkeypatch.setattr(Path, "exists", lambda self: False)
+    second = ReportManager(str(reports)).create_test_report_dir("smoke", 1)
+
+    assert first != second
+    assert second.name.endswith("_002")
+
+
 @pytest.mark.parametrize(
     "raw, banned",
     [

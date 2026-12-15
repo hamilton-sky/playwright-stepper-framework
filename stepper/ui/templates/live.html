@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Live{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Live</h1>
+<p class="lede">Runs that are queued, running or just finished. Steps tick over as the runner reports them.</p></div></header>
+<p class="visually-hidden" id="live-status" role="status" aria-live="polite"></p>
+{% if not jobs %}
+<div class="empty" id="live-empty">
+  <h2>No runs yet</h2>
+  <p>Start one from the Flows page and its steps appear here as they finish.</p>
+  <a class="btn btn--primary" href="/flows">Go to Flows</a>
+</div>
+{% endif %}
+<div id="jobs" class="jobs">
+{% for job in jobs %}
+{% set st = STATES.get(job.state, (job.state, "")) %}
+<section class="job" data-job="{{ job.job_id }}" data-state="{{ job.state }}" aria-label="Run of {{ job.flow }}">
+  <div class="job-head">
+    <div class="run-title"><span class="badge badge--{{ job.state }}" data-role="badge"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</span><h2 class="mono">{{ job.flow }}</h2></div>
+    <div class="toolbar">
+      <a class="btn btn--sm" data-role="report" href="{% if job.run_id %}/runs/{{ job.run_id | urlencode }}{% endif %}"{% if not job.run_id %} hidden{% endif %}>See the report</a>
+      {% if job.state in ("queued", "running") %}<form method="post" action="/jobs/{{ job.job_id | urlencode }}/stop" data-role="stop"><button class="btn btn--sm" type="submit" aria-label="Stop {{ job.flow }}">Stop</button></form>{% endif %}
+    </div>
+  </div>
+  <p class="errtext" data-role="error"{% if not job.error %} hidden{% endif %}>{{ job.error or "" }}</p>
+  {% set done = job.plan | selectattr("row") | list | length %}
+  <div class="meter" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="{{ job.plan | length }}" aria-valuenow="{{ done }}"><span data-role="meter" style="display:block;height:100%;background:var(--accent);width:{{ (100 * done / (job.plan | length)) | round | int if job.plan else 0 }}%"></span></div>
+  <div class="job-body">
+    <ol class="steps" aria-label="Steps">
+      {% for s in job.plan %}{% set ss = STATES.get(s.state, (s.state, "")) %}
+      <li class="step" data-step="{{ s.num }}" data-state="{{ s.state }}">
+        <span class="step-num">{{ s.num }}</span>
+        <div class="step-main"><div class="mono step-action">{{ s.action }}</div><div class="subtle" data-role="desc">{{ s.description }}</div></div>
+        <span class="mono subtle" data-role="time">{% if s.row %}{{ s.row.duration_ms | duration }}{% endif %}</span>
+        <span class="badge badge--{{ s.state }}" data-role="badge"><span aria-hidden="true">{{ ss[1] }}</span> {{ ss[0] }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    <div class="job-side">
+      <div class="panel"><h3>Latest screenshot</h3>
+        <img data-role="shot" alt="Latest screenshot of {{ job.flow }}" class="shot"{% if job.latest_screenshot and job.run_id %} src="/runs/{{ job.run_id | urlencode }}/screenshots/{{ job.latest_screenshot | urlencode }}"{% else %} hidden{% endif %}>
+        <p class="subtle" data-role="shot-empty"{% if job.latest_screenshot and job.run_id %} hidden{% endif %}>No screenshot yet.</p>
+      </div>
+      <div class="panel panel--log"><h3>Live log</h3><pre data-role="log">{{ job.log | join("\n") }}</pre></div>
+    </div>
+  </div>
+</section>
+{% endfor %}
+</div>
+<script src="/static/live.js"></script>
+{% endblock %}

@@ -1,0 +1,510 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T05:13:10+00:00",
+  "entries": [
+    {
+      "fingerprint": "1a40ce48b3cde39ce0052a70",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/openlibrary/config.py",
+      "line": 55
+    },
+    {
+      "fingerprint": "7e5a26c337030fd79181eda7",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/openlibrary/pages/book_detail_page.py",
+      "line": 105
+    },
+    {
+      "fingerprint": "8b0347d18fa87b130ba917e2",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/openlibrary/pages/book_detail_page.py",
+      "line": 82
+    },
+    {
+      "fingerprint": "c10a466a13927fc24271695a",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/openlibrary/pages/book_detail_page.py",
+      "line": 207
+    },
+    {
+      "fingerprint": "210b04062c7b5fd9a8463098",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/openlibrary/pages/book_search_page.py",
+      "line": 93
+    },
+    {
+      "fingerprint": "339396b2ac2d4e89cb23ed22",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/openlibrary/pages/book_search_page.py",
+      "line": 195
+    },
+    {
+      "fingerprint": "7948842f29c61752a61f5f33",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/openlibrary/pages/book_search_page.py",
+      "line": 215
+    },
+    {
+      "fingerprint": "ae8a3f75c41910aee1f52f5a",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/openlibrary/pages/login_page.py",
+      "line": 50
+    },
+    {
+      "fingerprint": "698e15afc021835e862d7e78",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/openlibrary/utils/screenshot.py",
+      "line": 47
+    },
+    {
+      "fingerprint": "9097cff6ff01128efeb19847",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/phptravels/config.py",
+      "line": 40
+    },
+    {
+      "fingerprint": "a637d78c02f0ba1da1563926",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/phptravels/config.py",
+      "line": 32
+    },
+    {
+      "fingerprint": "30e92742650a98c6948dd635",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/phptravels/pages/home_page.py",
+      "line": 135
+    },
+    {
+      "fingerprint": "56da7d15b7b3b46bd996f443",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/phptravels/pages/home_page.py",
+      "line": 112
+    },
+    {
+      "fingerprint": "871e23eef40ad79d0369005e",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/phptravels/pages/hotel_detail_page.py",
+      "line": 78
+    },
+    {
+      "fingerprint": "aa3b6845caf48e7e791f5328",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/phptravels/pages/hotel_detail_page.py",
+      "line": 130
+    },
+    {
+      "fingerprint": "04b4d9232ef6d200d81f845f",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/phptravels/pages/hotel_results_page.py",
+      "line": 159
+    },
+    {
+      "fingerprint": "e2dbcbaa963a0b9a31666bce",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/phptravels/pages/hotel_results_page.py",
+      "line": 61
+    },
+    {
+      "fingerprint": "c4e9e076df8c97f78e1f47e9",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/phptravels/pages/login_page.py",
+      "line": 52
+    },
+    {
+      "fingerprint": "87eb8a214c92ca936437226f",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/config.py",
+      "line": 50
+    },
+    {
+      "fingerprint": "dcf1a3d3906f6818c51a1d69",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/pages/cart_page.py",
+      "line": 56
+    },
+    {
+      "fingerprint": "cf986a92c02118e85608b6b3",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/pages/checkout_complete_page.py",
+      "line": 39
+    },
+    {
+      "fingerprint": "850f61f6d022a41762821efb",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/pages/checkout_info_page.py",
+      "line": 58
+    },
+    {
+      "fingerprint": "112c60a9913d176e0d05af89",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/pages/checkout_overview_page.py",
+      "line": 64
+    },
+    {
+      "fingerprint": "cec5c163450846f434441b70",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/pages/checkout_overview_page.py",
+      "line": 48
+    },
+    {
+      "fingerprint": "02433173cb604ae50dcc257c",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/pages/inventory_page.py",
+      "line": 157
+    },
+    {
+      "fingerprint": "2c0eb2af46d0fac0df60351e",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/pages/inventory_page.py",
+      "line": 85
+    },
+    {
+      "fingerprint": "a96c428c90da64287aed4272",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/pages/inventory_page.py",
+      "line": 190
+    },
+    {
+      "fingerprint": "0e3c38f6ff52519556413ebb",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/pages/login_page.py",
+      "line": 50
+    },
+    {
+      "fingerprint": "17326e7ab178a76c7b57e7d1",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/saucedemo/pages/product_page.py",
+      "line": 62
+    },
+    {
+      "fingerprint": "d27c6b7be2e4ff493e3325d7",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/shared/diagnostics.py",
+      "line": 109
+    },
+    {
+      "fingerprint": "21591ed9a15b33e0a2764046",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/ti/config.py",
+      "line": 38
+    },
+    {
+      "fingerprint": "2bb4e73ed9f2e0021c408f48",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/ti/pages/checkboxes_page.py",
+      "line": 37
+    },
+    {
+      "fingerprint": "b6292a4f9ec3d140d3915f5a",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/ti/pages/drag_and_drop_page.py",
+      "line": 36
+    },
+    {
+      "fingerprint": "a69d557ae96bc94d181d4dda",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/ti/pages/dropdown_page.py",
+      "line": 29
+    },
+    {
+      "fingerprint": "c89eeb6b1fd878f5d6d2f90a",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/ti/pages/hovers_page.py",
+      "line": 41
+    },
+    {
+      "fingerprint": "fdd460d8c2a0752d150d2fea",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/ti/pages/js_alerts_page.py",
+      "line": 36
+    },
+    {
+      "fingerprint": "ac7167c45e18853fcb1d6b0e",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/ti/pages/login_page.py",
+      "line": 40
+    },
+    {
+      "fingerprint": "8f49540e95b756fe20858752",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/ti/pages/secure_page.py",
+      "line": 32
+    },
+    {
+      "fingerprint": "27e5b8dc76117d55bc73de79",
+      "provider": "bandit",
+      "category": "code-security",
+      "type": "security-issue",
+      "file": "poms/ti/pages/windows_page.py",
+      "line": 28
+    },
+    {
+      "fingerprint": "46a70a1d68b9b39820fb155b",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/agent_api.py",
+      "line": 732
+    },
+    {
+      "fingerprint": "6f3d9c64c5738f183526a39e",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/agent_api.py",
+      "line": 735
+    },
+    {
+      "fingerprint": "fb7a4a1efae6dc8e87f42e84",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/agent_api.py",
+      "line": 734
+    },
+    {
+      "fingerprint": "186b0c1347766098face411c",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/engine/flowcheck.py",
+      "line": 249
+    },
+    {
+      "fingerprint": "2abb0997c1b31796ed32f458",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/engine/flowcheck.py",
+      "line": 25
+    },
+    {
+      "fingerprint": "18bb8afa7f64ea2b7acbd634",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/test_layout_in_browser.py",
+      "line": 13
+    },
+    {
+      "fingerprint": "df8cc5d39e17ccb0c3f4e4ec",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_action_params_declared.py",
+      "line": 26
+    },
+    {
+      "fingerprint": "f783361786251a8646c24225",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_assertion_input_validation.py",
+      "line": 25
+    },
+    {
+      "fingerprint": "0216c2bc104d3b701767eac3",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_db_domain.py",
+      "line": 35
+    },
+    {
+      "fingerprint": "1b232dab827bb102445f2e9b",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_db_domain.py",
+      "line": 27
+    },
+    {
+      "fingerprint": "380753e59750e3ea8ca9928f",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_domain_free_runner.py",
+      "line": 25
+    },
+    {
+      "fingerprint": "d04aa9e6b593f2cc7a8b393e",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_domain_routing.py",
+      "line": 30
+    },
+    {
+      "fingerprint": "19ce66590695ef6ed82fd21f",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_electron_session.py",
+      "line": 29
+    },
+    {
+      "fingerprint": "e7e0ab9c4216d4b2ab4a616f",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_heal_annotator.py",
+      "line": 17
+    },
+    {
+      "fingerprint": "07bab9e8e2b92956b5d7b570",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_noop_domain.py",
+      "line": 23
+    },
+    {
+      "fingerprint": "59bd71ceb94c715c8787f308",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_plan_conditions.py",
+      "line": 27
+    },
+    {
+      "fingerprint": "dbd7abbdffc40d8757f84212",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_plan_conditions.py",
+      "line": 25
+    },
+    {
+      "fingerprint": "ae5bdd75749a9a823a737666",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_project_folder.py",
+      "line": 11
+    },
+    {
+      "fingerprint": "80dd27b861ff8dcab7fd573f",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_step_runner.py",
+      "line": 15
+    },
+    {
+      "fingerprint": "2395df70bd77bdb9e1bc8d9d",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_step_session_for_hooks_and_heal.py",
+      "line": 17
+    },
+    {
+      "fingerprint": "8b99a67869cf4cb7b155b65b",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_sub_step_dispatch.py",
+      "line": 23
+    },
+    {
+      "fingerprint": "52fdd34464a161739f170501",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_sub_step_routing.py",
+      "line": 17
+    },
+    {
+      "fingerprint": "44cf7e22ffd9870f34310af9",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_ti_failure_propagation.py",
+      "line": 186
+    },
+    {
+      "fingerprint": "eb2f0026da4fcbc7299b3325",
+      "provider": "ruff",
+      "category": "lint",
+      "type": "lint-violation",
+      "file": "stepper/tests/unit/test_ti_failure_propagation.py",
+      "line": 170
+    }
+  ]
+}

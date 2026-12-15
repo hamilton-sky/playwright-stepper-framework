@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_empty.html" import no_project as empty_no_project %}
+{% block title %}Flows{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Flows</h1>
+{% if not no_project %}<p class="lede">{{ total }} workflow{{ "" if total == 1 else "s" }}, checked by <code>validate</code> on load</p>{% endif %}</div></header>
+{% if no_project %}
+{{ empty_no_project() }}
+{% else %}
+<form id="run-selected" method="post" action="/runs"></form>
+<p class="visually-hidden" id="run-note" role="status" aria-live="polite"></p>
+<div class="toolbar"><button class="btn btn--primary" type="submit" form="run-selected"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run selected</button></div>
+<div class="table-wrap">
+<table class="t">
+  <thead><tr>
+    <th scope="col" class="check-col"><span class="visually-hidden">Select</span></th>
+    <th scope="col">Flow</th><th scope="col">Domains</th><th scope="col">Check</th><th scope="col">Last run</th><th scope="col"><span class="visually-hidden">Run</span></th>
+  </tr></thead>
+  {% for group in groups %}{% set gi = loop.index %}
+  <tbody>
+    <tr class="group"><th scope="rowgroup" colspan="6">{{ group.name }}</th></tr>
+    {% for f in group.flows %}
+    <tr>
+      <td class="check-col"><input type="checkbox" name="flow" value="{{ f.name }}" form="run-selected" aria-label="Select {{ f.name }}"{% if f.disabled %} disabled{% endif %}></td>
+      <th scope="row"><a class="mono" href="/reports?flow={{ f.name | urlencode }}">{{ f.name }}</a>{% if f.title %}<div class="sub">{{ f.title }}</div>{% endif %}</th>
+      <td>{% for d in f.domains or [] %}<span class="chip mono">{{ d }}</span> {% endfor %}</td>
+      <td><span class="check check--{{ f.check.kind }}">{{ f.check.text }}</span></td>
+      <td>{% if f.last_run %}{% set st = STATUSES.get(f.last_run.status, (f.last_run.status, "")) %}<a class="badge badge--{{ f.last_run.status }}" href="/runs/{{ f.last_run.run_id }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</a> <span class="subtle" title="{{ f.last_run.started_at | absolute }}">{{ f.last_run.started_at | ago }}</span>{% else %}<span class="subtle">Never run</span>{% endif %}</td>
+      <td class="run-col">
+        {% if f.disabled %}<button class="btn btn--sm" type="button" aria-disabled="true" aria-label="Run {{ f.name }}, unavailable" aria-describedby="why-{{ gi }}-{{ loop.index }}" title="{{ f.disabled }}">Run</button><span class="visually-hidden" id="why-{{ gi }}-{{ loop.index }}">{{ f.disabled }}</span>
+        {% else %}<form method="post" action="/runs"><button class="btn btn--sm" type="submit" name="flow" value="{{ f.name }}" aria-label="Run {{ f.name }}">Run</button></form>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  {% endfor %}
+</table>
+</div>
+<p class="subtle">"Not ready" means the flow is valid but a domain it uses cannot open on this machine. The Run button says what is missing.</p>
+{% endif %}
+{% endblock %}

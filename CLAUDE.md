@@ -72,6 +72,14 @@ playwright-stepper-framework/
 │   │   │                             #   fixtures/ serves it locally, no network
 │   │   ├── pathly/                   # Pathly Studio — Electron, attached over CDP
 │   │   └── */workflows/*.json        # Declarative workflow definitions
+│   ├── ui/                           # `stepper ui` — the local web page (docs/ui.md); needs the `ui` extra
+│   │   ├── app.py                    # Starlette app: pages, POST /runs, SSE /live/stream, /quit
+│   │   ├── security.py               # LocalOnly middleware + CodeBook: host, cookie, origin, headers
+│   │   ├── runs.py                   # RunQueue: starts, follows and stops runs, N at a time
+│   │   ├── server.py                 # serve / --open / --stop and the ui.json state file
+│   │   ├── launcher.py               # --install-launcher: macOS app, Linux entry, Windows shortcut
+│   │   ├── templates/                # Jinja2 pages
+│   │   └── static/                   # CSS, JS, icon
 │   ├── brightsky/                    # BrightSky verification adapter
 │   └── tests/unit/                   # Unit suite — no browser, no network
 │
@@ -86,6 +94,7 @@ playwright-stepper-framework/
 │   ├── playwright-pitfalls.md        # Seven failure modes and their guards
 │   ├── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
 │   ├── mac-domain.md                 # The mac domain
+│   ├── ui.md                         # The local web UI: install, security, launcher
 │   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
 ├── scripts/
 │   ├── download_models.py            # Pre-cache the ML models into stepper/models/
@@ -116,6 +125,7 @@ Read the relevant rule file **before** making changes in that area:
 | Playwright failure modes the POMs guard against | [docs/playwright-pitfalls.md](docs/playwright-pitfalls.md) |
 | Step statuses, exit codes, what counts as failed | [docs/statuses-and-exit-codes.md](docs/statuses-and-exit-codes.md) |
 | Running flows from a job queue (`stepper mcp --job`) | [docs/job-runners.md](docs/job-runners.md) |
+| The local web UI (`stepper ui`) | [docs/ui.md](docs/ui.md) |
 | Full architecture diagrams | [ARCHITECTURE.md](ARCHITECTURE.md) |
 
 ---
@@ -158,6 +168,18 @@ python stepper/main.py book sd_checkout
 python stepper/main.py validate --json sd_happy_path
 python -m stepper mcp                        # needs pip install -e '.[mcp]'
 python -m stepper mcp --job                  # for a job queue's worker: docs/job-runners.md
+
+# The local web UI: flows, run reports, a run queue with live steps. Binds
+# 127.0.0.1 behind a per-launch token (docs/ui.md); needs pip install -e '.[ui]'.
+python stepper/main.py ui                    # serve and open the browser
+python stepper/main.py ui --open             # open it, starting one in the background if needed
+python stepper/main.py ui --stop             # stop it
+python stepper/main.py ui --port 8765 --max-parallel 2 --no-browser
+python stepper/main.py ui --install-launcher    # a "Stepper" app; --uninstall-launcher removes it
+
+# The security gate (ruff + bandit); new findings fail it, baseline in .pyrepnix-baseline.json.
+# Run it locally before a PR: CI does not run it yet.
+pyrepnix check
 
 # What ran, and why it failed. Every run writes reports/<run_id>/ — summary,
 # results, step_timings, metadata, screenshots/ and logs/run.log. `runs` reads

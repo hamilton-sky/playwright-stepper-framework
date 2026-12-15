@@ -5,7 +5,10 @@ Integrates with RunReportManager to organize outputs by test ID.
 """
 
 from __future__ import annotations
+import json
 import logging
+import os
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -14,6 +17,30 @@ from stepper.engine.interfaces import ReporterStrategy, StepResult
 from stepper.engine.reporter.run_report_manager import RunReportManager
 
 logger = logging.getLogger(__name__)
+
+_RUN_TAG = re.compile(r"[0-9a-f]{32}")
+
+
+def step_row(num: int, r: StepResult) -> dict:
+    """One step as results.json and progress.jsonl both record it."""
+    return {
+        "num": num,
+        "description": r.step.description or r.step.action,
+        "action": r.step.action,
+        "status": r.status,
+        # Which domain's session ran it. Omitted for a single-domain
+        # run, where every row would carry the same value.
+        **({"domain": r.domain} if r.domain else {}),
+        "confidence": round(r.confidence, 3),
+        "duration_ms": r.duration_ms,
+        "screenshots": [Path(s).name for s in r.screenshots] if r.screenshots else (
+            [Path(r.screenshot).name] if r.screenshot else []
+        ),
+        "error": r.error if r.status != "skipped" else "",
+        "skip_reason": r.skip_reason if r.status == "skipped" else "",
+        "output": r.output or None,
+        **({"heal_attempts": r.heal_attempts} if r.heal_attempts > 0 else {}),
+    }
 
 
 class RunReportReporter(ReporterStrategy):
@@ -65,6 +92,13 @@ class RunReportReporter(ReporterStrategy):
         if self.manager.current_test_dir is None:
             self.manager.create_test_report_dir(
                 test_name=self.test_name, run_num=self.run_num)
+            tag = os.environ.get("STEPPER_RUN_TAG", "")
+            if _RUN_TAG.fullmatch(tag):
+                try:
+                    (self.manager.current_test_dir / "launch.json").write_text(
+                        json.dumps({"tag": tag}), encoding="utf-8")
+                except OSError as exc:
+                    logger.warning("could not write launch.json: %s", exc)
         return self.manager.current_test_dir
 
     def discard(self) -> None:
@@ -72,7 +106,9 @@ class RunReportReporter(ReporterStrategy):
         test_dir = self.manager.current_test_dir
         if test_dir is None or self._start_time is not None:
             return
-        if not any(p.is_file() for p in test_dir.rglob("*")):
+        launch = test_dir / "launch.json"
+        if all(p == launch and not p.is_symlink()
+               for p in test_dir.rglob("*") if p.is_file() or p.is_symlink()):
             import shutil
             shutil.rmtree(test_dir, ignore_errors=True)
             self.manager.current_test_dir = None
@@ -103,6 +139,15 @@ class RunReportReporter(ReporterStrategy):
             f"Recorded step {self._step_num}: "
             f"{result.step.action} → {result.status}"
         )
+        run_dir = self.manager.current_test_dir
+        if run_dir is None:
+            return
+        try:
+            with open(run_dir / "progress.jsonl", "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(step_row(self._step_num, result), default=str) + "\n")
+                fh.flush()
+        except (OSError, TypeError, ValueError) as exc:
+            logger.warning("could not write progress.jsonl: %s", exc)
 
     def finish_suite(self) -> str:
         """Finalize test report with all outputs."""
@@ -143,27 +188,7 @@ class RunReportReporter(ReporterStrategy):
         self.manager.save_summary(summary)
         
         # Save step results
-        step_results = [
-            {
-                "num": i + 1,
-                "description": r.step.description or r.step.action,
-                "action": r.step.action,
-                "status": r.status,
-                # Which domain's session ran it. Omitted for a single-domain
-                # run, where every row would carry the same value.
-                **({"domain": r.domain} if r.domain else {}),
-                "confidence": round(r.confidence, 3),
-                "duration_ms": r.duration_ms,
-                "screenshots": [Path(s).name for s in r.screenshots] if r.screenshots else (
-                    [Path(r.screenshot).name] if r.screenshot else []
-                ),
-                "error": r.error if r.status != "skipped" else "",
-                "skip_reason": r.skip_reason if r.status == "skipped" else "",
-                "output": r.output or None,
-                **({"heal_attempts": r.heal_attempts} if r.heal_attempts > 0 else {}),
-            }
-            for i, r in enumerate(self._results)
-        ]
+        step_results = [step_row(i + 1, r) for i, r in enumerate(self._results)]
         self.manager.save_step_results(step_results)
         
         # Collect performance metrics

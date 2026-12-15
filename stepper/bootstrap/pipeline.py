@@ -14,7 +14,6 @@ import json
 import re
 import logging
 import os
-import sys
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace

@@ -1,0 +1,453 @@
+"""The Stepper UI app factory. Starlette and Jinja2 are imported only in this package."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import os
+import time
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import parse_qsl
+
+HERE = Path(__file__).parent
+log = logging.getLogger("stepper.ui.app")
+
+_MESSAGES = {
+    400: "That request could not be used: name 1 to 20 flows.",
+    404: "That page does not exist.",
+    429: "Too many runs are waiting. Try again when some have started.",
+    500: "Something went wrong.",
+}
+
+MAX_FLOWS = 20
+MAX_FORM_BYTES = 64 * 1024
+TICK_S = 0.25
+POLL_S = 0.5
+PING_S = 15.0
+_LIVE = ("queued", "running")
+_STATE_LABELS = {
+    "queued": ("Queued", "\u25cb"), "running": ("Running", "\u25cf"),
+    "waiting": ("Waiting", "\u25cb"), "stopped": ("Stopped", "\u25a0"),
+    "not_started": ("Not started", "\u2715"), "empty": ("Empty", "\u25cb"),
+}
+
+_STATUSES = {
+    "passed": ("Passed", "\u2713"), "failed": ("Failed", "\u2715"),
+    "healed": ("Healed", "\u21bb"), "incomplete": ("Incomplete", "\u25d0"),
+    "skipped": ("Skipped", "\u2192"),
+}
+_FILTERS = ("passed", "failed", "healed", "incomplete")
+
+
+def _parse(started_at):
+    try:
+        then = datetime.fromisoformat(str(started_at))
+    except ValueError:
+        return None
+    # a hand-edited summary may carry a zone; the rows compare against local naive time
+    return then.astimezone().replace(tzinfo=None) if then.tzinfo else then
+
+
+def ago(started_at, now=None):
+    """'12 min ago', 'yesterday', or the date: the relative time a row shows."""
+    then = _parse(started_at)
+    if then is None:
+        return ""
+    seconds = ((now or datetime.now()) - then).total_seconds()
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return f"{int(seconds // 60)} min ago"
+    if seconds < 86400:
+        return f"{int(seconds // 3600)} h ago"
+    if seconds < 2 * 86400:
+        return "yesterday"
+    if seconds < 14 * 86400:
+        return f"{int(seconds // 86400)} days ago"
+    return then.strftime("%b %d %Y")
+
+
+def absolute(started_at):
+    then = _parse(started_at)
+    return then.strftime("%Y-%m-%d %H:%M:%S") if then else str(started_at or "")
+
+
+def duration(ms):
+    if isinstance(ms, bool) or not isinstance(ms, (int, float)):
+        return "-"
+    if ms < 60_000:
+        return f"{ms / 1000:.1f} s"
+    return f"{int(ms // 60_000)} min {int(ms % 60_000 // 1000)} s"
+
+
+def _flow_view(answer):
+    """Flows grouped by component, each with what a row needs to say about it."""
+    reasons = answer.get("not_ready_here", {})
+    groups: dict[str, list[dict]] = {}
+    for f in answer["flows"]:
+        domains = f.get("missing", [])
+        if not f.get("valid"):
+            n = f.get("issues")
+            check = {"kind": "bad", "text": f"{n} issue{'s' if n != 1 else ''}" if n else "Invalid"}
+            why = f.get("error") or "This flow has validation issues; fix them before running."
+            disabled = why
+        elif f.get("ready") is False:
+            check = {"kind": "warn", "text": "Not ready \u00b7 " + ", ".join(domains)}
+            why = "; ".join(f"{d}: {' '.join(reasons.get(d, []))}".strip() for d in domains)
+            disabled = why or "A domain this flow uses is not ready on this machine."
+        else:
+            n = f.get("issues")
+            check = {"kind": "ok", "text": "Valid" + (f" \u00b7 {n} warning{'s' if n != 1 else ''}" if n else "")}
+            disabled = ""
+        groups.setdefault(f["component"], []).append({**f, "check": check, "disabled": disabled})
+    return [{"name": k, "flows": v} for k, v in sorted(groups.items())]
+
+
+def _page(request, name, active, **context):
+    queue = request.app.state.queue
+    live = sum(1 for j in queue.snapshot() if j["state"] in _LIVE) if queue else 0
+    return request.app.state.templates.TemplateResponse(
+        request, name, {"active": active, "port": request.app.state.port, "live_count": live,
+                        **context})
+
+
+# ── the live view of a job: read from the run folder, so call these off the event loop ──
+
+def _flow_steps(flow, root, cache):
+    """The top-level steps of a flow as {action, description}; [] when it cannot be read."""
+    from stepper import agent_api
+
+    if flow not in cache:
+        got = agent_api.read_flow(flow, stepper_root=root)
+        steps = [] if "error" in got else got.get("flow", {}).get("steps", [])
+        cache[flow] = [{"action": str(s.get("action", "")), "description": str(s.get("description", ""))}
+                       for s in steps if isinstance(s, dict)]
+    return cache[flow]
+
+
+def _read_job(row, root, flows):
+    """One queue row plus what its run folder says: steps so far, newest screenshot, log tail."""
+    from stepper import agent_api
+
+    run = {}
+    if row.get("run_id"):
+        try:
+            run = agent_api.read_run(row["run_id"], log_lines=50, stepper_root=root)
+        except Exception:     # one unreadable run folder must not take the page or stream down
+            log.warning("could not read run %s", row["run_id"], exc_info=True)
+        if "error" in run:
+            run = {}
+    steps = [s for s in run.get("steps", []) if isinstance(s.get("num"), int)]
+    shots = run.get("screenshots") or []
+    return {**row, "total_steps": len(_flow_steps(row["flow"], root, flows)), "steps": steps,
+            "latest_screenshot": shots[-1]["name"] if shots else None,
+            "log": list(run.get("log_tail") or [])}
+
+
+def _read_jobs(queue, root, flows, cache):
+    """Every job in the queue, read now. A finished job is read again only if it changed."""
+    views = []
+    for row in queue.snapshot():
+        key = (row["state"], row.get("run_id"))
+        hit = cache.get(row["job_id"])
+        if hit and hit[0] == key and row["state"] not in _LIVE:
+            views.append(hit[1])
+            continue
+        view = _read_job(row, root, flows)
+        cache[row["job_id"]] = (key, view)
+        views.append(view)
+    return views
+
+
+def _step_list(view, root, flows):
+    """The rows a Live job shows: one per step of the flow, each with its state."""
+    plan = _flow_steps(view["flow"], root, flows)
+    rows = {s["num"]: s for s in view["steps"]}
+    if not plan:
+        plan = [{"action": s.get("action", ""), "description": s.get("description", "")}
+                for _, s in sorted(rows.items())]
+        nums = sorted(rows)
+    else:
+        nums = list(range(1, len(plan) + 1))
+    out, next_running = [], view["state"] == "running"
+    for num, step in zip(nums, plan):
+        row = rows.get(num)
+        if row:
+            state = row.get("status") or "waiting"
+        elif next_running:
+            state, next_running = "running", False
+        else:
+            state = "waiting"
+        out.append({"num": num, "state": state, "row": row, **step,
+                    "description": (row or {}).get("description") or step["description"]})
+    return out
+
+
+def _sse(name, data):
+    return f"event: {name}\ndata: {json.dumps(data)}\n\n"
+
+
+def _new_lines(old, new):
+    """What `new` (the log's last lines) adds to `old`: drop the longest overlap."""
+    for k in range(min(len(old), len(new)), 0, -1):
+        if old[-k:] == new[:k]:
+            return new[k:]
+    return new
+
+
+def _head(view):
+    return {k: view[k] for k in ("job_id", "flow", "state", "run_id", "error", "total_steps",
+                                 "latest_screenshot")}
+
+
+async def _tick_loop(queue):
+    while True:
+        try:
+            await asyncio.to_thread(queue.tick)
+        except Exception:     # a failed tick must not end the loop: the queue stalls for good
+            log.exception("the run queue's tick failed")
+        await asyncio.sleep(TICK_S)
+
+
+def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=None,
+               codes=None):
+    try:
+        from starlette.applications import Starlette
+        from starlette.middleware import Middleware
+        from starlette.responses import FileResponse, JSONResponse, RedirectResponse
+        from starlette.routing import Mount, Route
+        from starlette.staticfiles import StaticFiles
+        from starlette.templating import Jinja2Templates
+    except ImportError as e:
+        raise SystemExit(
+            f"The Stepper UI needs Starlette and Jinja2 ({e.name} is missing). "
+            "Install them with: pip install -e '.[ui]'"
+        ) from e
+
+    from stepper.ui.security import SECURITY_HEADERS, CodeBook, LocalOnly
+
+    if queue is None:
+        from stepper.ui.runs import RunQueue
+
+        queue = RunQueue(stepper_root=stepper_root)
+    codes = codes if codes is not None else CodeBook()
+    templates = Jinja2Templates(directory=str(HERE / "templates"))
+    templates.env.filters.update(ago=ago, absolute=absolute, duration=duration)
+    templates.env.globals["STATUSES"] = _STATUSES
+    templates.env.globals["STATES"] = {**_STATUSES, **_STATE_LABELS}
+
+    async def health(request):
+        from stepper.bootstrap.project import find_project
+
+        project = find_project()
+        return JSONResponse({"ok": True, "pid": os.getpid(),
+                             "project": str(project) if project else None})
+
+    async def open_code(request):
+        code = request.app.state.codes.mint()
+        return JSONResponse({"url": f"http://127.0.0.1:{request.app.state.port}/?code={code}"})
+
+    def to_flows(request):
+        return RedirectResponse("/flows", status_code=303)
+
+    def flows_page(request):
+        from stepper import agent_api
+
+        root = request.app.state.stepper_root
+        no_project = "error" in agent_api.list_runs(limit=1, stepper_root=root)
+        groups = [] if no_project else _flow_view(
+            agent_api.list_flows(stepper_root=root))
+        return _page(request, "flows.html", "flows", groups=groups, no_project=no_project,
+                     total=sum(len(g["flows"]) for g in groups))
+
+    def reports_page(request):
+        from stepper import agent_api
+
+        root = request.app.state.stepper_root
+        flow = request.query_params.get("flow", "").strip()
+        status = request.query_params.get("status", "").strip()
+        got = agent_api.list_runs(flow=flow or None, status=status or None, limit=200,
+                                  stepper_root=root)
+        names = {r["flow"] for r in got["runs"]}
+        if flow or status:
+            names |= {r["flow"] for r in agent_api.list_runs(limit=200, stepper_root=root)["runs"]}
+        if flow:
+            names.add(flow)
+        return _page(request, "reports.html", "reports", runs=got["runs"],
+                     no_project="error" in got, flow=flow, status=status,
+                     flow_names=sorted(names), filters=_FILTERS)
+
+    def run_page(request):
+        from stepper import agent_api
+
+        run = agent_api.read_run(request.path_params["run_id"], log_lines=200,
+                                 stepper_root=request.app.state.stepper_root)
+        if "error" in run:
+            return error_page(request, 404)
+        listed = {x["name"] for x in run["screenshots"]}
+        first = run["failures"][0] if run["failures"] else None
+        shot = next((n for n in (first or {}).get("screenshots", []) if n in listed), None)
+        done = run["passed"] + run["failed"]
+        rate = round(100 * run["passed"] / done) if done else None
+        return _page(request, "run.html", "reports", run=run, first=first, fail_shot=shot,
+                     rate=rate)
+
+    def screenshot_file(request):
+        from stepper import agent_api
+
+        got = agent_api.screenshot(request.path_params["run_id"], request.path_params["name"],
+                                   stepper_root=request.app.state.stepper_root)
+        if "error" in got:
+            return error_page(request, 404)
+        return FileResponse(got["path"], media_type="image/png")
+
+    def error_page(request, status, message=None):
+        return templates.TemplateResponse(
+            request, "error.html", {"status": status, "message": message or _MESSAGES[status]},
+            status_code=status, headers=SECURITY_HEADERS)
+
+    async def not_found(request, exc):
+        return error_page(request, 404)
+
+    async def server_error(request, exc):
+        # ServerErrorMiddleware sits outside LocalOnly, so this response adds the headers itself
+        return error_page(request, 500)
+
+    async def live_page(request):
+        queue, root = request.app.state.queue, request.app.state.stepper_root
+        flows = {}
+
+        def build():
+            views = _read_jobs(queue, root, flows, {})
+            return [{**v, "plan": _step_list(v, root, flows)} for v in views]
+
+        return _page(request, "live.html", "live", jobs=await asyncio.to_thread(build))
+
+    async def live_stream(request):
+        from starlette.responses import StreamingResponse
+
+        queue, root = request.app.state.queue, request.app.state.stepper_root
+
+        async def events():
+            flows, cache = {}, {}
+            sent = {}                       # job_id -> (state, run_id)
+            steps = {}                      # job_id -> {num: status}
+            logs = {}                       # job_id -> the log tail last sent
+            first, quiet_since = True, time.monotonic()
+            while True:
+                idle = not queue.active()
+                views = await asyncio.to_thread(_read_jobs, queue, root, flows, cache)
+                if first:
+                    yield _sse("state", {"jobs": views})
+                    first = False
+                    for v in views:
+                        sent[v["job_id"]] = (v["state"], v["run_id"])
+                        steps[v["job_id"]] = {s["num"]: s.get("status") for s in v["steps"]}
+                        logs[v["job_id"]] = v["log"]
+                else:
+                    for v in views:
+                        jid = v["job_id"]
+                        if sent.get(jid) != (v["state"], v["run_id"]):
+                            sent[jid] = (v["state"], v["run_id"])
+                            yield _sse("job", _head(v))
+                        seen = steps.setdefault(jid, {})
+                        for row in v["steps"]:
+                            if seen.get(row["num"]) != row.get("status"):
+                                seen[row["num"]] = row.get("status")
+                                yield _sse("step", {"job_id": jid, "run_id": v["run_id"],
+                                                    "step": row})
+                        fresh = _new_lines(logs.get(jid, []), v["log"])
+                        logs[jid] = v["log"]
+                        if fresh:
+                            yield _sse("log", {"job_id": jid, "lines": fresh})
+                if idle and all(v["state"] not in _LIVE for v in views):
+                    yield _sse("end", {})
+                    return
+                await asyncio.sleep(POLL_S)
+                if time.monotonic() - quiet_since >= PING_S:
+                    yield ": ping\n\n"
+                    quiet_since = time.monotonic()
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache"})
+
+    async def start_runs(request):
+        from stepper.ui.runs import QueueFull
+
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_FORM_BYTES:
+                return error_page(request, 400)
+        try:
+            fields = parse_qsl(body.decode("utf-8"), keep_blank_values=True, max_num_fields=200)
+        except ValueError:
+            return error_page(request, 400)
+        names = [v for k, v in fields if k == "flow"]
+        if not 1 <= len(names) <= MAX_FLOWS:
+            return error_page(request, 400)
+        try:
+            request.app.state.queue.submit(names)
+        except ValueError:
+            return error_page(request, 400)
+        except QueueFull:
+            return error_page(request, 429)
+        return RedirectResponse("/live", status_code=303)
+
+    async def stop_job(request):
+        done = await asyncio.to_thread(request.app.state.queue.stop, request.path_params["job_id"])
+        if not done:
+            return error_page(request, 404)
+        return RedirectResponse("/live", status_code=303)
+
+    async def quit_server(request):
+        from starlette.background import BackgroundTask
+
+        await asyncio.to_thread(request.app.state.queue.shutdown)
+        on_quit = request.app.state.on_quit
+        return templates.TemplateResponse(
+            request, "stopped.html", {}, headers=SECURITY_HEADERS,
+            background=BackgroundTask(on_quit) if on_quit else None)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        ticker = asyncio.create_task(_tick_loop(app.state.queue))
+        try:
+            yield
+        finally:
+            ticker.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await ticker
+            await asyncio.to_thread(app.state.queue.shutdown)
+
+    app = Starlette(
+        routes=[
+            Route("/", to_flows, methods=["GET"]),
+            Route("/flows", flows_page, methods=["GET"]),
+            Route("/reports", reports_page, methods=["GET"]),
+            Route("/live", live_page, methods=["GET"]),
+            Route("/live/stream", live_stream, methods=["GET"]),
+            Route("/runs", start_runs, methods=["POST"]),
+            Route("/jobs/{job_id}/stop", stop_job, methods=["POST"]),
+            Route("/runs/{run_id}", run_page, methods=["GET"]),
+            Route("/runs/{run_id}/screenshots/{name}", screenshot_file, methods=["GET"]),
+            Route("/quit", quit_server, methods=["POST"]),
+            Route("/api/health", health, methods=["GET"]),
+            Route("/api/open-code", open_code, methods=["POST"]),
+            Mount("/static", StaticFiles(directory=str(HERE / "static")), name="static"),
+        ],
+        middleware=[Middleware(LocalOnly, port=port, token=token, codes=codes)],
+        exception_handlers={404: not_found, 500: server_error},
+        lifespan=lifespan,
+    )
+    app.state.port = port
+    app.state.token = token
+    app.state.queue = queue
+    app.state.stepper_root = stepper_root
+    app.state.on_quit = on_quit
+    app.state.codes = codes
+    app.state.templates = templates
+    return app
