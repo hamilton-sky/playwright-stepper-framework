@@ -116,6 +116,25 @@ Two files in a run folder make this work:
   it (`STEPPER_RUN_TAG`). It is how the queue finds which folder belongs to
   which job.
 
+## Live and Reports views
+
+**Live** shows queued and running runs; a finished run stays two minutes, then
+Reports is its home. With one run it shows that run in full: steps, latest
+screenshot and the log. With two or more it shows a banner (running, queued,
+finished, failed, and steps done across the running runs) and one card per
+run. A card opens `/live/<job_id>`, that run's own page, which follows only
+that run; a finished card opens its report. A job id lives in the server's
+memory, so after a restart `/live/<job_id>` is a 404 that points at Reports.
+
+**Reports** opens with a banner for the last seven days (runs, pass rate over
+finished runs, failed, the flows whose latest run failed, the last run) and a
+grid of run cards grouped by day, 24 to a page. A failed run's card shows the
+screenshot of the step that failed. `?view=list` is the older one-line list,
+100 to a page, with a Delete button on each row. The banner follows the flow
+filter, not the status one. `agent_api.list_runs` takes `offset` and `since`
+and answers `total` and each run's `thumbnail`; `agent_api.run_summary` is the
+banner.
+
 ## The launcher
 
 `stepper ui --install-launcher` installs an app named Stepper, with the
