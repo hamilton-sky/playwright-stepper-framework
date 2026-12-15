@@ -1,7 +1,7 @@
 # Add the run queue: at most N runs at once, the rest wait, Stop ends one
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03, 04
 Test first: yes
 Level: 3
@@ -105,6 +105,8 @@ prints 0 new
 
 **For later tickets**: 08 must call `tick()` on a timer and `shutdown()` on quit; `snapshot()` rows carry no steps (08 adds them from `read_run`). `QueueFull` and `ValueError` map to 429 and 400.
 
+
+**Review fixes** (round 1, floor guard): removed the `@pytest.mark.skipif(os.name != "posix")` from the running-job stop test, and the `import os` it left unused. The test now runs on every platform: `stop()` takes the `taskkill` path on Windows, and `Popen(start_new_session=True)` is accepted there. Reran: `17 passed`, `pyrepnix --no-color check` printed `0 new` (exit 0).
 
 ## Review findings (round 1, floor guard)
 

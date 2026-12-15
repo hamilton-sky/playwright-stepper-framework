@@ -7,7 +7,6 @@ session; one case starts a real `noop_smoke`.
 """
 from __future__ import annotations
 
-import os
 import subprocess  # nosec B404 - the test starts a harmless sleeping child of its own
 import sys
 import time
@@ -144,7 +143,6 @@ def test_stop_on_an_unknown_id_answers_false(tmp_path):
     assert queue.stop("nope") is False
 
 
-@pytest.mark.skipif(os.name != "posix", reason="process groups")
 def test_stop_on_a_running_job_ends_the_process_and_marks_it_stopped(tmp_path):
     out = tmp_path / "sleep.log"
     child = []
