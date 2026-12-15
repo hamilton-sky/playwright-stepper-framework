@@ -1,7 +1,7 @@
 # Create the stepper/ui package: app factory, local-only middleware, ui extra
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -120,3 +120,5 @@ floor guard: the diff weakens the bar instead of meeting it
 skip: stepper/tests/unit/test_ui_security.py: pytest.importorskip("starlette")
 skip: stepper/tests/unit/test_ui_security.py: pytest.importorskip("jinja2")
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+**Review fixes**: floor guard (round 1) flagged `pytest.importorskip("starlette")` and `("jinja2")` as skips. Removed both lines from `test_ui_security.py`; the imports are now plain, so a missing UI dependency fails collection instead of skipping (requirements.txt pins them for CI's unit job). Re-proved: `45 passed` for test_ui_security.py + test_packaging.py; `pyrepnix --no-color check` printed `0 new, 60 in baseline, 3 resolved`; compileall exit 0.

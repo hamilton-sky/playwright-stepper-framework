@@ -3,8 +3,6 @@ import secrets
 
 import pytest
 
-pytest.importorskip("starlette")
-pytest.importorskip("jinja2")
 from starlette.testclient import TestClient
 
 from stepper.ui.app import create_app
