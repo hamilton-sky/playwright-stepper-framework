@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_empty.html" import no_project as empty_no_project %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Reports</h1>
+<p class="lede">Every run under <code>reports/</code>, newest first</p></div></header>
+{% if no_project %}
+{{ empty_no_project() }}
+{% else %}
+<form class="filters" method="get" action="/reports" data-autosubmit>
+  <fieldset class="segmented"><legend class="visually-hidden">Filter by status</legend>
+    <label><input type="radio" name="status" value=""{% if not status %} checked{% endif %}><span>All</span></label>
+    {% for s in filters %}<label><input type="radio" name="status" value="{{ s }}"{% if status == s %} checked{% endif %}><span>{{ STATUSES[s][0] }}</span></label>
+    {% endfor %}
+  </fieldset>
+  <label class="select"><span class="visually-hidden">Flow</span>
+    <select name="flow"><option value="">All flows</option>
+      {% for n in flow_names %}<option value="{{ n }}"{% if n == flow %} selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select></label>
+  <noscript><button class="btn" type="submit">Apply</button></noscript>
+</form>
+{% if runs %}
+<ul class="runs" aria-label="Runs">
+  {% for r in runs %}
+  {% set st = STATUSES.get(r.status, (r.status, "")) %}
+  <li class="run">
+    <span class="badge badge--{{ r.status }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</span>
+    <span class="run-main"><a class="mono" href="/reports?flow={{ r.flow | urlencode }}">{{ r.flow }}</a>
+      <span class="subtle" title="{{ r.started_at | absolute }}">{{ r.started_at | absolute }} &middot; {{ r.started_at | ago }}</span></span>
+    <span class="run-steps">{{ r.passed + r.healed }} of {{ r.total_steps }} steps ok{% if r.failed %}, {{ r.failed }} failed{% endif %}
+      <span class="stepbar" aria-hidden="true">{% if r.passed %}<i class="seg seg--passed" style="flex:{{ r.passed }}"></i>{% endif %}{% if r.healed %}<i class="seg seg--healed" style="flex:{{ r.healed }}"></i>{% endif %}{% if r.failed %}<i class="seg seg--failed" style="flex:{{ r.failed }}"></i>{% endif %}{% if r.skipped %}<i class="seg seg--skipped" style="flex:{{ r.skipped }}"></i>{% endif %}</span></span>
+    <span class="run-time">{{ r.duration_ms | duration }}</span>
+    <a class="btn btn--sm" href="/runs/{{ r.run_id }}" aria-label="Open report {{ r.run_id }}">Open report</a>
+  </li>
+  {% endfor %}
+</ul>
+{% elif status or flow %}
+<div class="empty"><h2>No runs match</h2><p>No run has this flow and status. <a href="/reports">Clear the filters</a>.</p></div>
+{% else %}
+<div class="empty">
+  <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg></div>
+  <h2>No runs yet</h2>
+  <p>Each run writes a report folder with its summary, step results, screenshots and log. Run a flow and it shows up here.</p>
+  <div class="actions"><a class="btn btn--primary" href="/flows"><svg class="icon" aria-hidden="true"><use href="#i-flows"/></svg>Choose a flow to run</a></div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

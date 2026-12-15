@@ -1,7 +1,7 @@
 # Build the page shell, the Flows page and the Reports page
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 Test first: yes
 Level: 2
@@ -101,3 +101,23 @@ prints 0 new
 - `stepper/tests/unit/test_run_tools.py` — `_fake_run()` shows a run folder's files (read-only)
 
 ## Answer
+
+**Built**: `stepper/ui/app.py` (routes `/`, `/flows`, `/reports`; `ago`, `absolute`, `duration` template filters; `_flow_view`), `stepper/ui/templates/base.html`, `_empty.html`, `flows.html`, `reports.html`, `stepper/ui/static/app.css`, `stepper/ui/static/shell.js`, `stepper/tests/unit/test_ui_pages.py` (test-only commit f01209f first).
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_ui_pages.py -q`: 18 passed (with `stepper/tests/unit/test_ui_security.py`: 38 passed). Covers 200 + `db_smoke` + the run link on `/flows` and `/reports`, `?status=passed&flow=noop_smoke` listing none, 403 without cookie and 400 with a foreign Host for `/`, `/flows`, `/reports`, `/static/app.css`, the empty Reports state, the no-project case (`stepper init` on both pages), the two toggle ids, the CSS and JS needles, no external origin and no inline script or `on*=`.
+- `pyrepnix --no-color check`: exit 0, `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`.
+- `python3 -m compileall -q stepper poms`: no output. `test_layer_contract.py`: 123 passed.
+- Whole Test command: left to the conductor's gate.
+
+**Decisions**:
+- Flows and Reports detect "no project" by `list_runs(limit=1)` answering `error`; with no project Flows skips `list_flows` and shows the empty state.
+- Per-row Run buttons sit in their own tiny forms, and the "Run selected" checkboxes use `form="run-selected"` (an empty form), because forms cannot nest. A flow that is invalid or not ready gets a `type="button" aria-disabled="true"` Run with the reason in `title` and a disabled checkbox; `shell.js` also cancels clicks on any `aria-disabled="true"` element.
+- Status filter is radio buttons styled as a segmented control inside a plain GET form (`data-autosubmit`, submitted by `shell.js` on change, `<noscript>` Apply). Flow select options come from the runs list (a second unfiltered `list_runs` call only when a filter is set), not from `validate`-ing every flow.
+- Status is shown as glyph plus word, never colour alone. Step bar widths use `style="flex:N"` (the CSP allows inline style; only script is forbidden).
+- Sidebar nav has no Blocks link (the mockups' Blocks page is not in this plan); Live links to `/live` (ticket 08).
+- Own colour tokens in `app.css` per the mockups (`#18181B`, `#F6F6F4`, `#2453D6`), not the designer's `styles.css` palette.
+
+**Shortcuts taken**: Flows has no search box or per-site filter chips from the mockup (not in the ticket); the Reports list shows no screenshot thumbnails or "Allure" link. Add them when a ticket asks. The Reports flow select is limited to flows with at least one run (or the selected one).
+
+**For later tickets**: 06 owns `/runs/<run_id>` (rows already link to it) and should extend `base.html` with `{% block content %}` and `active=` for the nav. 08 adds `/runs` POST and `/live` (the sidebar and Flows forms already point there; `active == "live"` is wired). 09 adds `/quit` (the sidebar form posts to it). `_page(request, name, active, **ctx)` in `app.py` is the render helper; `STATUSES` is a Jinja global.

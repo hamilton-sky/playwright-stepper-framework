@@ -1,0 +1,9 @@
+{% macro no_project() %}
+<div class="empty">
+  <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></div>
+  <h2>No Stepper project here</h2>
+  <p>Stepper keeps your flows, <code>.env</code> and reports in a project folder. None was found: <code>STEPPER_HOME</code> is not set and there is no <code>stepper.toml</code> at or above the folder this server started in.</p>
+  <span class="cmd">python -m stepper init &lt;folder&gt;</span>
+  <p class="subtle">Then restart the server, or set <code>STEPPER_HOME</code> to an existing project.</p>
+</div>
+{% endmacro %}
