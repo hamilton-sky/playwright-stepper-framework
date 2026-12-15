@@ -1,7 +1,7 @@
 # Install a "Stepper" app launcher with icon B on macOS, Linux and Windows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 09
 Test first: yes
 Level: 3
@@ -181,3 +181,17 @@ LEVEL: 3
 STATUS: done
 EVIDENCE: python3 -m pytest stepper/tests/unit/test_ui_launcher.py -q printed "7 passed in 0.06s"; pyrepnix --no-color check printed "0 new, 60 in baseline" and exited 0.
 REVIEW: PASS
+
+## Answer (round 4, pair review fixes)
+
+**Built**: `stepper/ui/launcher.py` and `stepper/tests/unit/test_ui_launcher.py` only (failing tests committed first as `test(stepper-ui): 10 failing test`).
+
+**Proof**: `python3 -m pytest stepper/tests/unit/test_ui_launcher.py stepper/tests/unit/test_ui_server.py -q` printed `28 passed` (5 of the 8 new tests failed before the fix). `pyrepnix --no-color check` printed `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`, exit 0. Acceptance story 5: `14 passed`.
+
+**Decisions**: n/a.
+
+**Shortcuts taken**: macOS and Windows install paths still run only through `build_launcher` and the refuse paths; sips, iconutil and powershell are not run here. A python path with a line break is refused on Linux (exit 1) rather than escaped, since `Exec` has no escape for it.
+
+**Review fixes**: (1) `_ps` doubles all four curly single quotes as well as `'`; the `.ps1` is written as UTF-8 with BOM; test added. (2) `Path=` and `Icon=` escape `\`, newline, CR and tab; a line break in the python path is refused; tests added. (3) Linux install refuses to overwrite an icon that differs from the shipped one unless the entry is ours; uninstall removes the icon only when the entry was ours or the icon equals the shipped PNG; test added. (4) Windows looks up powershell before writing any file, so a failed install leaves no marker; test added. (5) macOS install and uninstall refuse a symlinked `Stepper.app` and report an rmtree failure as exit 1. (6) Added refuse-path tests for macOS (foreign, symlink) and Windows (foreign lnk), a macOS ours-removal test, and a relative-APPDATA test; `_windows_dirs` now ignores a relative APPDATA.
+
+**For later tickets**: none.

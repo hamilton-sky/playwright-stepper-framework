@@ -31,12 +31,20 @@ def _exec_arg(arg: str) -> str:
 
 
 def _ps(value) -> str:
-    return "'" + str(value).replace("'", "''") + "'"
+    text = str(value)
+    for quote in "'\u2018\u2019\u201a\u201b":
+        text = text.replace(quote, quote * 2)
+    return "'" + text + "'"
 
 
-def _write(path: Path, text: str, mode: int | None = None) -> Path:
+def _entry_value(value) -> str:
+    return (str(value).replace("\\", "\\\\").replace("\n", "\\n")
+            .replace("\r", "\\r").replace("\t", "\\t"))
+
+
+def _write(path: Path, text: str, mode: int | None = None, encoding: str = "utf-8") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding=encoding)
     if mode is not None:
         path.chmod(mode)
     return path
@@ -64,9 +72,11 @@ def build_launcher(system: str, dest, *, python, workdir, icon=None) -> list[Pat
                 _copy(STATIC / "icon-1024.png", contents / "Resources" / "icon-1024.png")]
     if system == "Linux":
         icon = Path(icon) if icon else dest.parent / "stepper" / "icon-1024.png"
+        if any(c in python for c in "\n\r"):
+            raise ValueError("the python path holds a line break")
         exec_line = " ".join(_exec_arg(a) for a in (python, "-m", "stepper", "ui", "--open"))
         entry = ("[Desktop Entry]\nType=Application\nName=Stepper\n"
-                 f"Exec={exec_line}\nPath={workdir}\nIcon={icon.absolute()}\n"
+                 f"Exec={exec_line}\nPath={_entry_value(workdir)}\nIcon={_entry_value(icon.absolute())}\n"
                  f"Terminal=false\nCategories=Development;\n{MARKER}\n")
         return [_write(dest / "stepper.desktop", entry)]
     if system == "Windows":
@@ -85,7 +95,7 @@ def build_launcher(system: str, dest, *, python, workdir, icon=None) -> list[Pat
             f"$link.IconLocation = {_ps(str(ico) + ',0')}",
             "$link.Save()", ""])
         return [_copy(STATIC / "stepper.ico", ico),
-                _write(dest / "install-shortcut.ps1", script)]
+                _write(dest / "install-shortcut.ps1", script, encoding="utf-8-sig")]
     raise ValueError(f"no launcher for {system}")
 
 
@@ -119,8 +129,16 @@ def _linux_ours(entry: Path) -> bool:
         return False
 
 
+def _same_icon(path: Path) -> bool:
+    try:
+        return path.read_bytes() == (STATIC / "icon-1024.png").read_bytes()
+    except OSError:
+        return False
+
+
 def _windows_dirs() -> tuple[Path, Path]:
-    appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    given = os.environ.get("APPDATA", "")
+    appdata = Path(given) if given and os.path.isabs(given) else Path.home() / "AppData" / "Roaming"
     return (appdata / "Stepper",
             appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Stepper.lnk")
 
@@ -150,9 +168,15 @@ def install_launcher() -> int:
     if system == "Darwin":
         dest = Path.home() / "Applications"
         app = dest / "Stepper.app"
-        if app.exists() and not _mac_ours(app):
+        if app.is_symlink() or (app.exists() and not _mac_ours(app)):
             return _refuse(app)
-        shutil.rmtree(app, ignore_errors=True)
+        try:
+            shutil.rmtree(app)
+        except FileNotFoundError:
+            pass
+        except OSError as err:
+            print(f"error: could not replace {app}: {err}", file=sys.stderr)
+            return 1
         build_launcher(system, dest, python=python, workdir=workdir)
         icon = "with its icon" if _make_icns(app) else "without an icon (sips or iconutil missing)"
         print(f"installed {app} {icon}")
@@ -162,19 +186,25 @@ def install_launcher() -> int:
         entry, icon = data / "applications" / "stepper.desktop", data / "stepper" / "icon-1024.png"
         if entry.exists() and not _linux_ours(entry):
             return _refuse(entry)
+        if icon.exists() and not _linux_ours(entry) and not _same_icon(icon):
+            return _refuse(icon)
+        try:
+            build_launcher(system, entry.parent, python=python, workdir=workdir, icon=icon)
+        except ValueError as err:
+            print(f"error: {err}", file=sys.stderr)
+            return 1
         _copy(STATIC / "icon-1024.png", icon)
-        build_launcher(system, entry.parent, python=python, workdir=workdir, icon=icon)
         print(f"installed {entry}")
         return 0
     if system == "Windows":
         folder, lnk = _windows_dirs()
         if lnk.exists() and not (folder / "install-shortcut.ps1").is_file():
             return _refuse(lnk)
-        made = build_launcher(system, folder, python=python, workdir=workdir)
         powershell = shutil.which("powershell")
         if not powershell:
             print("error: powershell was not found", file=sys.stderr)
             return 1
+        made = build_launcher(system, folder, python=python, workdir=workdir)
         done = subprocess.run(  # nosec B603,B607 - powershell from PATH running the script we just wrote
             [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(made[1])])
         if done.returncode:
@@ -189,10 +219,16 @@ def uninstall_launcher() -> int:
     system = platform.system()
     if system == "Darwin":
         app = Path.home() / "Applications" / "Stepper.app"
+        if app.is_symlink():
+            return _refuse(app)
         if app.exists():
             if not _mac_ours(app):
                 return _refuse(app)
-            shutil.rmtree(app)
+            try:
+                shutil.rmtree(app)
+            except OSError as err:
+                print(f"error: could not remove {app}: {err}", file=sys.stderr)
+                return 1
             print(f"removed {app}")
         else:
             print("nothing to remove")
@@ -200,18 +236,20 @@ def uninstall_launcher() -> int:
     if system == "Linux":
         data = _data_home()
         entry, folder = data / "applications" / "stepper.desktop", data / "stepper"
+        ours = entry.exists() and _linux_ours(entry)
         if entry.exists():
-            if not _linux_ours(entry):
+            if not ours:
                 return _refuse(entry)
             entry.unlink()
             print(f"removed {entry}")
         else:
             print("nothing to remove")
-        (folder / "icon-1024.png").unlink(missing_ok=True)
-        try:
-            folder.rmdir()
-        except OSError:
-            pass
+        if ours or _same_icon(folder / "icon-1024.png"):
+            (folder / "icon-1024.png").unlink(missing_ok=True)
+            try:
+                folder.rmdir()
+            except OSError:
+                pass
         return 0
     if system == "Windows":
         folder, lnk = _windows_dirs()
