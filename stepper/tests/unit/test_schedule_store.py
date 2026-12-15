@@ -308,3 +308,41 @@ def test_last_result_refuses_a_bad_id(home):
     with pytest.raises(ValueError, match="id"):
         store.write_last(home, "../evil", {})
     assert store.read_last(home, "../evil") is None
+
+
+# ── review round 1 ───────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("over", [
+    {"id": "abcd1234\n"}, {"at": "09:00\n"}, {"flows": ["a_flow\n"]},
+])
+def test_a_trailing_newline_is_not_valid(over):
+    from stepper.schedules import store
+    assert store.validate(_entry(**over)) is not None
+    assert store.validate(_entry(**over)) != ""
+
+
+def test_a_float_every_hours_is_refused():
+    from stepper.schedules import store
+    entry = _entry(kind="every", every_hours=6.0)
+    entry.pop("at")
+    assert "every_hours must be one of" in store.validate(entry)
+
+
+@pytest.mark.parametrize("char", ["\u0085", " ", " "])
+def test_unicode_line_breaks_in_a_label_are_refused(char):
+    from stepper.schedules import store
+    assert "control" in store.validate(_entry(label=f"a{char}b"))
+
+
+def test_edit_in_a_missing_project_folder_says_so(tmp_path):
+    from stepper.schedules import store
+    with pytest.raises(store.ScheduleFileError) as err:
+        store.edit(tmp_path / "nowhere", lambda entries: entries)
+    assert "does not exist" in str(err.value)
+
+
+def test_a_deeply_nested_file_is_a_schedule_file_error(home):
+    from stepper.schedules import store
+    (home / "schedules.json").write_text("[" * 100000 + "]" * 100000)
+    with pytest.raises(store.ScheduleFileError):
+        store.load(home)
