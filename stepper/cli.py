@@ -445,8 +445,9 @@ def cmd_mcp(args, pipeline) -> int:
 
 def cmd_ui(args, pipeline) -> int:
     if args.install_launcher or args.uninstall_launcher:
-        print("error: the launcher is not available yet", file=sys.stderr)
-        return 2
+        from stepper.ui import launcher
+        return launcher.install_launcher() if args.install_launcher \
+            else launcher.uninstall_launcher()
     from stepper.ui import server
     if not args.stop:
         import importlib.util

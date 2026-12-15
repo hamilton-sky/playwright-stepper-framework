@@ -189,9 +189,3 @@ def test_ui_is_a_command_and_max_parallel_is_one_to_eight(capsys):
     assert parser.parse_args(["ui", "--max-parallel", "8"]).max_parallel == 8
     with pytest.raises(SystemExit):
         parser.parse_args(["ui", "--open", "--stop"])
-
-
-def test_the_launcher_flags_are_not_available_yet(capsys):
-    args = cli.build_parser().parse_args(["ui", "--install-launcher"])
-    assert args.func(args, None) == 2
-    assert "not available yet" in capsys.readouterr().err

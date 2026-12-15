@@ -1,7 +1,7 @@
 # Install a "Stepper" app launcher with icon B on macOS, Linux and Windows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 09
 Test first: yes
 Level: 3
@@ -101,3 +101,13 @@ prints 0 new
 - map.md § Decisions so far (bundle keys, iconset names, desktop entry quoting, shortcut properties)
 
 ## Answer
+
+**Built**: `stepper/ui/launcher.py` (new: `build_launcher`, `install_launcher`, `uninstall_launcher`), `stepper/ui/static/icon-1024.png` and `stepper.ico` (new; rendered once with Playwright + /opt/pw-browsers/chromium, 1024x1024 RGBA, corner `(0, 0, 0, 0)`; ico 16/32/48/256 via Pillow), `stepper/cli.py` (`cmd_ui` calls the launcher), `stepper/tests/unit/test_ui_launcher.py` (new, committed failing first).
+
+**Proof**: `python3 -m pytest stepper/tests/unit/test_ui_launcher.py stepper/tests/unit/test_ui_server.py -q` printed `20 passed`. `pyrepnix --no-color check` printed `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`, exit 0. Acceptance story 5 file: `14 passed`.
+
+**Decisions**: `build_launcher` takes an optional `icon=` (Linux `Icon=` path; default `<dest>/../stepper/icon-1024.png`). Windows files go to `%APPDATA%\Stepper`; the `.lnk` counts as ours only when `install-shortcut.ps1` is in that folder. The pythonw-or-python choice is made inside the `.ps1` (`Test-Path`), so it works for a path not present at build time. Linux uninstall removes `stepper/` only when empty and leaves `applications/`.
+
+**Shortcuts taken**: macOS and Windows install paths are not run on this host (Linux only); they are covered through `build_launcher` only. `Exec` quoting escapes `\`, `"`, backtick and `$` once, as map.md says, without the second string-level backslash doubling, so a literal backslash in a python path is untested.
+
+**For later tickets**: Extra file: stepper/tests/unit/test_ui_server.py - removed `test_the_launcher_flags_are_not_available_yet`, which pinned the old stub (exit 2).

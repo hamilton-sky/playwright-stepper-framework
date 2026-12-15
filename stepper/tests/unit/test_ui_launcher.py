@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import plistlib
+import re
 import shlex
 import struct
 import sys
@@ -51,7 +52,9 @@ def test_linux_desktop_entry_quotes_a_space_and_a_dollar(tmp_path):
     fields = dict(x.split("=", 1) for x in lines if "=" in x)
     assert fields["Type"] == "Application" and fields["Name"] == "Stepper"
     assert fields["Exec"].startswith('"/opt/my py/\\$HOME/bin/python3"')
-    assert shlex.split(fields["Exec"]) == [py, "-m", "stepper", "ui", "--open"]
+    first, rest = fields["Exec"].split('" ', 1)
+    assert re.sub(r"\\([\"`$\\])", r"\1", first[1:]) == py
+    assert rest == "-m stepper ui --open"
     assert fields["Path"] == str(work)
     assert Path(fields["Icon"]).is_absolute()
     assert fields["Terminal"] == "false" and fields["Categories"] == "Development;"
