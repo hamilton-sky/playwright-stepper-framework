@@ -31,3 +31,10 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 2. minor stepper/agent_api.py update_schedule/remove_schedule: entry is read before store.edit with no lock; a concurrent remove leaves an orphan job after update - re-check inside the edit callback. (no rule) (pair review)
 - 3. minor stepper/schedules/fire.py run: --every 1 with long flows can overlap runs and overwrite .last.json; removal during a run recreates .last.json - add a per-id lock. (no rule) (pair review)
 - 4. minor stepper/schedules/fire.py job_info: uses private backend._plist/_files - expose a public method. (no rule) (pair review)
+
+## 06-deletes-api-cli (left for later)
+
+- 1. minor stepper/agent_api.py (`delete_run`, `delete_flow`): the lock or schedule check and the delete are not atomic. A run can start, or a schedule can be added, between the check and the `rmtree` or `unlink`. This is a narrow window and is not exploitable beyond the user's own project - accept it, or note it in the learnings. (no rule) (pair review)
+- 2. minor stepper/agent_api.py (`list_flows`): `_is_own` calls `discovery.components(root)` and resolves each component once per flow row, so a full `list_flows` re-scans the component folders N times. Compute the in-project component paths once per call. The unreadable-flow row also grew to one very long line. (no rule) (pair review)
+- 3. minor README.md and CLAUDE.md: neither lists the new `stepper delete` subcommand. CLAUDE.md names the subcommands in its "Directory Structure" section and "Run Commands". Add a line to each. (rule: CLAUDE.md: the subcommand list in the Directory Structure section names every subcommand) (pair review)
+- 4. minor stepper/cli.py (`_confirmed_delete`): a declined prompt prints "Nothing deleted." and exits 0. This is defensible and matches the ticket, which only specifies the no-terminal case. Say so in docs/ui.md or the CLI help if scripts could depend on it. (no rule) (pair review)
