@@ -99,3 +99,11 @@ norecursedirs = ["plans", "examples", ".stepper", "reports", "node_modules", ".g
 log_cli = false
 log_cli_level = "INFO"
 addopts = "--alluredir=reports/allure-results"
+
+[tool.pyrepnix]
+# pyrepnix (github.com/hamilton-sky/pyrepnix) runs the repo's health checks as
+# one gate. The unit suite already runs in CI and in the feature-flow gate, so
+# pyrepnix does not run it a second time; release metadata has no changelog yet.
+[tool.pyrepnix.categories]
+tests = "off"
+release = "off"
