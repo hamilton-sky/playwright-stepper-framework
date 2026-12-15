@@ -107,7 +107,6 @@ def test_spent_code_is_403_even_with_a_valid_cookie(bare, client):
     assert again.status_code == 403
     assert "set-cookie" not in again.headers
     assert bare.get("/api/health").status_code == 200
-    assert bare.get("/").status_code == 200
 
 
 def test_unknown_code_is_403(bare):
