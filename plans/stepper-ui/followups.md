@@ -51,3 +51,10 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 3. minor stepper/ui/runs.py (stop, lines 139-143): self._find(...) runs outside the lock and outside any try; if it raises, stop() raises after the state is already "stopped", and _discard(path) is skipped so the output file is left behind. - wrap the find in try/except, and discard the file in a finally. (no rule) (pair review)
 - 4. minor stepper/ui/runs.py (_follow, line 194): when read_run answers an error dict (no "status"), the job becomes "incomplete" with error None, so the page gets no reason. - set error from read.get("error") in that case. (no rule) (pair review)
 - 5. minor stepper/ui/runs.py (__init__, line 108): max_queued is not validated (0 or negative makes every submit raise QueueFull). - reject a value below 1 with ValueError, as max_parallel does. (no rule) (pair review)
+
+## 08-live-page-and-stream (left for later)
+
+- 1. minor stepper/ui/app.py (_page, live_stream): queue.snapshot() and queue.active() take the queue's threading lock on the event loop, and tick() holds that lock while it launches a process. The loop can stall for a moment when a run starts - call them through asyncio.to_thread like tick and stop (no rule). (pair review)
+- 2. minor stepper/ui/app.py (_new_lines): the log delta is found by overlap of the last 50 lines, so a repeated identical line can be dropped or a burst over 50 lines can lose lines in the live panel. The report's log stays complete - send a line offset from read_run, or accept and note it (no rule). (pair review)
+- 3. minor stepper/ui/static/live.js (onState): a run's end seen only in the first state event, on a reconnect, is not announced in the aria-live region. Only the job event announces - announce there too when a job is already final and was not before (no rule). (pair review)
+- 4. minor stepper/ui/app.py (lifespan): cancelling the tick task does not stop a tick already running in the worker thread, so shutdown() can run while a tick is in flight. Both take the queue lock, so this is safe - no change needed beyond a comment (no rule). (pair review)
