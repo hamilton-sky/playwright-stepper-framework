@@ -403,6 +403,15 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             return error_page(request, 404)
         return RedirectResponse("/live", status_code=303)
 
+    async def quit_server(request):
+        from starlette.background import BackgroundTask
+
+        await asyncio.to_thread(request.app.state.queue.shutdown)
+        on_quit = request.app.state.on_quit
+        return templates.TemplateResponse(
+            request, "stopped.html", {}, headers=SECURITY_HEADERS,
+            background=BackgroundTask(on_quit) if on_quit else None)
+
     @asynccontextmanager
     async def lifespan(app):
         ticker = asyncio.create_task(_tick_loop(app.state.queue))
@@ -425,6 +434,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/jobs/{job_id}/stop", stop_job, methods=["POST"]),
             Route("/runs/{run_id}", run_page, methods=["GET"]),
             Route("/runs/{run_id}/screenshots/{name}", screenshot_file, methods=["GET"]),
+            Route("/quit", quit_server, methods=["POST"]),
             Route("/api/health", health, methods=["GET"]),
             Route("/api/open-code", open_code, methods=["POST"]),
             Mount("/static", StaticFiles(directory=str(HERE / "static")), name="static"),

@@ -75,7 +75,7 @@ def test_a_served_instance_writes_a_private_state_file(home, running):
 
 def test_it_answers_health_on_loopback_only_with_the_cookie(running):
     state, _, _ = running
-    assert _get(state, "/api/health").status == 403
+    assert _get(state, "/api/health", cookie=False).status == 403
     got = _get(state, "/api/health", cookie=True)
     assert got.status == 200 and json.loads(got.body)["ok"] is True
 
@@ -96,7 +96,7 @@ def test_the_browser_is_opened_with_a_code_url(running, opened):
 def test_a_second_serve_refuses_and_points_at_open(running, home, capsys):
     state, _, _ = running
     assert server.serve(port=0, state_dir=home, open_browser=False) == 1
-    assert "stepper ui --open" in capsys.readouterr().out + ""
+    assert "stepper ui --open" in capsys.readouterr().out
     assert server.read_state(home)["pid"] == state["pid"]
 
 
@@ -106,7 +106,8 @@ def test_open_ui_opens_a_code_the_server_redeems_once(running, home, opened, cap
     assert server.open_ui(state_dir=home) == 0
     assert len(opened) == 1 and "/?code=" in opened[0]
     first = UrllibTransport().send("GET", opened[0], {}, None, 10)
-    assert first.status == 303 and "stepper_ui=" in first.headers.get("Set-Cookie", "")
+    assert first.status == 303 and any(
+        k.lower() == "set-cookie" and "stepper_ui=" in v for k, v in first.headers.items())
     assert UrllibTransport().send("GET", opened[0], {}, None, 10).status == 403
     assert "proj" in capsys.readouterr().out
 

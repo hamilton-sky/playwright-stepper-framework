@@ -15,6 +15,7 @@ Commands
     validate    Check a workflow without launching a browser
     heal        Review and apply self-healing suggestions
     brightsky   Verify BrightSky workflows and report the runs back
+    ui          Serve the local web UI on 127.0.0.1 (--open, --stop)
 
 The pre-subcommand syntax (`main.py --workflow X`) still works — see
 normalize_argv.
@@ -36,7 +37,7 @@ from stepper.bootstrap import discovery
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
-             "book", "blocks", "schema", "mcp", "runs", "init")
+             "book", "blocks", "schema", "mcp", "runs", "init", "ui")
 
 
 class CommandError(Exception):
@@ -442,6 +443,37 @@ def cmd_mcp(args, pipeline) -> int:
     return serve(job=args.job, allow_domains=allow)
 
 
+def cmd_ui(args, pipeline) -> int:
+    if args.install_launcher or args.uninstall_launcher:
+        print("error: the launcher is not available yet", file=sys.stderr)
+        return 2
+    from stepper.ui import server
+    if not args.stop:
+        import importlib.util
+        missing = [m for m in ("starlette", "jinja2", "uvicorn")
+                   if importlib.util.find_spec(m) is None]
+        if missing:
+            raise CommandError(f"the UI needs {', '.join(missing)}: "
+                               "pip install 'playwright-stepper-framework[ui]'")
+    if args.stop:
+        return server.stop_ui()
+    if args.open:
+        return server.open_ui()
+    return server.serve(port=args.port, max_parallel=args.max_parallel,
+                        open_browser=not args.no_browser)
+
+
+def _parallel(text: str) -> int:
+    low, high = 1, 8
+    try:
+        value = int(text)
+    except ValueError:
+        value = None
+    if value is None or not low <= value <= high:
+        raise argparse.ArgumentTypeError(f"must be a whole number from {low} to {high}")
+    return value
+
+
 def cmd_heal_apply(args, pipeline) -> int:
     # 1 when there were no suggestions for this workflow to apply.
     return pipeline.apply_heals(
@@ -826,6 +858,27 @@ def build_parser() -> argparse.ArgumentParser:
                        help="With --job: the domains a run may open, comma-separated "
                             "(default web,http,db,noop — every domain but mac)")
     mcp_p.set_defaults(func=cmd_mcp, quiet=True)
+
+    ui_p = sub.add_parser(
+        "ui", help="Serve the local web UI on 127.0.0.1",
+        description="Browse flows, read run reports and start runs from a page that only "
+                    "this machine can reach, behind a per-launch token. Needs the ui extra.",
+    )
+    ui_p.add_argument("--port", type=int, default=0,
+                      help="Port to listen on (default: a free one)")
+    ui_p.add_argument("--max-parallel", type=_parallel, default=3, metavar="N",
+                      help="Runs going at once, 1 to 8 (default 3)")
+    ui_p.add_argument("--no-browser", action="store_true",
+                      help="Do not open the browser")
+    ui_mode = ui_p.add_mutually_exclusive_group()
+    ui_mode.add_argument("--open", action="store_true",
+                         help="Open the running server, starting one in the background if needed")
+    ui_mode.add_argument("--stop", action="store_true", help="Stop the running server")
+    ui_mode.add_argument("--install-launcher", action="store_true",
+                         help="Install a Stepper app that runs `stepper ui --open`")
+    ui_mode.add_argument("--uninstall-launcher", action="store_true",
+                         help="Remove the launcher")
+    ui_p.set_defaults(func=cmd_ui, quiet=True)
 
     # ── heal ──────────────────────────────────────────────────────────────────
     heal_p = sub.add_parser(

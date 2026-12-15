@@ -1,7 +1,7 @@
 # Add `stepper ui`: serve on 127.0.0.1, state file, --open, --stop and Quit
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 08
 Test first: yes
 Level: 3
@@ -99,3 +99,32 @@ prints 0 new
 - map.md § Decisions so far (XDG defaults)
 
 ## Answer
+
+**Built**
+- `stepper/ui/server.py` (new): `state_dir`, `read_state`, `serve`, `open_ui`, `stop_ui`, plus `_spawn` (the detached `Popen`, patchable in tests). All calls to the server go through `UrllibTransport`.
+- `stepper/ui/app.py`: `POST /quit` was not in the code (ticket 04 never built it, only the sidebar form posts to it). Added it: `queue.shutdown()` off the loop, then the "Stepper has stopped" page, with `on_quit` as a background task so the page is sent before the server exits.
+- `stepper/ui/templates/stopped.html` (new): the stopped page.
+- `stepper/cli.py`: `ui` in `_COMMANDS` and the docstring, `cmd_ui`, `_parallel` (1 to 8), the `ui` sub-parser with the mutually exclusive `--open | --stop | --install-launcher | --uninstall-launcher`; the last two print "not available yet" on stderr and exit 2.
+- `stepper/tests/unit/test_ui_server.py` (new, 14 tests); committed first as e743adc and failing on `ImportError: cannot import name 'server'`. I then fixed two mistakes in my own test (a health call that sent the cookie when it meant not to, and a header-name case).
+
+**Proof**
+- `python3 -m pytest stepper/tests/unit/test_ui_server.py -q` printed `14 passed` (state file 0600, health 403 without and 200 with the cookie on 127.0.0.1, a second `serve` returns 1 naming `stepper ui --open`; `open_ui` opens a `?code=` URL that redeems once (303 with set-cookie, then 403); `stop_ui` ends the server, the state file is gone, a second stop prints "not running" and returns 0; a dead-port state file is deleted by `open_ui` with `_spawn` patched; `--max-parallel 0` and `9` exit 2; `"ui" in cli._COMMANDS`).
+- `python3 -m pytest stepper/tests/unit/test_cli.py -q` printed `49 passed`.
+- `pyrepnix --no-color check` printed `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`, exit 0.
+- Also ran: `test_ui_security/pages/live/runs` 97 passed. A real `python -m stepper ui --no-browser` followed by `kill -TERM` left no `ui.json` and exited 143.
+- Acceptance (not part of Done when): with `PYTHONUSERBASE=/root/.local` set, story 3 and 5 subprocess tests for serve, `--open`, Quit, `--stop`, the second-server refusal and the dead-state replacement pass; the remaining failures are the launcher tests (ticket 10), the `/runs` form tests that send a tuple list (httpx2, see learnings 08), and `test_a_code_works_once_only`, which I did not touch.
+
+**Decisions**
+- The state file is written after uvicorn reports `started`, by a helper thread, so a reader that finds it can already get a health answer. The browser opens from that same thread.
+- SIGTERM: uvicorn re-raises a captured signal after it restores the previous handler, which would kill the process before the state file is removed; `serve` installs a SIGTERM handler raising `SystemExit` (main thread only) so the `finally` runs.
+- The missing-dependency check in `cmd_ui` uses `importlib.util.find_spec` for starlette, jinja2 and uvicorn and is skipped for `--stop`; `serve` also catches an `ImportError` itself.
+- No `SO_REUSEADDR` on the socket: it is not needed for port 0 and on Windows it lets another process share the port.
+
+**Shortcuts taken**
+- `--port` is not range checked in argparse; a bad value is the one-line bind error instead.
+- `stop_ui` waits 15 s for the server to go away and then returns 1; it never kills the pid.
+- `--install-launcher` / `--uninstall-launcher` are stubs (ticket 10 replaces them).
+
+**For later tickets**
+- Ticket 10: replace the two stub lines at the top of `cmd_ui` in `stepper/cli.py`.
+- Acceptance tests that start `python -m stepper` set `HOME` to a temp folder, so on a host where Jinja2 and uvicorn live in the user site (`/root/.local` here) the child cannot import them; export `PYTHONUSERBASE=/root/.local` to run them.
