@@ -8,7 +8,7 @@ Level: 3
 Story: pages
 Builder: frontend
 Reviewer: security
-Acceptance: python3 -m pytest plans/stepper-ui-schedules/acceptance/test_story_4_manage_schedules_on_the_schedules_page.py -q
+Acceptance: python3 -m pytest plans/stepper-ui-schedules/acceptance/test_story_4_manage_schedules_on_the_schedules_page.py "plans/stepper-ui-schedules/acceptance/test_story_3_delete_from_the_ui_with_a_confirmation.py::test_delete_routes_are_posts_behind_the_gate" -q
 Touches: stepper/ui/app.py, stepper/ui/templates/base.html, stepper/ui/templates/schedules.html, stepper/ui/templates/schedule_form.html, stepper/ui/static/app.css, stepper/tests/unit/test_ui_schedules.py, stepper/tests/unit/test_ui_pages.py
 
 The brief's Schedules page, in the sidebar with the same look as the other pages. All

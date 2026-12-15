@@ -8,7 +8,7 @@ Level: 3
 Story: pages
 Builder: frontend
 Reviewer: security
-Acceptance: python3 -m pytest plans/stepper-ui-schedules/acceptance/test_story_3_delete_from_the_ui_with_a_confirmation.py -q
+Acceptance: python3 -m pytest plans/stepper-ui-schedules/acceptance/test_story_3_delete_from_the_ui_with_a_confirmation.py -q --deselect "plans/stepper-ui-schedules/acceptance/test_story_3_delete_from_the_ui_with_a_confirmation.py::test_delete_routes_are_posts_behind_the_gate[/schedules/0badc0de/delete-data4]"
 Touches: stepper/ui/app.py, stepper/ui/templates/confirm.html, stepper/ui/templates/reports.html, stepper/ui/templates/run.html, stepper/ui/templates/flows.html, stepper/ui/static/app.css, stepper/tests/unit/test_ui_deletes.py
 
 The UI gets the deletes the brief asks for, each behind a confirmation page (spec.md §
