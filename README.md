@@ -142,6 +142,7 @@ anything that already exists.
 | `mcp` | Serve the flow-building and run tools over MCP (stdio) |
 | `runs [RUN_ID]` | Past runs (`--flow`, `--status`), or one run's report; `--json` for an agent |
 | `heal apply WORKFLOW` | Review and apply the healer's selector fixes |
+| `ui` | Serve a local web page to browse flows, read reports and start runs (needs the `ui` extra) |
 
 `python stepper/main.py <command> --help` explains one command's options.
 
@@ -154,6 +155,17 @@ Workflows are referred to by name — `sd_happy_path` resolves across all sites,
 full paths still work anywhere a name is accepted. The older flag-only form
 (`--workflow <path>`) also still works, with a one-line note pointing at the new
 spelling.
+
+### The UI
+
+```bash
+pip install 'playwright-stepper-framework[ui]'   # once
+stepper ui                                       # serve and open the page
+stepper ui --install-launcher                    # add a "Stepper" app you can click
+```
+
+Browse flows, read run reports and start runs from a page only this machine can
+reach, behind a one-time sign-in. See **[docs/ui.md](docs/ui.md)**.
 
 ---
 
@@ -1141,6 +1153,7 @@ Patterns used and where: [.claude/rules/design-patterns.md](.claude/rules/design
 |---|---|
 | **Where things stand, and what is known to be wrong** | **[docs/state-of-the-stepper.md](docs/state-of-the-stepper.md)** |
 | **Pointing Stepper at your own app** | **[docs/adding-your-app.md](docs/adding-your-app.md)** |
+| The local web UI: install, start, security, launcher | [docs/ui.md](docs/ui.md) |
 | Architecture diagrams and data flow | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Engine responsibility map | [stepper/engine/ARCHITECTURE.md](stepper/engine/ARCHITECTURE.md) |
 | Working in this repo (for Claude Code) | [CLAUDE.md](CLAUDE.md) |

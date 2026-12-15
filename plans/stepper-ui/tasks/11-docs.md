@@ -1,7 +1,7 @@
 # Document the UI: docs/ui.md, CLAUDE.md run commands and tree, README
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 10
 Test first: no
 Level: 1
@@ -57,3 +57,17 @@ prints all three
 - `docs/job-runners.md` — the style of an existing focused doc (read-only)
 
 ## Answer
+
+**Built**: `docs/ui.md` (new); `CLAUDE.md` (ui/ tree, docs list, routing row, `stepper ui` run commands, `pyrepnix check` line); `README.md` (Commands row, "The UI" section, Documentation row).
+
+**Proof**:
+- `python3 -m pytest "stepper/tests/unit/test_doc_paths_exist.py::test_every_named_path_exists[CLAUDE.md]" -q` printed `1 passed`.
+- The `stepper ui` substring check printed `all three`.
+- Reader task (reviewer judges): docs/ui.md covers install, start, open, stop, launcher per platform, and what each security layer protects. Every flag was checked against `stepper ui --help`; paths and platform folders against `server.py` and `launcher.py`.
+- Also ran all of `test_doc_paths_exist.py` with the commands.md deselect: 36 passed.
+
+**Decisions**: documented only what the code does now (for example the 2-minute code expiry, 50 queued jobs, the unsigned macOS app). Did not add `--port 8765` as a claim of behaviour beyond the flag.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: none.
