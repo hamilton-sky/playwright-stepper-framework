@@ -277,3 +277,72 @@ def test_lightbox_script_handles_the_keys_and_focus(client):
     assert js.status_code == 200
     for needle in ("Escape", "ArrowLeft", "ArrowRight", "focus", "data-lightbox"):
         assert needle in js.text
+
+
+def test_sidebar_focus_ring_is_light_enough_on_the_dark_sidebar(client):
+    css = client.get("/static/app.css").text
+    assert re.search(r"\.sidebar\s+:focus-visible\s*\{[^}]*outline-color:\s*#8aa6f7", css, re.I)
+
+
+def test_filters_keep_focus_across_the_reload(client):
+    js = client.get("/static/shell.js").text
+    assert "sessionStorage" in js
+    assert "stepper.focus" in js
+    assert ".focus()" in js
+
+
+def test_toggles_keep_a_constant_accessible_name(client):
+    text = client.get("/flows").text
+    assert re.search(r'id="theme-toggle"[^>]*aria-label="Dark theme"[^>]*aria-pressed', text)
+    assert re.search(r'id="sidebar-toggle"[^>]*aria-label="Sidebar"[^>]*aria-expanded', text)
+    js = client.get("/static/shell.js").text
+    assert "Expand sidebar" not in js and "Collapse sidebar" not in js
+
+
+def test_collapsed_rail_nav_links_keep_a_name_and_a_label(client):
+    text = client.get("/flows").text
+    for name in ("Flows", "Reports", "Live"):
+        assert re.search(
+            rf'<a href="/[a-z]+" aria-label="{name}"[^>]*>.*?<span class="label">{name}</span>',
+            text)
+    assert '<main class="main" id="main" tabindex="-1">' in text
+
+
+def test_a_run_with_an_aware_time_or_a_text_duration_does_not_break_the_pages(home, secret):
+    _db_smoke_run(home)
+    path = home / "reports" / RUN_ID / "summary.json"
+    data = json.loads(path.read_text())
+    data.update(started_at="2026-12-14T15:28:03Z", total_duration_ms="soon")
+    path.write_text(json.dumps(data))
+    c = _client(secret)
+    assert c.get("/flows").status_code == 200
+    assert c.get("/reports").status_code == 200
+
+
+def _flows_answer():
+    base = {"component": "demo", "domains": ["web"], "last_run": None}
+    return {"flows": [
+        {**base, "name": "ok_flow", "valid": True, "ready": True},
+        {**base, "name": "bad_flow", "valid": False, "issues": 2},
+        {**base, "name": "broken_flow", "valid": False, "error": "unreadable: boom"},
+        {**base, "name": "later_flow", "valid": True, "ready": False, "missing": ["web"]},
+    ], "not_ready_here": {"web": ["no browser installed"]}}
+
+
+def test_flow_rows_say_why_a_run_is_unavailable(client, monkeypatch):
+    from stepper import agent_api
+
+    monkeypatch.setattr(agent_api, "list_flows", lambda **kw: _flows_answer())
+    text = client.get("/flows").text
+    assert "2 issues" in text
+    assert "Not ready · web" in text
+    assert "Valid" in text
+    assert text.count('aria-disabled="true"') == 3
+    assert 'aria-label="Run bad_flow, unavailable"' in text
+    assert 'aria-label="Run ok_flow"' in text
+    assert "unreadable: boom" in text
+    assert "no browser installed" in text
+    assert len(re.findall(r'aria-describedby="(why-[^"]+)"', text)) == 3
+    assert len(set(re.findall(r'id="(why-[^"]+)"', text))) == 3
+    assert text.count(" disabled>") == 3
+    assert 'aria-label="Select ok_flow">' in text
