@@ -127,6 +127,47 @@ def test_discard_keeps_any_folder_once_the_suite_started(reporter, monkeypatch):
     assert run.is_dir()
 
 
+# ── run.lock ──────────────────────────────────────────────────────────────────
+
+def test_open_leaves_run_lock_held_and_release_frees_it(reporter):
+    from stepper.engine.reporter import run_lock
+    run = reporter.open()
+    assert run_lock.is_held(run / "run.lock") is True
+    reporter.release()
+    assert run_lock.is_held(run / "run.lock") is False
+    reporter.release()
+
+
+def test_discard_removes_a_folder_holding_only_launch_json_and_run_lock(reporter, monkeypatch):
+    from stepper.engine.reporter import run_lock
+    monkeypatch.setenv("STEPPER_RUN_TAG", HEX32)
+    run = reporter.open()
+    assert (run / "launch.json").is_file() and (run / "run.lock").is_file()
+    reporter.discard()
+    assert not run.exists() and reporter.manager.current_test_dir is None
+
+
+def test_discard_keeps_a_symlinked_run_lock(reporter, tmp_path):
+    run = reporter.open()
+    reporter.release()
+    (run / "run.lock").unlink()
+    target = tmp_path / "elsewhere.lock"
+    target.write_text("")
+    os.symlink(target, run / "run.lock")
+    reporter.discard()
+    assert run.is_dir() and target.is_file()
+
+
+def test_a_lock_that_cannot_be_taken_does_not_fail_open(reporter, monkeypatch):
+    from stepper.engine.reporter import run_lock
+
+    def refuse(path):
+        raise OSError("read-only")
+    monkeypatch.setattr(run_lock, "hold", refuse)
+    assert reporter.open().is_dir()
+    reporter.release()
+
+
 # ── read_run / list_runs fall back to progress.jsonl ──────────────────────────
 
 def _unfinished(root):
