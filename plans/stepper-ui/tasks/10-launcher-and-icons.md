@@ -1,7 +1,7 @@
 # Install a "Stepper" app launcher with icon B on macOS, Linux and Windows
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 09
 Test first: yes
 Level: 3
@@ -111,3 +111,11 @@ prints 0 new
 **Shortcuts taken**: macOS and Windows install paths are not run on this host (Linux only); they are covered through `build_launcher` only. `Exec` quoting escapes `\`, `"`, backtick and `$` once, as map.md says, without the second string-level backslash doubling, so a literal backslash in a python path is untested.
 
 **For later tickets**: Extra file: stepper/tests/unit/test_ui_server.py - removed `test_the_launcher_flags_are_not_available_yet`, which pinned the old stub (exit 2).
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+skip: stepper/tests/unit/test_ui_launcher.py: @pytest.mark.skipif(not LINUX, reason="installs the Linux entry")
+skip: stepper/tests/unit/test_ui_launcher.py: @pytest.mark.skipif(not LINUX, reason="installs the Linux entry")
+skip: stepper/tests/unit/test_ui_launcher.py: @pytest.mark.skipif(not LINUX, reason="installs the Linux entry")
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
