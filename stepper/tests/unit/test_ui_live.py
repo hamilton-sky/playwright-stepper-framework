@@ -33,6 +33,9 @@ class FakeQueue:
         self.submitted.append(list(names))
         return []
 
+    def live_snapshot(self):
+        return self.snapshot()
+
     def stop(self, job_id):
         self.stopped.append(job_id)
         return True

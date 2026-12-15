@@ -303,7 +303,8 @@ button.brand:hover { background: var(--sidebar-active); }
 .step-main { flex: 1; min-width: 0; }
 .step-action { font-size: 13px; }
 .shot { width: 100%; border: 1px solid var(--border); border-radius: 6px; }
-.panel--log pre { margin: 0; max-height: 240px; overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
+/* Long lines (paths, logger names) wrap: the log scrolls up and down only. */
+.panel--log pre { margin: 0; max-height: 240px; overflow-x: hidden; overflow-y: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .badge--running { background: var(--healed-bg); color: var(--healed-fg); }
 .badge--stopped, .badge--not_started { background: var(--failed-bg); color: var(--failed-fg); }
 .badge--empty { background: var(--skipped-bg); color: var(--skipped-fg); }

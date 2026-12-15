@@ -297,7 +297,7 @@ def _read_job(row, root, flows):
 def _read_jobs(queue, root, flows, cache):
     """Every job in the queue, read now. A finished job is read again only if it changed."""
     views = []
-    for row in queue.snapshot():
+    for row in queue.live_snapshot():
         key = (row["state"], row.get("run_id"))
         hit = cache.get(row["job_id"])
         if hit and hit[0] == key and row["state"] not in _LIVE:

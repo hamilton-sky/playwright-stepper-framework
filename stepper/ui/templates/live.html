@@ -2,13 +2,13 @@
 {% block title %}Live{% endblock %}
 {% block content %}
 <header class="page-head"><div><h1>Live</h1>
-<p class="lede">Runs that are queued, running or just finished. Steps tick over as the runner reports them.</p></div></header>
+<p class="lede">Runs that are queued or running. Steps tick over as the runner reports them; a finished run moves to Reports after two minutes.</p></div></header>
 <p class="visually-hidden" id="live-status" role="status" aria-live="polite"></p>
 {% if not jobs %}
 <div class="empty" id="live-empty">
-  <h2>No runs yet</h2>
-  <p>Start one from the Flows page and its steps appear here as they finish.</p>
-  <a class="btn btn--primary" href="/flows">Go to Flows</a>
+  <h2>Nothing running</h2>
+  <p>Start one from the Flows page and its steps appear here as they finish. Finished runs are on Reports.</p>
+  <a class="btn btn--primary" href="/flows">Go to Flows</a> <a class="btn" href="/reports">See Reports</a>
 </div>
 {% endif %}
 <div id="jobs" class="jobs">

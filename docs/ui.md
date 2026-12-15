@@ -99,7 +99,7 @@ anyone who can read `ui.json` as you can sign in as you.
 
 Pick flows on the Flows page and press Run. Each flow becomes a job. At most
 `--max-parallel` jobs run at once; the rest wait their turn in the queue (up
-to 50 waiting). The Live page shows every job and its steps as they happen.
+to 50 waiting). The Live page shows queued and running jobs and their steps as they happen; a finished run stays two minutes, then its home is Reports.
 
 Each job is a normal `stepper` run in its own process, so it writes the usual
 `reports/<run_id>/` folder and shows on the Reports page like any other run.
