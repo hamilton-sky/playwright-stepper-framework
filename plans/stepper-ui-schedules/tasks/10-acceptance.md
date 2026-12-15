@@ -1,7 +1,7 @@
 # Run the bar end to end and record the results
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 03, 04, 05, 06, 07, 08, 09
 Test first: no
 Level: 1
@@ -62,3 +62,22 @@ prints run-now
 - map.md § Destination (the bar); spec.md § Goal and the bar, § Happy path
 
 ## Answer
+
+**Built**: no code. Recorded the bar below.
+
+**Proof** (scratch HOME and STEPPER_HOME in /tmp, fake `crontab` and `launchctl` first on PATH; the real ones never ran):
+
+1. `python3 -m stepper schedule add --flow db_smoke --daily 09:00` -> exit 0, printed `cb63335b  Daily at 09:00  db_smoke  next 2026-12-16 09:00  (cron)`. schedules.json: `{"version":1,"schedules":[{"id":"cb63335b","kind":"daily","at":"09:00","flows":["db_smoke"],"paused":false}]}`. Saved table line: `0 9 * * * cd '<proj>' && STEPPER_HOME='<proj>' PYTHONPATH='<repo>' /usr/local/bin/python3 -m stepper schedule fire cb63335b >> '<proj>/schedules/cb63335b.log' 2>&1 # stepper-schedule:cb63335b`. MET.
+1b. Same add with `platform.system` patched to Darwin, fake launchctl: exit 0, `(launchd)`, `$HOME/Library/LaunchAgents/com.stepper.schedule.5748dac1.plist` exists. plistlib: `StartCalendarInterval {'Hour': 9, 'Minute': 0}`, `ProgramArguments [/usr/local/bin/python3, -m, stepper, schedule, fire, 5748dac1]`, `EnvironmentVariables {PYTHONPATH, STEPPER_HOME=<proj>}`, Label, WorkingDirectory, log paths. launchctl argv recorded: `bootout gui/0/com.stepper.schedule.5748dac1` then `bootstrap gui/0 <home>/Library/LaunchAgents/com.stepper.schedule.5748dac1.plist`. MET.
+2. `python3 -m stepper schedule run-now cb63335b` -> exit 0, `db_smoke 2026-12-15_17-12-52_db_smoke_001 passed`; `python3 -m stepper runs` lists `2026-12-15_17-12-52_db_smoke_001  passed  5/6 passed  0.7s`. MET.
+3. create_app + TestClient with cookie `stepper_ui`, Origin header: `GET /schedules` -> 200, page holds `cb63335b`, `Daily at 09:00 · db_smoke`, `Next: 2026-12-16 09:00:00 · in 15 h`, `Last: Passed 2026-12-15 17:12:53`. MET.
+4. `POST /reports/delete` with `run=<id>` -> 200 confirmation page naming the run, folder still there; again with `confirm=yes` -> 303 to `/reports`; folder gone; `GET /reports` 200 and no longer lists it. MET. (My first try posted a field named `run_id`, which the route rightly refused with 400; the field is `run`.)
+5. Test command: `3033 passed, 1 skipped, 1 deselected in 79.76s`. `pyrepnix check`: `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`. `python3 -m stepper schedule --help` lists run-now. MET.
+
+All steps met the bar.
+
+**Decisions**: none beyond the field name above.
+
+**Shortcuts taken**: none. launchd and cron halves were exercised through fakes only, as planned; no real Mac or Task Scheduler was reached.
+
+**For later tickets**: none. The acceptance tests under plans/stepper-ui-schedules/acceptance are the conductor's to run.

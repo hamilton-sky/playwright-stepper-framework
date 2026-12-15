@@ -125,3 +125,4 @@ user in the brief.
 07 — UI delete routes behind confirm.html (POST same path, confirm=yes), refusals mapped to 400/403/404/409, multi-delete 409 result page; btn--danger appended to app.css
 08 — Schedules page: eight routes in create_app (id fullmatch + lookup before any call, refusals 400), until filter, schedules.html and schedule_form.html, sidebar link with i-schedules; delete reuses confirm.html
 09 — docs/schedules.md written; docs/ui.md has Schedules and Deleting sections with routes and refusals; CLAUDE.md lists stepper/schedules/, schedule and delete commands
+10 — bar run end to end: cron line, plist and launchctl argv, run-now, GET /schedules, confirmed report delete all met; unit 3033 passed, pyrepnix 0 new
