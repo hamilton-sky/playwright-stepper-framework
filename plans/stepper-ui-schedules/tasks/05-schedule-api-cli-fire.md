@@ -1,7 +1,7 @@
 # Add the schedule operations to agent_api and `stepper schedule`, with fire and run-now
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03, 04
 Test first: yes
 Level: 3
@@ -273,3 +273,21 @@ FAILED plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_th
 FAILED plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py::test_list_prints_one_line_per_schedule
 FAILED plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py::test_windows_task_is_registered_from_xml_and_a_cmd_wrapper
 4 failed, 31 passed in 12.45s
+
+## Answer (repair round, cron quoting)
+
+**Built**: `stepper/schedules/os_jobs.py`: a `CronBackend._sq` helper; `_line` now always single-quotes the cwd, `STEPPER_HOME`, `PYTHONPATH` and the log path (a `'` inside is written `'\''`). The python path stays `shlex.quote`d. `stepper/tests/unit/test_schedule_os_jobs.py`: the two pinned tests now expect the quoted form, plus `test_cron_quote_in_project_is_written_as_close_escape_reopen`. Test-first commit `test(stepper-ui-schedules): 05 failing test` (3 failed) came before the code.
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_schedule_os_jobs.py stepper/tests/unit/test_schedule_api.py stepper/tests/unit/test_schedule_cli.py -q` -> `67 passed`.
+- `python3 -m stepper schedule --help | grep -c run-now` -> `1`.
+- Acceptance `-k test_cron_line_runs_fire_in_the_project` -> `1 passed`.
+- `pyrepnix check` -> `0 new, 60 in baseline, 3 resolved`.
+- Whole Test command: left to the conductor's gate.
+- Story 1 acceptance: 32 passed, 3 failed; all three are the TEST WRONG rulings (two DATE_TIME braces, fake schtasks echo), left for the tester.
+
+**Decisions**: only cwd, env values and log path are single-quoted always, as the ticket says; `%` escaping unchanged.
+
+**Shortcuts taken**: none.
+
+**Extra file**: none beyond Touches.

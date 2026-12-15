@@ -120,3 +120,4 @@ user in the brief.
 04 — stepper/schedules/os_jobs.py: backend_for() -> launchd/cron/schtasks with install(entry, project)/uninstall(id, project); JobError and UnsupportedOS; job_command() -> Job(argv, cwd, env, log).
 05 — schedule ops in agent_api (save, install, roll back; remove uninstalls first), `stepper schedule` CLI, fire.py runs flows via run_flow and writes only last.json
 05 (round 1) — po ruled the 4 story-1 acceptance failures: 2 tests wrong (regex braces, schtasks echo), 1 code wrong in 04's os_jobs._line (always single-quote cron paths; needs a fix ticket).
+05 — repair: cron line always single-quotes cwd, STEPPER_HOME, PYTHONPATH and the log path ('\'' for a quote); the three remaining story-1 failures are TEST WRONG, for the tester

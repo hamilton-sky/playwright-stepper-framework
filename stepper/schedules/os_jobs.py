@@ -145,6 +145,10 @@ class CronBackend:
         marker = self._marker(sid)
         return [ln for ln in lines if not ln.rstrip(b"\r\n").endswith(marker)]
 
+    @staticmethod
+    def _sq(value: str) -> str:
+        return "'" + str(value).replace("'", "'\\''") + "'"
+
     def _line(self, entry, job: Job, hour: int, minute: int) -> str:
         if entry["kind"] == "weekly":
             dow = ",".join(str(n) for n in sorted(_WEEKDAY[d] for d in entry["days"]))
@@ -152,11 +156,12 @@ class CronBackend:
             dow = "*"
         hours = ",".join(map(str, _hours(entry, hour)))
         q = shlex.quote
-        env = [f"{_project.ENV_VAR}={q(job.env[_project.ENV_VAR])}"]
+        sq = self._sq
+        env = [f"{_project.ENV_VAR}={sq(job.env[_project.ENV_VAR])}"]
         if "PYTHONPATH" in job.env:
-            env.append(f"PYTHONPATH={q(job.env['PYTHONPATH'])}")
-        command = (f"cd {q(job.cwd)} && {' '.join(env)} {q(job.argv[0])} "
-                   f"{' '.join(job.argv[1:])} >> {q(job.log)} 2>&1")
+            env.append(f"PYTHONPATH={sq(job.env['PYTHONPATH'])}")
+        command = (f"cd {sq(job.cwd)} && {' '.join(env)} {q(job.argv[0])} "
+                   f"{' '.join(job.argv[1:])} >> {sq(job.log)} 2>&1")
         return f"{minute} {hours} * * {dow} {command.replace('%', chr(92) + '%')} # stepper-schedule:{entry['id']}"
 
     def _install_table(self, lines: list[bytes]) -> None:
