@@ -5,7 +5,7 @@ Status: open
 Blocked by: 02
 Test first: yes
 Level: 3
-Touches: stepper/agent_api.py, stepper/tests/unit/test_start_run.py
+Touches: stepper/agent_api.py, stepper/tests/unit/test_start_run.py, stepper/engine/reporter/run_report_manager.py, stepper/tests/unit/test_run_report_manager.py
 
 The UI must start several runs and keep serving pages while they go. `run_flow()` blocks
 in `subprocess.run()` until the run ends and finds the run folder by diffing the reports
