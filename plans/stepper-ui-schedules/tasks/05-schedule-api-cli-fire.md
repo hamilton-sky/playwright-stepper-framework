@@ -1,7 +1,7 @@
 # Add the schedule operations to agent_api and `stepper schedule`, with fire and run-now
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03, 04
 Test first: yes
 Level: 3
@@ -367,3 +367,7 @@ TEST WRONG for all three. The code does not change. The tester fixes the tests:
 Builder: change nothing. Wait for the tester's fix, then rerun the acceptance file.
 
 The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
+
+## Answer (po ruling round)
+
+**Review fixes**: the po ruled TEST WRONG on the three remaining story-1 failures (`test_add_daily_prints_id_next_run_and_job`, `test_list_prints_one_line_per_schedule`: unescaped `{4}`/`{2}` in `DATE_TIME` under `.format`; `test_windows_task_is_registered_from_xml_and_a_cmd_wrapper`: fake `schtasks` logging with `echo`). See the latest `## Consulted (po)` above and decisions.md. I changed no code and no tests; the three stay failing for the tester to fix. Last run: 32 passed, 3 failed in story 1.
