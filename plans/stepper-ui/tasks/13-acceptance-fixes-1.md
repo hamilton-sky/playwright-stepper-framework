@@ -97,3 +97,35 @@ What they expect: `POST /runs` with `data=[("flow", ...), ...]`, a list of tuple
 What I checked (run fresh): `python3 -m pytest plans/stepper-ui/acceptance -q` gives 3 failed, 132 passed, and only these three fail. The error is `TypeError: sequence item 0: expected a bytes-like object, tuple found` inside httpx2 2.13.1's `Request.read`, before the app reads the body, so `stepper/ui/app.py` is not involved. This is the same form the po already ruled TEST WRONG for story 4 (plans/stepper-ui/decisions.md, "08-live-page-and-stream, asked by the builder, answered by the po"), and that ruling named `test_interfaces.py` lines 126-127, 139, 150 and 153.
 
 Options: (1) rule these three TEST WRONG, as for story 4: leave them failing here and the tester rewrites them as `data={"flow": [...]}`. (2) bump the pinned httpx2: not done, since the po has already ruled the test side wrong and the pins are not to be changed to work around a test-side call. I recommend (1). Nothing in the code needs to change.
+
+## Consulted (po)
+
+**Question:**
+
+Tests (all in `plans/stepper-ui/acceptance/test_interfaces.py`, which I may not change):
+- `test_post_runs_answers_400_for_a_bad_name_and_queues_nothing` (lines 126-127)
+- `test_twenty_names_in_one_post_are_accepted` (line 139)
+- `test_post_runs_answers_429_past_fifty_jobs_and_queues_nothing` (lines 150, 153)
+
+What they expect: `POST /runs` with `data=[("flow", ...), ...]`, a list of tuples. spec.md lines 119 and 347 only ask for a form with `flow` repeated; they do not say how the client builds the body.
+
+What I checked (run fresh): `python3 -m pytest plans/stepper-ui/acceptance -q` gives 3 failed, 132 passed, and only these three fail. The error is `TypeError: sequence item 0: expected a bytes-like object, tuple found` inside httpx2 2.13.1's `Request.read`, before the app reads the body, so `stepper/ui/app.py` is not involved. This is the same form the po already ruled TEST WRONG for story 4 (plans/stepper-ui/decisions.md, "08-live-page-and-stream, asked by the builder, answered by the po"), and that ruling named `test_interfaces.py` lines 126-127, 139, 150 and 153.
+
+Options: (1) rule these three TEST WRONG, as for story 4: leave them failing here and the tester rewrites them as `data={"flow": [...]}`. (2) bump the pinned httpx2: not done, since the po has already ruled the test side wrong and the pins are not to be changed to work around a test-side call. I recommend (1). Nothing in the code needs to change.
+
+**Answer:**
+
+RULING: TEST WRONG. Take option 1. The three tests are `test_post_runs_answers_400_for_a_bad_name_and_queues_nothing` (lines 126-127), `test_twenty_names_in_one_post_are_accepted` (line 139) and `test_post_runs_answers_429_past_fifty_jobs_and_queues_nothing` (lines 150, 153). Leave them failing under ticket 13. Do not change the app, and do not change the httpx2 pin. Ticket 13 is done once every other acceptance test passes and commands.md's Test command passes.
+
+Once ticket 13 is resolved, the tester rewrites the calls as decisions.md already says (08-live-page-and-stream, po ruling):
+- Lines 126-127: `{"flow": ["db_smoke", "a/b"]}`, `{"flow": ["../x"]}`, `{}` and `{"flow": [21 names]}`.
+- Line 139: `data={"flow": [...20 names]}`.
+- Line 150: `names = {"flow": [...]}`.
+- Line 153: `data={"flow": [...]}`.
+Each test still checks the same thing as before.
+
+Quoted spec.md lines:
+- Line 347: "`POST /runs` (form, `flow` repeated) | 303 to `/live`; 400 bad name; 429 queue full"
+- Line 119: "`POST /runs` with one or more `flow` fields queues one run per flow and redirects to `/live`."
+
+The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
