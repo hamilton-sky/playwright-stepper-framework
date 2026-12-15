@@ -1,7 +1,7 @@
 # Add a non-blocking start_run and find_run to agent_api
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -77,3 +77,18 @@ prints 0 new
 - `stepper/mcp_server.py` and `stepper/tests/unit/test_job_mode.py` — the other callers of `run_flow` (read-only)
 
 ## Answer
+
+**Built**: `stepper/agent_api.py` (new `_run_command` helper returning `((cmd, child_env, cwd), None)` or `(None, {"error"})`, used by `_run_flow_process` and the new `start_run`; new `find_run`; both names added to the module's tool list); `stepper/tests/unit/test_start_run.py` (new, committed alone first as the failing test).
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_start_run.py -q` -> 8 passed. `start_run("noop_smoke")` returns in under a second (asserted) with a Popen; after `process.wait()`, `find_run` names a run whose `read_run` status is `passed`.
+- Same file: two concurrent starts have different tags and find two different run ids; `nope_nope`, `env={"PATH": "/nowhere"}`, `variables=["x"]`, `heal=9`, `allow_domains=["db"]` each give `started: False` with no `process` key.
+- `python3 -m pytest stepper/tests/unit/test_run_tools.py stepper/tests/unit/test_job_mode.py -q` -> 46 passed.
+- `pyrepnix --no-color check` -> `0 new, 60 in baseline, 3 resolved`, exit 0. `python3 -m compileall -q stepper poms` exit 0.
+- The whole Test command: left to the conductor's gate.
+
+**Decisions**: the helper takes `target` (what goes after `run`) and returns the refusal without `ran`/`started`, so each caller adds its own key and the messages stay as they were. It also returns `cwd`, which the ticket did not name. `find_run` skips a folder whose `launch.json` is missing or malformed. `start_run` checks the domain allowlist before the other refusals, as `run_flow` does. Child stdin is `DEVNULL`; the output file is `stepper-run-*.log` in the temp dir and the caller removes it.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: ticket 07 owns deleting `output_path` and ending the process group (`os.killpg(proc.pid, ...)` on POSIX). `start_run` is not on MCP.

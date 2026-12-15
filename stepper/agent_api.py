@@ -10,6 +10,8 @@ stepper/agent_api.py — the functions an agent builds a flow with.
     list_flows(site, domain)       every saved flow: valid, ready here, last run
     read_flow(name)                one flow's JSON, issues and recent runs
     run_flow(name, variables, ...) run it in its own process; answers its report
+    start_run(name, variables, ...) start it the same way and return at once
+    find_run(name, tag)            the run folder a started run opened, by its tag
     list_runs(flow, status)        past runs from reports/, newest first
     read_run(run_id)               one run: failures, steps, screenshots, log tail
     screenshot(run_id, name)       one screenshot's file
@@ -811,21 +813,23 @@ def _bundle(run: Path) -> list[dict]:
              "bytes": f.stat().st_size} for f in files if f.is_file()]
 
 
-def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, viewport,
-                      show, heal_cache, env, timeout_s) -> dict:
-    """Start `stepper run <target>` and answer with the report filed under `name`."""
+def _run_command(target: str, root: Path, *, variables, heal, viewport, show, heal_cache,
+                 env) -> tuple[tuple[list[str], dict, str] | None, dict | None]:
+    """
+    The argv, environment and working folder of `stepper run <target>`, or a
+    refusal answer: what run_flow and start_run share, so both refuse alike.
+    """
     import os
-    import subprocess  # nosec B404 - runs this package's own CLI as a child
     import sys
 
     cmd = [sys.executable, "-m", "stepper", "run", target]
     if variables:
         if not isinstance(variables, dict):
-            return {"ran": False, "error": "variables must be an object, e.g. {\"query\": \"Dune\"}"}
+            return None, {"error": "variables must be an object, e.g. {\"query\": \"Dune\"}"}
         cmd += ["--vars", json.dumps(variables)]
     if heal:
         if not isinstance(heal, int) or not 0 <= heal <= 5:
-            return {"ran": False, "error": "heal must be a whole number from 0 to 5"}
+            return None, {"error": "heal must be a whole number from 0 to 5"}
         cmd += ["--heal", str(heal)]
     if not heal_cache:
         cmd.append("--no-heal-cache")
@@ -846,15 +850,102 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
             p for p in (str(project.PACKAGE_ROOT.parent), child_env.get("PYTHONPATH")) if p)
     for key, value in (env or {}).items():
         if not _ENV_KEY.match(str(key)) or _ENV_DENIED.match(str(key)):
-            return {"ran": False, "error": f"env may not set '{key}'"}
+            return None, {"error": f"env may not set '{key}'"}
         child_env[str(key)] = str(value)
     child_env["PYTHONIOENCODING"] = "utf-8"
+    return (cmd, child_env, str(home or root.parent)), None
+
+
+def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
+              viewport: str | None = None, show: bool = False, heal_cache: bool = True,
+              env: dict | None = None, allow_domains: list[str] | tuple[str, ...] | None = None,
+              stepper_root: Path | None = None) -> dict:
+    """
+    Start a saved workflow in its own process and return at once, without
+    waiting; run_flow is the blocking one. Answers `{"started": True, "flow",
+    "tag", "process", "output_path"}`: `process` is the live `subprocess.Popen`
+    and `output_path` the file holding the child's stdout and stderr (the
+    caller removes it). `find_run(flow, tag)` names the run's folder once the
+    child has opened it.
+
+    The child leads its own process group (POSIX session / Windows process
+    group), so a caller can end the run's whole process tree. A refusal is
+    `{"started": False, "error": ...}` with the same causes and words as
+    run_flow's: an unknown flow (with `did_you_mean`), a denied env key, bad
+    variables, a bad `heal`, a domain `allow_domains` does not list.
+    """
+    import os
+    import subprocess  # nosec B404 - runs this package's own CLI as a child
+    import tempfile
+    import uuid
+
+    root = stepper_root or _STEPPER_ROOT
+    path, err = _find_flow(name, root)
+    if err:
+        return {"started": False, **err}
+    if allow_domains is not None:
+        domains = _domains(_load(path) or {})
+        refused = [d for d in domains if d not in allow_domains]
+        if refused:
+            return {"started": False,
+                    "error": f"this server does not run the {', '.join(refused)} "
+                             f"domain{'s' if len(refused) > 1 else ''}; it allows "
+                             f"{', '.join(allow_domains) or 'none'}",
+                    "domains": domains}
+    parts, err = _run_command(name, root, variables=variables, heal=heal, viewport=viewport,
+                              show=show, heal_cache=heal_cache, env=env)
+    if err:
+        return {"started": False, **err}
+    cmd, child_env, cwd = parts
+    tag = uuid.uuid4().hex
+    child_env["STEPPER_RUN_TAG"] = tag
+    fd, output_path = tempfile.mkstemp(prefix="stepper-run-", suffix=".log")
+    flags = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+             else {"start_new_session": True})
+    try:
+        with os.fdopen(fd, "wb") as out:
+            proc = subprocess.Popen(cmd,  # nosec B603 - argv list, no shell; the target is a validated flow name
+                                    cwd=cwd, env=child_env, stdin=subprocess.DEVNULL,
+                                    stdout=out, stderr=subprocess.STDOUT, **flags)
+    except OSError as exc:
+        Path(output_path).unlink(missing_ok=True)
+        return {"started": False, "error": f"the run could not be started: {exc}"}
+    return {"started": True, "flow": name, "tag": tag, "process": proc,
+            "output_path": output_path}
+
+
+def find_run(name: str, tag: str, *, stepper_root: Path | None = None) -> str | None:
+    """
+    The run_id of the newest run folder labelled `name` whose launch.json holds
+    `tag` (the one start_run returned), else None: the child has not opened its
+    folder yet, or never did. Only folders named for that flow are read.
+    """
+    root = stepper_root or _STEPPER_ROOT
+    for run in _run_dirs(root):
+        if _RUN_ID.match(run.name)["label"] != name:
+            continue
+        launch = _load(run / "launch.json")
+        if isinstance(launch, dict) and launch.get("tag") == tag:
+            return run.name
+    return None
+
+
+def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, viewport,
+                      show, heal_cache, env, timeout_s) -> dict:
+    """Start `stepper run <target>` and answer with the report filed under `name`."""
+    import subprocess  # nosec B404 - runs this package's own CLI as a child
+
+    parts, err = _run_command(target, root, variables=variables, heal=heal, viewport=viewport,
+                              show=show, heal_cache=heal_cache, env=env)
+    if err:
+        return {"ran": False, **err}
+    cmd, child_env, cwd = parts
 
     timeout_s = max(5, min(int(timeout_s or 600), 3600))
     before = {p.name for p in _run_dirs(root)}
     try:
         proc = subprocess.run(cmd,  # nosec B603 - argv list, no shell; the target is a validated flow name
-                               cwd=str(home or root.parent), env=child_env,
+                               cwd=cwd, env=child_env,
                               capture_output=True,
                               text=True, encoding="utf-8", errors="replace",
                               timeout=timeout_s)

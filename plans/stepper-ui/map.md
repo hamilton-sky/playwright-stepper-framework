@@ -147,3 +147,4 @@ Facts found while planning (outside sources cited):
   polished variant was meant.
 01 — pyrepnix gate configured (ruff E9+F, bandit skip B101, threshold info, lint+code-security required); baseline written once: 63 findings on this checkout (ticket said 147).
 02 — step_row() shared by results.json and progress.jsonl; record_step appends a line; open() writes launch.json for a 32-hex STEPPER_RUN_TAG; discard() also removes a folder holding only a regular top-level launch.json; agent_api._run_steps falls back to progress.jsonl
+03 — start_run (Popen, new session, STEPPER_RUN_TAG, output to a stepper-run-*.log file) and find_run (newest folder for the flow whose launch.json tag matches); run_flow and start_run share _run_command
