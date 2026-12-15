@@ -145,3 +145,4 @@ Facts found while planning (outside sources cited):
   polished variant of the checkpoint-path icon (gradient background) that differs from
   `design/icon-b.svg`. The brief names `icon-b.svg`, and the plan ships that. Say so if the
   polished variant was meant.
+01 — pyrepnix gate configured (ruff E9+F, bandit skip B101, threshold info, lint+code-security required); baseline written once: 63 findings on this checkout (ticket said 147).

@@ -1,7 +1,7 @@
 # Configure pyrepnix with ruff and bandit and baseline the existing code
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: no
 Level: 3
@@ -70,3 +70,17 @@ prints passed
 - the installed pyrepnix: /usr/local/lib/python3.13/site-packages/pyrepnix/config/settings.py (read-only)
 
 ## Answer
+
+**Built**: `pyproject.toml` (new `lint` extra; `[tool.ruff]`, `[tool.ruff.lint]`, `[tool.bandit]`; the existing `[tool.pyrepnix]` table extended, not duplicated, with `severity-threshold = "info"` and all 17 categories: lint and code-security required, the rest off); `.pyrepnix-baseline.json` (new, written once by `pyrepnix check --write-baseline`).
+
+**Proof**:
+- `pyrepnix --no-color audit`: `Linting Ruff (required)`, `Source code security Bandit (required)`.
+- `pyrepnix --no-color check`: exit 0, `Result: healthy — 63 findings (0 new, 63 in baseline, 0 resolved)`.
+- tomllib one-liner printed `['E9', 'F'] off info`.
+- `python3 -m pytest stepper/tests/unit/test_packaging.py -q`: `25 passed`.
+
+**Decisions**: `lint` extra not added to `all` (ticket silent; it is a dev tool, not a runtime feature). Existing `[tool.pyrepnix]` extended in place (a second header would not parse).
+
+**Shortcuts taken**: none.
+
+**For later tickets**: the baseline holds 63 findings on this checkout, not the 147 the ticket measured on a copy (the copy likely had more files, e.g. other trees). The count is what pyrepnix wrote here, and `0 new` holds. Ticket 02's mention of baselined findings in `stepper/agent_api.py` is unverified against the 63; check with `pyrepnix check --details`.
