@@ -1,7 +1,7 @@
 # Add a non-blocking start_run and find_run to agent_api
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -169,3 +169,21 @@ What to do now:
 2. Add a deterministic test to `stepper/tests/unit/test_run_report_manager.py` that simulates losing the race. Patch `Path.exists` to return False, or pre-create the `_001` folder after the name is computed. Then assert that a second manager gets `_002` and not the same folder. The existing `test_two_runs_in_one_second_get_two_folders` in `test_run_tools.py` must still pass.
 3. Keep the ticket's own concurrent `start_run` test as the end-to-end proof. It should now pass every time rather than by timing.
 4. In your report, say that `Touches:` grew by these two files and why. This is a file-boundary change made to deliver what the spec promises, not new scope. Run `python3 -m pytest stepper/tests/unit/test_run_report_manager.py stepper/tests/unit/test_run_tools.py -q` along with the ticket's checks, and `pyrepnix check` must still print `0 new`.
+
+## Answer (round 3)
+
+**Built**: `stepper/engine/reporter/run_report_manager.py`: `create_test_report_dir` now claims the run folder with `mkdir(exist_ok=False)` and takes the next number on `FileExistsError` (cap 999 keeps `exist_ok=True`; subfolders created after the claim). `stepper/tests/unit/test_run_report_manager.py`: new deterministic test (frozen clock, `Path.exists` patched False) committed alone first and seen failing. Round 1 code (`stepper/agent_api.py`, `test_start_run.py`) unchanged.
+
+**Touches grew** by `stepper/engine/reporter/run_report_manager.py` and `stepper/tests/unit/test_run_report_manager.py`, per the architect's answer: the same-second folder collision is an engine race the concurrent-start requirement exposes; this is a file-boundary change, not new scope.
+
+**Review fixes**: the gate failure (`test_two_runs_at_once_each_find_their_own_folder`, second tag unfound) was the atomic-claim race above; fixed at its source.
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_start_run.py -q` run three times -> 8 passed each (was failing about 1 in 3).
+- `python3 -m pytest stepper/tests/unit/test_run_report_manager.py stepper/tests/unit/test_run_tools.py stepper/tests/unit/test_job_mode.py -q` -> 75 passed.
+- `pyrepnix --no-color check` -> `0 new, 60 in baseline, 3 resolved`. `compileall` exit 0.
+- Whole Test command: left to the conductor's gate.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: none.

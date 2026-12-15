@@ -65,22 +65,20 @@ class RunReportManager:
         while True:
             self.current_test_id = f"{date_str}_{time_str}_{safe_name}_{run_num:03d}"
             self.current_test_dir = self.reports_base / self.current_test_id
-            if not self.current_test_dir.exists() or run_num >= 999:
+            if run_num >= 999:
+                self.current_test_dir.mkdir(parents=True, exist_ok=True)
                 break
-            run_num += 1
-        
+            try:
+                # The claim is the mkdir itself, so two processes cannot both win.
+                self.current_test_dir.mkdir(parents=True, exist_ok=False)
+                break
+            except FileExistsError:
+                run_num += 1
+
         # Create sub-directories
-        subdirs = [
-            self.current_test_dir,
-            self.current_test_dir / "screenshots",
-            self.current_test_dir / "videos",
-            self.current_test_dir / "logs",
-            self.current_test_dir / "attachments",
-        ]
-        
-        for subdir in subdirs:
-            subdir.mkdir(parents=True, exist_ok=True)
-        
+        for name in ("screenshots", "videos", "logs", "attachments"):
+            (self.current_test_dir / name).mkdir(parents=True, exist_ok=True)
+
         logger.info(f"Created test report directory: {self.current_test_dir}")
         
         return self.current_test_dir
