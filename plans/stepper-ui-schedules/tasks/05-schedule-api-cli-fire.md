@@ -1,7 +1,7 @@
 # Add the schedule operations to agent_api and `stepper schedule`, with fire and run-now
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 03, 04
 Test first: yes
 Level: 3
@@ -205,3 +205,48 @@ Three rulings, one per test.
 3. Cron line quoting (line 57): RULING: CODE WRONG. spec.md § Happy path line 194 shows ``cd '<project>' && STEPPER_HOME='<project>' ... >> '<project>/schedules/3f9a2c1d.log'``. The paths are always single-quoted, and the test asks for exactly that. The fix goes in `stepper/schedules/os_jobs.py` `_line`, which must always single-quote cwd, env values and log path (escaping `'` as `'\''`). It also updates the two pinned tests in `stepper/tests/unit/test_schedule_os_jobs.py`. Do not widen ticket 05's Touches for this, because those are ticket 04's files. The orchestrator should open a fix ticket on ticket 04's files. Builder of 05: finish your own Touches. This test stays red until that fix ticket lands. Do not work around it in 05.
 
 RULING: TEST WRONG (items 1 and 2), CODE WRONG (item 3, in ticket 04's files, not 05's)
+
+## Review findings (round 2, acceptance tests)
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m pytest plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py -q`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+        cli(env, "schedule", "pause", b)
+        p = cli(env, "schedule", "list")
+        assert p.returncode == 0, p.out
+        lines = {sid: [l for l in p.stdout.splitlines() if sid in l] for sid in (a, b)}
+        assert len(lines[a]) == 1 and len(lines[b]) == 1, p.out
+        assert "09:00" in lines[a][0] and "db_smoke" in lines[a][0]
+>       assert re.search(DATE_TIME.format(t="09:00"), lines[a][0])
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: Replacement index 4 out of range for positional args tuple
+
+plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py:168: IndexError
+__________ test_windows_task_is_registered_from_xml_and_a_cmd_wrapper __________
+
+env = namespace(tmp=PosixPath('/tmp/pytest-of-root/pytest-413/test_windows_task_is_registere0'), home=PosixPath('/tmp/pytest...dules.json'), schedules_dir=PosixPath('/tmp/pytest-of-root/pytest-413/test_windows_task_is_registere0/proj/schedules'))
+
+    def test_windows_task_is_registered_from_xml_and_a_cmd_wrapper(env):
+        p = cli(env, "schedule", "add", "--flow", "db_smoke", "--every", "6", "--at", "00:15",
+                shim_system="Windows")
+        assert p.returncode == 0, p.out
+        sid = ID_RE.search(p.out).group(0)
+        xml = env.schedules_dir / f"{sid}.xml"
+        cmd = env.schedules_dir / f"{sid}.cmd"
+        assert xml.is_file() and cmd.is_file()
+        text = xml.read_bytes().decode("utf-16")
+        assert "StartWhenAvailable" in text
+        assert "PT6H" in text and "PT18H" in text
+        body = cmd.read_text()
+        assert "STEPPER_HOME" in body and str(env.proj) in body
+        assert f"schedule fire {sid}" in body
+        log = (env.logs / "schtasks.log").read_text()
+>       assert "/Create" in log and "/XML" in log and f"\\Stepper\\{sid}" in log
+E       AssertionError: assert ('/Create' in '/Create /XML /tmp/pytest-of-root/pytest-413/test_windows_task_is_registere0/proj/schedules/4a2dedd7.xml /TN \\Stepper\x04a2dedd7 /F\n' and '/XML' in '/Create /XML /tmp/pytest-of-root/pytest-413/test_windows_task_is_registere0/proj/schedules/4a2dedd7.xml /TN \\Stepper\x04a2dedd7 /F\n' and '\\Stepper\\4a2dedd7' in '/Create /XML /tmp/pytest-of-root/pytest-413/test_windows_task_is_registere0/proj/schedules/4a2dedd7.xml /TN \\Stepper\x04a2dedd7 /F\n')
+
+plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py:355: AssertionError
+=========================== short test summary info ============================
+FAILED plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py::test_add_daily_prints_id_next_run_and_job
+FAILED plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py::test_cron_line_runs_fire_in_the_project_and_logs_to_the_schedule_log
+FAILED plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py::test_list_prints_one_line_per_schedule
+FAILED plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py::test_windows_task_is_registered_from_xml_and_a_cmd_wrapper
+4 failed, 31 passed in 12.45s
