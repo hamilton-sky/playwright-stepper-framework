@@ -1,0 +1,101 @@
+# Add `stepper ui`: serve on 127.0.0.1, state file, --open, --stop and Quit
+
+Type: task
+Status: open
+Blocked by: 08
+Test first: yes
+Level: 3
+Story: runs
+Acceptance: python3 -m pytest plans/stepper-ui/acceptance/test_story_3_only_the_person_who_launched_it_gets_in.py -q
+Touches: stepper/ui/server.py, stepper/ui/app.py, stepper/ui/templates/, stepper/ui/static/, stepper/cli.py, stepper/tests/unit/test_ui_server.py
+
+The command that runs it all. It binds the socket, makes the token, writes it to the state
+file and starts the browser; `--open` reuses or starts a background server; `--stop` and
+the Quit button end it. Level 3: it writes the launch token to disk and starts a detached
+process.
+
+**`stepper/ui/server.py`** (new)
+- `state_dir()`: macOS `~/Library/Application Support/Stepper`; Windows `%APPDATA%\Stepper`;
+  otherwise `$XDG_CONFIG_HOME/stepper` when that is an absolute path, else
+  `~/.config/stepper`. `read_state(dir=None)` reads `ui.json` or None.
+- `serve(*, port=0, max_parallel=3, open_browser=True, state_dir=None) -> int`:
+  - refuse (exit 1, message naming `stepper ui --open`) when the state file names a server
+    that answers its health check;
+  - bind a socket on `127.0.0.1` only (port 0 picks a free one) and hand it to
+    `uvicorn.Server(...).run(sockets=[sock])`, so nothing else can bind first; a port in use
+    is a one-line error, exit 1 (uvicorn 0.54's `Server.run(sockets=...)` and
+    `should_exit`: map.md § Decisions so far);
+  - token = `secrets.token_urlsafe(32)`; `create_app(port=, token=,
+    queue=RunQueue(max_parallel), on_quit=<sets server.should_exit>)`;
+  - write `ui.json` (`pid`, `port`, `token`, `project`, `started_at`) with mode 0600 (create
+    with `os.open(..., 0o600)`, write to a temp file in the same folder, `os.replace`);
+  - once the server has started, open `http://127.0.0.1:<port>/?code=<CodeBook.mint()>`
+    with `webbrowser` when `open_browser`, and print the address;
+  - on exit (Quit, `--stop`, Ctrl-C, SIGTERM) the lifespan stops every run, and the state
+    file is removed when it still holds this pid.
+- `open_ui(*, state_dir=None) -> int`: when the state file's server answers
+  `GET /api/health` (with the cookie), ask it for `POST /api/open-code` (cookie and
+  `Origin` set) and open the URL it gives; print which project it serves. Otherwise delete
+  a stale state file, start `[sys.executable, "-m", "stepper", "ui", "--no-browser"]`
+  detached (POSIX `start_new_session=True`; Windows `DETACHED_PROCESS |
+  CREATE_NEW_PROCESS_GROUP`, not `CREATE_NO_WINDOW`, which Windows ignores together with
+  `DETACHED_PROCESS`: map.md § Decisions so far), stdin from `DEVNULL`, output to `ui.log`
+  in the state dir, in the current folder; wait up to 15 s for a healthy state file, then
+  open a code URL. Exit 1 with the log's last lines if it never comes up.
+- `stop_ui(*, state_dir=None) -> int`: `POST /quit` to the running server; 0 when it went
+  away, 0 with "not running" when there was none, removing a stale state file.
+- Every HTTP call to the server goes through `stepper/engine/transport.py`'s
+  `UrllibTransport`, which skips any `HTTP_PROXY` for loopback.
+
+**`stepper/ui/app.py`** (new in ticket 04) — `POST /quit`: stops every run (`queue.shutdown()`), answers a
+"Stepper has stopped" page, then calls `on_quit`. The sidebar's Quit form (ticket 05) asks
+to confirm in `shell.js` when the Live count is above 0, saying the runs will be stopped.
+
+**`stepper/cli.py`** — add `ui` to `_COMMANDS` and to the module docstring; a `cmd_ui`
+following `cmd_mcp` (lazy import; a missing starlette/uvicorn is a `CommandError` naming
+`pip install 'playwright-stepper-framework[ui]'`); a `ui` sub-parser with `--port`
+(default 0), `--max-parallel` (default 3, 1–8, otherwise an argparse error), `--no-browser`,
+and one mutually exclusive group `--open | --stop | --install-launcher |
+--uninstall-launcher` (the last two land in ticket 10; until then they print "not
+available yet" and exit 2).
+
+Tests go in the new `stepper/tests/unit/test_ui_server.py` (new). They point `state_dir`
+at `tmp_path`, patch `webbrowser.open`, and run `serve` in a thread or a subprocess.
+
+## Not in this ticket
+
+- `--install-launcher` / `--uninstall-launcher` and the icons: ticket 10.
+- docs/ui.md and the CLAUDE.md commands: ticket 11.
+
+## Done when
+
+- `python3 -m pytest stepper/tests/unit/test_ui_server.py -q` passes, showing that a
+  served instance writes `ui.json` with mode 0600 on POSIX, answers its health check on
+  127.0.0.1 with the cookie, and refuses a second `serve` with exit 1.
+- In the same file: `open_ui` against the running server opens a `?code=` URL that the
+  server redeems exactly once; `stop_ui` makes it exit, the state file is gone, and a second
+  `stop_ui` answers 0 with "not running".
+- In the same file: a state file naming a dead port is treated as stale by `open_ui`
+  (patched to not really spawn) and deleted; `stepper ui --max-parallel 0` and
+  `--max-parallel 9` are argparse errors; `"ui" in cli._COMMANDS`.
+- `python3 -m pytest stepper/tests/unit/test_cli.py -q` passes, and `pyrepnix check`
+  exits 0 and prints `0 new`. Every severity counts (spec.md § Decisions): the detached
+  `Popen` and any test subprocess carry `# nosec <id> - <reason>`; tests read the token
+  from the state file, never write one as a literal (B105).
+
+```check
+$ python3 -m pytest stepper/tests/unit/test_ui_server.py -q
+prints passed
+$ python3 -m pytest stepper/tests/unit/test_cli.py -q
+prints passed
+$ pyrepnix --no-color check
+prints 0 new
+```
+
+## Reference
+
+- spec.md § Stories, Stories 3 and 5; § Interfaces (the new `stepper/ui/server.py`, CLI); § Decisions ("Token in the URL", "One server per user")
+- `stepper/cli.py` — `cmd_mcp` and its sub-parser are the pattern (read before changing)
+- map.md § Decisions so far (XDG defaults)
+
+## Answer

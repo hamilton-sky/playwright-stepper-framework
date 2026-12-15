@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stepper · Flows</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#F6F6F4}
+a{color:#2453D6;text-decoration:none}a:hover{color:#1A3FA8;text-decoration:underline}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{border-bottom:1px solid #E7E7E4;padding:12px 16px;text-align:left;vertical-align:middle}
+.t thead th{background:#FAFAF9;font-size:12px;font-weight:600;color:#52525B;text-transform:uppercase;letter-spacing:.04em}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:none}
+</style>
+</helmet>
+<div style="min-height:100vh;display:flex;flex-wrap:wrap;font-family:Inter,system-ui,sans-serif;color:#18181B;font-size:14px">
+  <nav aria-label="Main" style="flex:1 1 220px;max-width:240px;box-sizing:border-box;padding:20px 16px;background:#18181B;color:#F4F4F5;display:flex;flex-direction:column;gap:4px">
+    <div style="display:flex;align-items:center;gap:10px;padding:4px 8px 20px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7EA2FF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 18h5v-5h5V8h5"/><circle cx="19" cy="5" r="1.6" fill="#7EA2FF"/></svg>
+      <span style="font-weight:700;font-size:16px">Stepper</span>
+    </div>
+    <a href="Main.dc.html" style="color:#FFFFFF;background:#2E2E33;border-radius:8px;padding:10px 12px;font-weight:600">Flows</a>
+    <a href="Reports.dc.html" style="color:#D4D4D8;border-radius:8px;padding:10px 12px">Reports</a>
+    <a href="Flow.dc.html" style="color:#D4D4D8;border-radius:8px;padding:10px 12px">Blocks</a>
+    <div style="margin-top:auto;padding:12px 8px 0;font-size:12px;color:#A1A1AA;line-height:1.5">
+      <div class="mono" style="font-family:'JetBrains Mono',monospace">127.0.0.1:8765</div>
+      <div>Local only · token in URL</div>
+    </div>
+  </nav>
+  <main style="flex:999 1 560px;min-width:0;box-sizing:border-box;padding:32px 40px;display:flex;flex-direction:column;gap:24px">
+    <header style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+      <div>
+        <h1 style="margin:0;font-size:28px;font-weight:700">Flows</h1>
+        <p style="margin:6px 0 0;color:#52525B">31 workflows across 5 sites and 4 domains · checked by <span style="font-family:'JetBrains Mono',monospace;font-size:13px">validate</span> on load</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a href="Flow.dc.html" style="display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 16px;border:1px solid #D4D4D8;border-radius:8px;background:#FFFFFF;color:#18181B;font-weight:500">Ask Claude to build a flow</a>
+        <a href="Flow.dc.html" style="display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 16px;border-radius:8px;background:#2453D6;color:#FFFFFF;font-weight:600">New flow</a>
+      </div>
+    </header>
+
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+      <label style="flex:1 1 280px;display:flex;align-items:center;gap:8px;min-height:44px;box-sizing:border-box;padding:0 12px;background:#FFFFFF;border:1px solid #D4D4D8;border-radius:8px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#71717A" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span style="position:absolute;left:-9999px">Search flows</span>
+        <input type="search" placeholder="Search flows, actions, sites" style="border:none;outline:none;flex:1;font:inherit;background:transparent">
+      </label>
+      <div style="display:flex;flex-wrap:wrap;gap:6px" role="group" aria-label="Filter by site">
+        <button style="min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #18181B;background:#18181B;color:#FFFFFF;font:inherit;font-size:13px">All 31</button>
+        <button style="min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #D4D4D8;background:#FFFFFF;font:inherit;font-size:13px">saucedemo 5</button>
+        <button style="min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #D4D4D8;background:#FFFFFF;font:inherit;font-size:13px">openlibrary 9</button>
+        <button style="min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #D4D4D8;background:#FFFFFF;font:inherit;font-size:13px">ti 8</button>
+        <button style="min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #D4D4D8;background:#FFFFFF;font:inherit;font-size:13px">pathly 3</button>
+        <button style="min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #D4D4D8;background:#FFFFFF;font:inherit;font-size:13px">db · http · noop 5</button>
+      </div>
+    </div>
+
+    <div style="overflow-x:auto;background:#FFFFFF;border:1px solid #E7E7E4;border-radius:12px">
+      <table class="t" style="width:100%;min-width:860px">
+        <thead><tr>
+          <th scope="col" style="width:30%">Flow</th>
+          <th scope="col" style="width:12%">Site</th>
+          <th scope="col" style="width:12%">Domains</th>
+          <th scope="col" style="width:8%">Steps</th>
+          <th scope="col" style="width:18%">Check</th>
+          <th scope="col" style="width:20%">Last run</th>
+        </tr></thead>
+        <tbody>
+          <tr>
+            <th scope="row" style="font-weight:500"><a href="Flow.dc.html" style="font-family:'JetBrains Mono',monospace;font-size:13px">sd_happy_path</a><div style="font-weight:400;color:#71717A;font-size:12px;margin-top:2px">login → add → checkout</div></th>
+            <td>saucedemo</td><td><span style="font-family:'JetBrains Mono',monospace;font-size:12px;background:#F1F1EF;padding:2px 6px;border-radius:4px">web</span></td><td>6</td>
+            <td><span style="color:#166534;font-weight:500">✓ Valid</span></td>
+            <td><a href="Run.dc.html" style="color:#B42318;font-weight:600">✕ Failed</a> <span style="color:#71717A">· 12 min ago</span></td>
+          </tr>
+          <tr>
+            <th scope="row" style="font-weight:500"><a href="Flow.dc.html" style="font-family:'JetBrains Mono',monospace;font-size:13px">sd_multi_product</a><div style="font-weight:400;color:#71717A;font-size:12px;margin-top:2px">three products, sort, checkout</div></th>
+            <td>saucedemo</td><td><span style="font-family:'JetBrains Mono',monospace;font-size:12px;background:#F1F1EF;padding:2px 6px;border-radius:4px">web</span></td><td>9</td>
+            <td><span style="color:#166534;font-weight:500">✓ Valid</span></td>
+            <td><span style="color:#166534;font-weight:600">✓ Passed</span> <span style="color:#71717A">· 1 h ago</span></td>
+          </tr>
+          <tr>
+            <th scope="row" style="font-weight:500"><a href="Flow.dc.html" style="font-family:'JetBrains Mono',monospace;font-size:13px">sd_heal_test</a><div style="font-weight:400;color:#71717A;font-size:12px;margin-top:2px">three broken selectors, healed</div></th>
+            <td>saucedemo</td><td><span style="font-family:'JetBrains Mono',monospace;font-size:12px;background:#F1F1EF;padding:2px 6px;border-radius:4px">web</span></td><td>6</td>
+            <td><span style="color:#166534;font-weight:500">✓ Valid</span></td>
+            <td><span style="color:#1D4ED8;font-weight:600">✓ Healed 3</span> <span style="color:#71717A">· yesterday</span></td>
+          </tr>
+          <tr>
+            <th scope="row" style="font-weight:500"><a href="Flow.dc.html" style="font-family:'JetBrains Mono',monospace;font-size:13px">db_web_mixed</a><div style="font-weight:400;color:#71717A;font-size:12px;margin-top:2px">browser + SQLite, one context</div></th>
+            <td>db</td><td><span style="font-family:'JetBrains Mono',monospace;font-size:12px;background:#F1F1EF;padding:2px 6px;border-radius:4px">db</span> <span style="font-family:'JetBrains Mono',monospace;font-size:12px;background:#F1F1EF;padding:2px 6px;border-radius:4px">web</span></td><td>8</td>
+            <td><span style="color:#166534;font-weight:500">✓ Valid</span></td>
+            <td><span style="color:#166534;font-weight:600">✓ Passed</span> <span style="color:#71717A">· 2 days ago</span></td>
+          </tr>
+          <tr>
+            <th scope="row" style="font-weight:500"><a href="Flow.dc.html" style="font-family:'JetBrains Mono',monospace;font-size:13px">http_smoke</a><div style="font-weight:400;color:#71717A;font-size:12px;margin-top:2px">todo API, no browser</div></th>
+            <td>http</td><td><span style="font-family:'JetBrains Mono',monospace;font-size:12px;background:#F1F1EF;padding:2px 6px;border-radius:4px">http</span></td><td>16</td>
+            <td><span style="color:#92400E;font-weight:500">◐ Valid · base URL unset</span></td>
+            <td><span style="color:#71717A">Never run</span></td>
+          </tr>
+          <tr>
+            <th scope="row" style="font-weight:500"><a href="Flow.dc.html" style="font-family:'JetBrains Mono',monospace;font-size:13px">ol_search_and_add</a><div style="font-weight:400;color:#71717A;font-size:12px;margin-top:2px">search, collect, add to shelf</div></th>
+            <td>openlibrary</td><td><span style="font-family:'JetBrains Mono',monospace;font-size:12px;background:#F1F1EF;padding:2px 6px;border-radius:4px">web</span></td><td>7</td>
+            <td><span style="color:#166534;font-weight:500">✓ Valid</span></td>
+            <td><span style="color:#166534;font-weight:600">✓ Passed</span> <span style="color:#71717A">· 3 days ago</span></td>
+          </tr>
+          <tr>
+            <th scope="row" style="font-weight:500"><a href="Flow.dc.html" style="font-family:'JetBrains Mono',monospace;font-size:13px">pathly_wizard_smoke</a><div style="font-weight:400;color:#71717A;font-size:12px;margin-top:2px">Electron over CDP</div></th>
+            <td>pathly</td><td><span style="font-family:'JetBrains Mono',monospace;font-size:12px;background:#F1F1EF;padding:2px 6px;border-radius:4px">web</span></td><td>10</td>
+            <td><span style="color:#92400E;font-weight:500">◐ Valid · CDP port not set</span></td>
+            <td><span style="color:#71717A">Never run</span></td>
+          </tr>
+          <tr>
+            <th scope="row" style="font-weight:500"><a href="Flow.dc.html" style="font-family:'JetBrains Mono',monospace;font-size:13px">agent_wishlist_check</a><div style="font-weight:400;color:#71717A;font-size:12px;margin-top:2px">saved by Claude over MCP · 20 min ago</div></th>
+            <td>saucedemo</td><td><span style="font-family:'JetBrains Mono',monospace;font-size:12px;background:#F1F1EF;padding:2px 6px;border-radius:4px">web</span></td><td>5</td>
+            <td><span style="color:#B42318;font-weight:500">✕ 1 issue</span></td>
+            <td><span style="color:#71717A">Never run</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin:0;color:#71717A;font-size:13px">◐ means the flow is valid but a domain it uses is not ready on this machine. The Run button explains what is missing instead of failing mid-run.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

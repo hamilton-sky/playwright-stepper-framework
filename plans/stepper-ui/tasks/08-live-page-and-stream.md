@@ -1,0 +1,92 @@
+# Start runs from the page and stream their steps live
+
+Type: task
+Status: open
+Blocked by: 06, 07
+Test first: yes
+Level: 3
+Story: runs
+Acceptance: python3 -m pytest plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py -q
+Touches: stepper/ui/app.py, stepper/ui/templates/, stepper/ui/static/, stepper/tests/unit/test_ui_live.py
+
+Wire ticket 07's `RunQueue` into the app: the routes that start and stop runs, the
+background task that ticks the queue, the live stream and the Live page
+(`plans/stepper-ui/design/mockups/Live_run.html`). These routes start code on the
+machine, so they are level 3; `LocalOnly` (ticket 04) already guards them, and this ticket
+adds the checks on their input.
+
+**App** — `create_app` makes `RunQueue(stepper_root=stepper_root)` when `queue` is None.
+Its lifespan starts one task that calls `queue.tick()` in a worker thread every 0.25 s,
+and calls `queue.shutdown()` on exit.
+
+**Routes**
+- `POST /runs`: form field `flow`, repeated, 1 to 20 values → `queue.submit(names)` → 303 to
+  `/live`. No `flow`, more than 20, or a name `submit` refuses → 400 error page. `QueueFull`
+  → 429 error page. A well-formed name with no such workflow is queued and ends
+  `not_started` with `start_run`'s "no workflow named" error.
+- `POST /jobs/{job_id}/stop` → `queue.stop()` → 303 to `/live`; False → 404 error page.
+- `GET /live`: every job from `queue.snapshot()`, each a `<section data-job="<job_id>"
+  data-state="<job state>">` with the flow (mono), a state badge, the latest screenshot, a
+  live log panel, a Stop form for a queued or running job, and a link to `/runs/<run_id>`
+  once it has one. Its steps are an `<ol>` of `<li data-step="<num>" data-state="...">`,
+  one per top-level step of the flow (`agent_api.read_flow(flow)["flow"]["steps"]`, with
+  their descriptions): a step with a row in `read_run` has that row's status; in a running
+  job the first step without a row is `running`; every other step without a row is
+  `waiting`. This is the observable contract in spec.md § Stories, Story 4; keep the
+  attribute names exactly. No jobs → an empty state linking to Flows.
+- `GET /live/stream`: `StreamingResponse`, `media_type="text/event-stream"`,
+  `Cache-Control: no-cache`. Frame each event as `event: <name>\ndata: <json>\n\n`. First
+  one `state` event with every job and every step so far. Then every 0.5 s: a `job` event
+  when a job's state or run id changes, a `step` event per step not sent yet, a `log` event
+  with new log lines. A `: ping` comment every 15 s. When `queue.active()` is False and
+  every final state has been sent, send `end` and return. Steps, log lines and the latest
+  screenshot come only from `agent_api.read_run(run_id, log_lines=50)` (ticket 02's
+  `progress.jsonl` fallback). The step count comes from `agent_api.read_flow(flow)`.
+  Call both in the threadpool.
+
+**Page script** — the new `stepper/ui/static/live.js` (new) opens an `EventSource` on
+`/live/stream`, updates the page per event, de-duplicates steps by `(job_id, num)` (a
+reconnect re-sends the full state), and calls `close()` on `end`, since `EventSource`
+otherwise reconnects for ever (map.md § Decisions so far, MDN). It moves each
+`<li data-state>` by the same rule the server renders with. Announce a run's end in an `aria-live="polite"` region. The Live nav link
+shows the number of active jobs.
+
+Tests go in the new `stepper/tests/unit/test_ui_live.py` (new), `with TestClient(app)` so
+the lifespan runs, `STEPPER_HOME` pointed at an `init_project` folder.
+
+## Not in this ticket
+
+- The command that serves the app, `--max-parallel`, Quit: ticket 09.
+- Variables or env for a run from the page: not in scope (spec.md § Scope).
+
+## Done when
+
+- `python3 -m pytest stepper/tests/unit/test_ui_live.py -q` passes, showing that
+  `POST /runs` with `flow=db_smoke&flow=noop_smoke` (cookie and `Origin` set) is 303 to
+  `/live`, and reading `/live/stream` to its `end` event yields `step` events for both
+  runs: every step of each run's final `read_run`, each run ending `passed`.
+- In the same file: `GET /live` with a fake queue whose `snapshot()` names a running
+  `noop_smoke` job and a run folder holding one `progress.jsonl` line renders
+  `data-step="1" data-state="passed"`, `data-step="2" data-state="running"` and
+  `data-step="3" data-state="waiting"`.
+- In the same file: `GET /live` with the cookie is 200; `POST /runs` with no flow, with
+  `flow=../x`, or with 21 flows is 400; with a full queue (a `RunQueue` whose
+  `max_queued` is 1 and a fake start) 429; `POST /jobs/nope/stop` is 404.
+- In the same file: without the cookie, `GET /live`, `GET /live/stream` and `POST /runs` are
+  403; `POST /runs` with the cookie and `Origin: http://evil.example` is 403 and queues
+  nothing; with a foreign Host, 400.
+- `pyrepnix check` exits 0 and prints `0 new` (every severity counts).
+
+```check
+$ python3 -m pytest stepper/tests/unit/test_ui_live.py -q
+prints passed
+$ pyrepnix --no-color check
+prints 0 new
+```
+
+## Reference
+
+- spec.md § Stories, Story 4; § Interfaces (routes, stream events, "A job")
+- `plans/stepper-ui/design/mockups/Live_run.html`, `plans/stepper-ui/design/live.html` (read-only)
+
+## Answer

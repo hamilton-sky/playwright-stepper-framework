@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sd_happy_path · running · Stepper</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-flows" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a2 2 0 0 0 2 2H14"/></symbol><symbol id="i-reports" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.3-7.2a.8.8 0 0 0 0-1.4L8.2 4.1a.8.8 0 0 0-1.2.7z"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/></symbol><symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></symbol><symbol id="i-heal" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4.2 2.8 17.5A2 2 0 0 0 4.5 20.5h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/></symbol><symbol id="i-alert-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.75"/><path d="m21 16-5-5-9 9"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol><symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-maximize" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></symbol><symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol><symbol id="i-file-code" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M10 12l-2 2 2 2M14 12l2 2-2 2"/></symbol><symbol id="i-steps" viewBox="0 0 24 24"><path d="M4 19h5v-5h5V9h6"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></symbol></svg>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="flows.html"><img src="./favicon.svg" alt="" width="24" height="24"><span>Stepper</span></a>
+    <nav class="nav" aria-label="Main"><a href="flows.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-flows"/></svg>Flows<span class="count">32</span></a><a href="reports.html"><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg>Reports<span class="count">48</span></a></nav>
+    <div class="sidebar-foot">
+      <div class="server" title="Served on 127.0.0.1 only — nothing outside this machine can reach it">
+        <span class="dot" aria-hidden="true"></span>
+        <span><code>127.0.0.1:8765</code> <span class="where">· local only</span></span>
+      </div>
+      <form method="post" action="/quit">
+        <button class="btn btn--sm btn--ghost btn--block" type="submit" aria-label="Quit server"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="label">Quit server</span></button>
+      </form>
+    </div>
+  </aside>
+  <main class="main" id="main">
+    <div class="content">
+
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="flows.html">Flows</a><svg class="icon icon--sm" aria-hidden="true"><use href="#i-chevron"/></svg><span aria-current="page">sd_happy_path · live</span></nav>
+
+<header class="page-head">
+  <div>
+    <div class="title-row"><span id="run-badge"><span class="badge badge--running badge--lg"><svg class="icon spin" aria-hidden="true"><use href="#i-loader"/></svg>Running</span></span><h1 class="mono">sd_happy_path</h1></div>
+    <div class="meta">
+      <span><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Started 15:41:02</span>
+      <span><svg class="icon" aria-hidden="true"><use href="#i-steps"/></svg><span id="elapsed">4.6 s</span> elapsed</span>
+      <span><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>web · chromium headless</span>
+    </div>
+  </div>
+  <div class="actions">
+    <form method="post" action="/runs/current/stop" id="stop-form"><button class="btn btn--danger" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Stop run</button></form>
+  </div>
+</header>
+
+<div class="done-bar" id="done-bar" role="status">
+  <span id="done-badge"></span><span id="done-text" class="muted"></span>
+  <div class="actions"><a class="btn" href="flows.html">Back to flows</a><a class="btn btn--primary" href="run.html"><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg>Open report</a></div>
+</div>
+
+<div class="grid-live">
+  <section class="panel" aria-labelledby="live-steps-title">
+    <div class="panel-head" style="display:block">
+      <div class="progress-row"><h2 id="live-steps-title">Steps</h2><span id="progress-text" class="num">2 of 6 done</span></div>
+      <div class="progress" id="progress" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="6" aria-valuenow="2"><span style="width:33.3%"></span></div>
+    </div>
+    <ol class="steplist" id="steplist" aria-live="polite"><li data-status="passed" data-step="1"><span class="n">1</span><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+<div class="body"><div class="action">sd_login</div><div class="desc">Log in with standard_user credentials</div></div>
+<div class="right"><span class="dur">2.1 s</span><span class="word">Passed</span></div></li><li data-status="passed" data-step="2"><span class="n">2</span><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+<div class="body"><div class="action">sd_add_to_cart</div><div class="desc">Add &#x27;Sauce Labs Backpack&#x27; to the cart</div></div>
+<div class="right"><span class="dur">1.4 s</span><span class="word">Passed</span></div></li><li data-status="running" data-step="3"><span class="n">3</span><span class="ic"><svg class="icon spin" aria-hidden="true"><use href="#i-loader"/></svg></span>
+<div class="body"><div class="action">sd_view_cart</div><div class="desc">Navigate to cart — verify 1 item is present</div></div>
+<div class="right"><span class="dur">0.6 s</span><span class="word">Running</span></div></li><li data-status="waiting" data-step="4"><span class="n">4</span><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-circle"/></svg></span>
+<div class="body"><div class="action">screenshot</div><div class="desc">Capture cart contents before checkout</div></div>
+<div class="right"><span class="dur"></span><span class="word">Waiting</span></div></li><li data-status="waiting" data-step="5"><span class="n">5</span><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-circle"/></svg></span>
+<div class="body"><div class="action">sd_checkout</div><div class="desc">Complete checkout with shipping info → verify order confirmation</div></div>
+<div class="right"><span class="dur"></span><span class="word">Waiting</span></div></li><li data-status="waiting" data-step="6"><span class="n">6</span><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-circle"/></svg></span>
+<div class="body"><div class="action">screenshot</div><div class="desc">Capture order confirmation screen</div></div>
+<div class="right"><span class="dur"></span><span class="word">Waiting</span></div></li></ol>
+  </section>
+
+  <div class="stack">
+    <section class="panel" aria-labelledby="latest-title">
+      <div class="panel-head"><h2 id="latest-title">Latest screenshot</h2><span class="subtle" id="latest-cap" style="font-size:var(--fs-sm)">after step 2</span></div>
+      <div class="panel-body">
+        <a class="shot" href="./shots/after_add_to_cart.svg" id="latest-link"><img id="latest-img" src="./shots/after_add_to_cart.svg" alt="Latest screenshot: inventory with the backpack in the cart"></a>
+        <div class="shot-cap"><span class="name" id="latest-name">after_add_to_cart.png</span></div>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="live-log-title">
+      <div class="panel-head"><h2 id="live-log-title">Live log</h2><span class="subtle" style="font-size:var(--fs-sm)">logs/run.log</span></div>
+      <pre class="log" id="log" tabindex="0" aria-label="Live log" style="min-height:220px"><span class="ln"><span class="t">15:41:02</span> <span class="">INFO </span> run sd_happy_path · web · chromium headless</span><span class="ln"><span class="t">15:41:04</span> <span class="">INFO </span> [1] sd_login <span class="ok">✓</span> 2.1s</span><span class="ln"><span class="t">15:41:05</span> <span class="">INFO </span> [2] sd_add_to_cart <span class="ok">✓</span> 1.4s → after_add_to_cart.png</span><span class="ln"><span class="t">15:41:05</span> <span class="">INFO </span> [3] sd_view_cart …</span><span class="cursor" aria-hidden="true"></span></pre>
+    </section>
+  </div>
+</div>
+
+    </div>
+  </main>
+</div>
+
+<script>
+/* Preview only: fakes the runner so the page can be looked at. In the real
+   template this is replaced by polling /runs/<id>/events (or SSE) and calling
+   setStep(n, status, duration). Add #static to the URL to freeze it. */
+(function () {
+  if (location.hash === '#static') return;
+  var ICON = { passed: 'check', failed: 'x', running: 'loader', waiting: 'circle', skipped: 'minus' };
+  var WORD = { passed: 'Passed', failed: 'Failed', running: 'Running', waiting: 'Waiting', skipped: 'Skipped' };
+  var total = 6, done = 2, t0 = Date.now() - 4600, clock = Date.UTC(2026, 11, 14, 15, 41, 6);
+  function setStep(n, st, dur) {
+    var li = document.querySelector('[data-step="' + n + '"]');
+    li.dataset.status = st;
+    li.querySelector('.ic').innerHTML = '<svg class="icon' + (st === 'running' ? ' spin' : '') + '" aria-hidden="true"><use href="#i-' + ICON[st] + '"/></svg>';
+    li.querySelector('.word').textContent = WORD[st];
+    li.querySelector('.dur').textContent = dur || '';
+  }
+  function log(msg, cls) {
+    var el = document.getElementById('log'), c = el.querySelector('.cursor');
+    var t = new Date(clock + (Date.now() - t0 - 4600)).toISOString().slice(11, 19);
+    var s = document.createElement('span'); s.className = 'ln';
+    s.innerHTML = '<span class="t">' + t + '</span> <span class="' + (cls || '') + '">' + (cls ? 'ERROR' : 'INFO ') + '</span> ' + msg;
+    el.insertBefore(s, c); el.scrollTop = el.scrollHeight;
+  }
+  function progress() {
+    var p = document.getElementById('progress');
+    p.setAttribute('aria-valuenow', done); p.firstElementChild.style.width = (done / total * 100) + '%';
+    document.getElementById('progress-text').textContent = done + ' of ' + total + ' done';
+  }
+  function shot(name, cap, src) {
+    document.getElementById('latest-img').src = src; document.getElementById('latest-link').href = src;
+    document.getElementById('latest-name').textContent = name; document.getElementById('latest-cap').textContent = cap;
+  }
+  var plan = [
+    [1600, function () { setStep(3, 'passed', '0.9 s'); done++; progress(); log('[3] sd_view_cart <span class="ok">✓</span> 0.9s'); setStep(4, 'running'); }],
+    [900,  function () { setStep(4, 'passed', '0.3 s'); done++; progress(); log('[4] screenshot → happy_path_cart.png'); shot('happy_path_cart.png', 'after step 4', './shots/happy_path_cart.svg'); setStep(5, 'running'); }],
+    [2600, function () { setStep(5, 'passed', '6.8 s'); done++; progress(); log('[5] sd_checkout <span class="ok">✓</span> 6.8s'); setStep(6, 'running'); }],
+    [900,  function () { setStep(6, 'passed', '0.3 s'); done++; progress(); log('[6] screenshot → happy_path_confirm.png'); finish(); }]
+  ];
+  function finish() {
+    clearInterval(timer);
+    document.getElementById('progress').classList.add('is-passed');
+    document.getElementById('run-badge').innerHTML = '<span class="badge badge--passed badge--lg"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Passed</span>';
+    document.getElementById('stop-form').hidden = true;
+    document.getElementById('done-badge').innerHTML = '';
+    document.getElementById('done-text').innerHTML = '<strong style="color:var(--text)">Run finished.</strong> 6 passed · 0 failed · ' + document.getElementById('elapsed').textContent;
+    document.getElementById('done-bar').classList.add('is-shown');
+    var c = document.querySelector('#log .cursor'); if (c) c.remove();
+    log('report → reports/2026-12-14_15-41-02_sd_happy_path_001/');
+  }
+  var timer = setInterval(function () { document.getElementById('elapsed').textContent = ((Date.now() - t0) / 1000).toFixed(1) + ' s'; }, 100);
+  var i = 0; (function next() { if (i >= plan.length) return; var p = plan[i++]; setTimeout(function () { p[1](); next(); }, p[0]); })();
+})();
+</script>
+</body>
+</html>
