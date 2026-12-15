@@ -1,7 +1,7 @@
 # Install a "Stepper" app launcher with icon B on macOS, Linux and Windows
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 09
 Test first: yes
 Level: 3
@@ -143,3 +143,41 @@ the build changed paths outside the ticket's `Touches:` line (stepper/ui/launche
 **Review fixes**: round 1 skipifs removed earlier. Round 2 (footprint): the stub test in `test_ui_server.py` had to go; the repaired plan now lists that file in `Touches:`, so it is no longer an extra file.
 
 **For later tickets**: none.
+
+## Review findings (round 1, pair review)
+
+Range reviewed: d0f24b2..84f9095 (END = HEAD, nothing later skipped). I did not read any ## Answer. Inputs probed as a hostile caller: workdir (cwd or find_project), python path (sys.executable), HOME, XDG_DATA_HOME, APPDATA, and the pre-existing target files. My probe left two temp dirs under /tmp; the repo was not touched.
+
+QUALITY
+1. major stepper/ui/launcher.py:93 (_ps) and the WorkingDirectory/python lines: PowerShell treats the curly single quotes U+2018, U+2019, U+201A and U+201B as quote characters, so doubling only ASCII `'` does not keep a string closed. I ran build_launcher("Windows", ..., workdir="C:\a’; calc; ‘b") and it wrote `$link.WorkingDirectory = 'C:\a’; calc; ‘b'`, which PowerShell reads as a closed string, then `calc`, then a new string. A folder named by the attacker (a cloned repo) runs code under -ExecutionPolicy Bypass when the user installs from it. The same applies to a plain folder like "John’s project", which just breaks the install. Also the .ps1 is written as BOM-less UTF-8, which Windows PowerShell 5.1 reads as ANSI, so any non-ASCII path is mangled. Double every one of the four quote characters in _ps, and write the script with a UTF-8 BOM (encoding="utf-8-sig"). Add a test with a curly quote in workdir. (rule: no rule - general correctness / the ticket's "single quotes doubled in every PowerShell string")
+2. major stepper/ui/launcher.py:75-77 (Linux entry): workdir and python are written raw into `Path=` and `Icon=`, and a newline in a value is not escaped. Probe: workdir "/tmp/x\nExec=/bin/evil" produced a second `Exec=/bin/evil` line in stepper.desktop. A directory name with a newline can therefore add or override keys, including Exec. _exec_arg quotes a newline but does not escape it, so python is also affected. Escape values by the desktop-entry string rules (\\, \n, \t, \r) for Path and Icon, and for newline/CR inside Exec arguments, or refuse an install when a control character is present. Add a test. (no rule - general correctness / injection into a generated file)
+3. minor stepper/ui/launcher.py:208-215 (Linux uninstall): when stepper.desktop is absent it still unlinks `$XDG_DATA_HOME/stepper/icon-1024.png` and rmdirs the folder. Install also overwrites that PNG without checking it, so a file the user keeps there is clobbered or deleted. The ticket says it must touch only what it made. Only remove the icon when the entry was ours (or the icon matches the shipped PNG), and do not overwrite an existing, different icon. (no rule - ticket's "touch only what it made")
+4. minor stepper/ui/launcher.py:228-239 (Windows): the "ours" test is the existence of install-shortcut.ps1, and install writes that script before it checks that powershell exists. A failed install therefore leaves the marker, and a later uninstall deletes whatever `Stepper.lnk` is there, including a user's own. Look up powershell before building, and consider checking the .lnk target or the ps1 contents. (no rule - general correctness)
+5. minor stepper/ui/launcher.py:149-152, 190-192 (macOS): shutil.rmtree(app, ignore_errors=True) hides a failed removal and goes on to write into the old bundle. If ~/Applications/Stepper.app is a symlink, install silently writes through it and uninstall raises a traceback from rmtree instead of exiting 1. Check is_symlink() and refuse, or report an rmtree error as exit 1. (rule: docs/statuses-and-exit-codes.md: a step that could not do its job reports failed, never a silent pass)
+6. minor stepper/tests/unit/test_ui_launcher.py: only the Linux install/uninstall and refuse paths run. The macOS and Windows ownership checks (_mac_ours, the lnk check) and the Darwin/Windows refuse paths have no test, nor does a relative APPDATA (it would write relative to cwd; _windows_dirs should require an absolute path as _data_home does). Add refuse-path tests for both, using tmp_path and monkeypatching platform.system. (no rule)
+
+Checked and fine: the subprocess import and each call carry their nosec line with a reason; the icons are covered by the existing package-data globs; the removed stub test is replaced by test_the_cli_flags_run_the_launcher; the Darwin script uses shlex.quote; a relative XDG_DATA_HOME is ignored; the plist is built with plistlib. The 7 unit tests pass.
+
+STATUS: fail
+EVIDENCE: python3 -m pytest stepper/tests/unit/test_ui_launcher.py -q printed "7 passed in 0.05s"; a python probe of build_launcher printed a stepper.desktop with a second `Exec=/bin/evil` line for a newline in workdir, and a .ps1 line `$link.WorkingDirectory = 'C:\a’; calc; ‘b'` for curly quotes in workdir.
+REVIEW: FAIL
+
+SPEC
+- Done when 1 (Darwin: plist five keys, executable MacOS/Stepper naming python, `-m stepper ui --open`, workdir): MET - python3 -m pytest stepper/tests/unit/test_ui_launcher.py -q printed "7 passed"; test_darwin_bundle asserts all of it.
+- Done when 2 (Linux .desktop keys, absolute Icon, quoted space and $; Windows .ps1 pythonw.exe, args, ico ,0, doubled '): MET - same run, 7 passed; test_linux_desktop_entry_quotes_a_space_and_a_dollar and test_windows_script cover it.
+- Done when 3 (icon 1024 RGBA, ico 16/32/48/256, Linux install then uninstall leaves home as was, foreign stepper.desktop untouched): MET - same run; PIL printed (1024, 1024) RGBA corner (0, 0, 0, 0) and ico sizes {16, 32, 48, 256}; the install/uninstall and foreign-file tests pass.
+- Done when 4 (pyrepnix check exits 0, 0 new, nosec on subprocess import and sips/iconutil/powershell calls): MET - `pyrepnix --no-color check` printed "healthy - 60 findings (0 new, 60 in baseline, 3 resolved)", exit=0; launcher.py carries `# nosec B404` on the import and `# nosec B603,B607 - <reason>` on all three subprocess.run lines.
+- scope: OK - range d0f24b2..84f9095 (END = newest commit touching the ticket, which is HEAD) changes launcher.py, the two icons, test_ui_launcher.py, cli.py and test_ui_server.py, all named in Touches (test_ui_server.py is now listed there, so the round-2 footprint finding no longer applies); plus plans/stepper-ui/map.md and learnings.md, which are plan bookkeeping, not code. Nothing else changed. No later commits are excluded.
+- test first: OK - a023d6b added test_ui_launcher.py alone, before the production code; its tests import stepper.ui.launcher, which did not exist, so they fail without the change.
+
+Notes (no blocking finding):
+- The removed test_the_launcher_flags_are_not_available_yet pinned the placeholder this ticket replaces; test_the_cli_flags_run_the_launcher replaces it with Linux patched and HOME/XDG_DATA_HOME in tmp_path, so it does not touch the real home. No test skips. (no rule)
+- Windows ownership check is "install-shortcut.ps1 present in %APPDATA%\Stepper", which matches the ticket's "the .lnk name in its own folder" closely enough; macOS and Linux checks follow the ticket exactly. (no rule)
+- The macOS and Windows install/uninstall paths, and the sips/iconutil/powershell calls, cannot run on this Linux host; only build_launcher output for them is tested, as the ticket specifies.
+- The reviewer's prompt held no Answer text; the ticket was read at 271c9be with the Answer cut off. The ticket's own "Review findings" sections for rounds 1 and 2 were read; both are addressed in the code at HEAD.
+
+LEVEL: 3
+
+STATUS: done
+EVIDENCE: python3 -m pytest stepper/tests/unit/test_ui_launcher.py -q printed "7 passed in 0.06s"; pyrepnix --no-color check printed "0 new, 60 in baseline" and exited 0.
+REVIEW: PASS
