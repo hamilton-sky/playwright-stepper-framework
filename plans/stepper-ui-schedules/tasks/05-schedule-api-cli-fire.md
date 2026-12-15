@@ -173,3 +173,11 @@ FAILED plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_th
 FAILED plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py::test_list_prints_one_line_per_schedule
 FAILED plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py::test_windows_task_is_registered_from_xml_and_a_cmd_wrapper
 4 failed, 31 passed in 11.84s
+
+## Ask: po
+
+Four acceptance tests in `plans/stepper-ui-schedules/acceptance/test_story_1_schedule_flows_from_the_cli.py` fail, and none can be fixed inside this ticket's Touches. I changed nothing in the code this round.
+
+1. `test_add_daily_prints_id_next_run_and_job` and `test_list_prints_one_line_per_schedule` (lines 38 and 168): `DATE_TIME = r"\d{4}-\d{2}-\d{2} {t}"` is used with `.format(t=...)`. The `{4}` and `{2}` are read as format fields, so it raises `IndexError: Replacement index 4 out of range` before any output is checked. spec.md § Happy path (the printed line `next 2026-12-16 09:00`) says nothing that needs this. The test is broken. Option: double the braces in the regex.
+2. `test_windows_task_is_registered_from_xml_and_a_cmd_wrapper` (line 355): the fake `schtasks` logs argv with `echo "$@"` under `/bin/sh` (dash), which expands `\5` in `\Stepper\5fab5ec2` as an octal escape when the random id starts with a digit. The test passes or fails by id (it passed in one of my two runs). spec.md says `id` matches `^[0-9a-f]{8}$`, so a leading digit is valid. The test is flaky by construction. Option: the fake logs with `printf '%s\n' "$@"`.
+3. `test_cron_line_runs_fire_in_the_project_and_logs_to_the_schedule_log` (line 57) is right: spec.md § Happy path line 194 shows `cd '<project>' && STEPPER_HOME='<project>'`, always quoted. Ticket 04's `os_jobs._line` uses `shlex.quote`, which leaves a safe path bare. The fix is in `stepper/schedules/os_jobs.py` (not in Touches) and it flips two existing unit tests in `test_schedule_os_jobs.py` (`test_cron_daily_weekly_every`, `test_cron_checkout_sets_pythonpath`, which pin `cd ` unquoted). That is two files outside Touches, so I did not do it (I tried it and reverted). Option: a follow-up ticket for ticket 04's files that always single-quotes the cron line's paths, or widen this ticket's Touches to `stepper/schedules/os_jobs.py` and `stepper/tests/unit/test_schedule_os_jobs.py`.
