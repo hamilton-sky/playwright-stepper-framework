@@ -7,3 +7,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 (02) flock is per open file, so is_held works inside one process too; a new helper placed above `_tee_logs_to_run_file` must not take its `@contextmanager` decorator.
 (03) Threads in one process exclude each other through run_lock.hold_waiting (flock per open file), so a thread test of `edit` is a real lock test; `require_project()` returns None in a source checkout, so wrap it for NoProject.
 (04) Fake crontab/launchctl/schtasks for tests are python scripts with a sys.executable shebang first on PATH, recording argv+stdin to FAKE_DIR; see test_schedule_os_jobs.py.
+(05) A test of `stepper.cli.run_cli` can pass `SimpleNamespace(load_env=lambda: None)` as the pipeline; unit test files cannot import each other (no package), so copy fakes. Acceptance story 1 has 3 failures from its own regex/echo/quoting, not from the code.

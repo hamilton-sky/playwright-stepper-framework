@@ -89,7 +89,7 @@ def test_add_writes_the_file_and_the_crontab_line(env):
     (dict(flows=["not_a_flow"]), "no workflow named 'not_a_flow'"),
     (dict(at="25:00"), "25:00"),
     (dict(kind="weekly", days=["mon", "funday"]), "funday"),
-    (dict(kind="every", every_hours=5), "--every must be one of 1, 2, 3, 4, 6, 8, 12"),
+    (dict(kind="every", every_hours=5), "every_hours must be one of 1, 2, 3, 4, 6, 8, 12"),
 ])
 def test_a_refusal_writes_nothing(env, kwargs, text):
     args = {"flows": ["db_smoke"], "kind": "daily", "at": "09:00"}

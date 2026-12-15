@@ -969,3 +969,200 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
         report["error"] = f"stopped after {timeout_s}s; the report holds the steps that ran"
         report["output_tail"] = tail
     return report
+
+
+# ── schedules ─────────────────────────────────────────────────────────────────
+#
+# A schedule is a saved list of flows, a time rule and an OS job that runs them
+# (stepper/schedules/). These join the store (schedules.json) and the OS job
+# backends. A refusal is an `error` in the answer, never a raise; and nothing
+# half-made remains: add removes its entry when the job cannot be installed,
+# remove keeps its entry when the job cannot be removed.
+
+def _schedule_answer(flag: str, ok: bool, do) -> dict:
+    """Run `do(project)`, turning every refusal into {flag: False, "error": ...}."""
+    from stepper.bootstrap.project import NoProject
+    from stepper.schedules import fire, os_jobs, store
+    try:
+        return do(fire.project_folder())
+    except (NoProject, store.ScheduleFileError, os_jobs.JobError) as exc:
+        return {flag: ok, "error": str(exc)}
+
+
+def _schedule_row(entry: dict, project) -> dict:
+    from datetime import datetime
+    from stepper.schedules import fire, store
+    when = store.next_run(entry, datetime.now())
+    return {**entry, "paused": bool(entry.get("paused")),
+            "next_run": when.isoformat(timespec="seconds") if when else None,
+            "last": store.read_last(project, entry["id"]),
+            "job": fire.job_info(entry, project)}
+
+
+def _schedule_entry(schedule_id, flows, kind, at, days, every_hours, label, paused) -> dict:
+    from stepper.schedules import store
+    entry = {"id": schedule_id, "kind": kind}
+    if at is not None:
+        entry["at"] = at
+    if days is not None:
+        if isinstance(days, (list, tuple)) and all(d in store.DAYS for d in days):
+            days = sorted(set(days), key=store.DAYS.index)
+        entry["days"] = days
+    if every_hours is not None:
+        entry["every_hours"] = every_hours
+    entry["flows"] = list(flows) if isinstance(flows, (list, tuple)) else flows
+    if label is not None:
+        entry["label"] = label
+    entry["paused"] = paused
+    return entry
+
+
+def _schedule_refusal(entry: dict, root: Path) -> dict | None:
+    """Why `entry` cannot be saved: the store's rule, then each flow resolving."""
+    from stepper.schedules import store
+    problem = store.validate(entry)
+    if problem:
+        return {"error": problem}
+    for name in entry["flows"]:
+        _, err = _find_flow(name, root)
+        if err:
+            return err
+    return None
+
+
+def _find_schedule(project, schedule_id) -> dict | None:
+    from stepper.schedules import store
+    return next((e for e in store.load(project) if e["id"] == schedule_id), None)
+
+
+def list_schedules(*, stepper_root: Path | None = None) -> dict:
+    """Every schedule with its next run, last result and OS job."""
+    from stepper.schedules import store
+
+    def do(project):
+        path = str(store.schedules_path(project))
+        return {"schedules": [_schedule_row(e, project) for e in store.load(project)],
+                "path": path}
+    return _schedule_answer("schedules", [], do)
+
+
+def add_schedule(flows, kind, *, at=None, days=None, every_hours=None, label=None,
+                 stepper_root: Path | None = None) -> dict:
+    """Save a schedule, then install its OS job; if that fails the entry is removed again."""
+    from stepper.schedules import os_jobs, store
+    root = stepper_root or _STEPPER_ROOT
+
+    def do(project):
+        entry = _schedule_entry("00000000", flows, kind, at, days, every_hours, label, False)
+        refused = _schedule_refusal(entry, root)
+        if refused:
+            return {"added": False, **refused}
+        made = {}
+
+        def append(entries):
+            made.update(entry, id=store.new_id(entries))
+            return [*entries, dict(made)]
+        store.edit(project, append)
+        try:
+            os_jobs.backend_for().install(made, project)
+        except os_jobs.JobError as exc:
+            try:
+                store.edit(project, lambda es: [e for e in es if e["id"] != made["id"]])
+            except store.ScheduleFileError as again:
+                return {"added": False, "error": f"{exc}; the entry {made['id']} could not "
+                                                 f"be removed again: {again}"}
+            return {"added": False, "error": str(exc)}
+        return {"added": True, "schedule": _schedule_row(made, project)}
+    return _schedule_answer("added", False, do)
+
+
+def update_schedule(schedule_id, flows, kind, *, at=None, days=None, every_hours=None,
+                    label=None, stepper_root: Path | None = None) -> dict:
+    """Replace a schedule and its OS job (only when it is not paused). Keeps `paused`."""
+    from stepper.schedules import os_jobs, store
+    root = stepper_root or _STEPPER_ROOT
+
+    def do(project):
+        old = _find_schedule(project, schedule_id)
+        if old is None:
+            return {"updated": False, "error": f"no schedule '{schedule_id}'"}
+        entry = _schedule_entry(schedule_id, flows, kind, at, days, every_hours, label,
+                                bool(old.get("paused")))
+        refused = _schedule_refusal(entry, root)
+        if refused:
+            return {"updated": False, **refused}
+        store.edit(project, lambda es: [entry if e["id"] == schedule_id else e for e in es])
+        if not entry["paused"]:
+            try:
+                os_jobs.backend_for().install(entry, project)
+            except os_jobs.JobError as exc:
+                store.edit(project, lambda es: [old if e["id"] == schedule_id else e for e in es])
+                return {"updated": False, "error": str(exc)}
+        return {"updated": True, "schedule": _schedule_row(entry, project)}
+    return _schedule_answer("updated", False, do)
+
+
+def remove_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
+    """Remove the OS job, then the entry and its last result; keep the log."""
+    from stepper.schedules import os_jobs, store
+
+    def do(project):
+        entry = _find_schedule(project, schedule_id)
+        if entry is None:
+            return {"removed": False, "error": f"no schedule '{schedule_id}'"}
+        backend = os_jobs.backend_for()
+        if not entry.get("paused"):
+            try:
+                backend.uninstall(schedule_id, project)
+            except os_jobs.JobError as exc:
+                return {"removed": False,
+                        "error": f"the {backend.name} job for schedule {schedule_id} could "
+                                 f"not be removed ({exc}); the schedule is kept, try again"}
+        store.edit(project, lambda es: [e for e in es if e["id"] != schedule_id])
+        answer = {"removed": True, "id": schedule_id}
+        try:
+            (store.state_dir(project) / f"{schedule_id}.last.json").unlink(missing_ok=True)
+        except OSError as exc:
+            answer["warning"] = f"the last result could not be removed: {exc}"
+        return answer
+    return _schedule_answer("removed", False, do)
+
+
+def _set_paused(schedule_id, paused: bool) -> dict:
+    from stepper.schedules import os_jobs, store
+
+    def do(project):
+        entry = _find_schedule(project, schedule_id)
+        if entry is None:
+            return {"paused": None, "error": f"no schedule '{schedule_id}'"}
+        backend = os_jobs.backend_for()
+        if paused:
+            backend.uninstall(schedule_id, project)
+        else:
+            backend.install(entry, project)
+        changed = {**entry, "paused": paused}
+        try:
+            store.edit(project, lambda es: [changed if e["id"] == schedule_id else e for e in es])
+        except store.ScheduleFileError:
+            if not paused:
+                backend.uninstall(schedule_id, project)
+            raise
+        return {"paused": paused, "schedule": _schedule_row(changed, project)}
+    return _schedule_answer("paused", None, do)
+
+
+def pause_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
+    """Remove the OS job and mark the schedule paused; the entry stays."""
+    return _set_paused(schedule_id, True)
+
+
+def resume_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
+    """Install the OS job again and clear `paused`."""
+    return _set_paused(schedule_id, False)
+
+
+def run_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
+    """Run a schedule's flows now, in order, and record the last result (even when paused)."""
+    from stepper.schedules import fire
+    root = stepper_root or _STEPPER_ROOT
+    return _schedule_answer("ran", False, lambda project: fire.run(project, schedule_id, root))

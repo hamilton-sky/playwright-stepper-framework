@@ -1,7 +1,7 @@
 # Add the schedule operations to agent_api and `stepper schedule`, with fire and run-now
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03, 04
 Test first: yes
 Level: 3
@@ -86,3 +86,45 @@ prints 0 new
   stepper/cli.py (`cmd_runs`, `_ensure_project`, `needs_project`)
 
 ## Answer
+
+**Built**: `stepper/schedules/fire.py` (new: `run`, `overall`, `job_info`, `job_hint`, `project_folder`);
+`stepper/agent_api.py` (schedules section at the end: `list_schedules`, `add_schedule`,
+`update_schedule`, `remove_schedule`, `pause_schedule`, `resume_schedule`, `run_schedule`);
+`stepper/cli.py` (`schedule` in `_COMMANDS`, `schedule list|add|remove|pause|resume|run-now|fire`,
+two `_EPILOG` examples); tests `stepper/tests/unit/test_schedule_api.py` and `test_schedule_cli.py`
+(41 tests; fake `crontab` on PATH, temp HOME and STEPPER_HOME). Test-first commit
+`test(stepper-ui-schedules): 05 failing test` came before the code.
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_schedule_api.py stepper/tests/unit/test_schedule_cli.py -q` -> `41 passed`.
+- `python3 -m stepper schedule --help` lists list, add, remove, pause, resume, run-now, fire (grep -c run-now printed 1).
+- `pyrepnix check` -> `0 new, 60 in baseline, 3 resolved`.
+- Existing tests I touch (test_cli, test_schedule_store, test_schedule_os_jobs, test_job_mode,
+  test_layer_contract, test_brightsky_cli, test_flow_building, test_run_tools, test_heal_success_criteria):
+  all passed. The whole Test command: left to the conductor's gate.
+- Acceptance story 1 + interfaces: 62 passed, 4 failed, none from this ticket's code (see For later tickets).
+
+**Decisions**:
+- The `--every` message ("--every must be one of ...") is the CLI's; the API says `every_hours must be one of ...`.
+- API `days` is sorted into week order and de-duplicated before the store sees it, so `wed,mon` works.
+- `fire.run` is shared: `run_schedule` calls it with `scheduled=False`, the CLI `fire` with `scheduled=True`
+  (paused -> runs nothing; unknown id -> error with the removal hint for the backend).
+- A flow's row is `failed` when its status passed/healed but the child timed out or exited non-zero.
+- Remove skips the uninstall for a paused schedule (its job is already gone; `schtasks /Delete` would fail on it).
+- `list_schedules` `job` is None for a paused schedule.
+- `pause`/`resume` answers on error carry `"paused": null`.
+
+**Shortcuts taken**: `fire.job_info` reads the backends' private `_plist` / `_files` to name the job path;
+it breaks if ticket 04's backends rename them, and a public `describe` on the backends would be the upgrade.
+`run_flow` answers are per flow, so a long schedule blocks on each flow up to 3600 s with no cancel.
+
+**For later tickets**:
+- Acceptance failures, all in the acceptance files or ticket 04's output, which I may not change:
+  (a) `DATE_TIME.format(t=...)` in test_story_1 raises IndexError because the regex holds `{4}` (a test bug; hits
+  `test_add_daily_prints_id_next_run_and_job` and `test_list_prints_one_line_per_schedule`);
+  (b) `test_cron_line_runs_fire_in_the_project...` expects `cd '<project>'` quoted, but ticket 04's cron line uses
+  `shlex.quote`, which leaves a safe path unquoted; (c) `test_windows_task_...` reads the fake schtasks' `echo "$@"`,
+  which dash expands `\1` in `\Stepper\<id>` when the id starts with a digit, so it passes or fails by id.
+- Ticket 08 (UI) can call the agent_api functions; their answers carry `error` on any refusal, `did_you_mean` for flows.
+- agent_api imports `stepper.schedules.fire` lazily (fire imports agent_api lazily too), no cycle.
+

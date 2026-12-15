@@ -118,3 +118,4 @@ user in the brief.
 03 — stepper/schedules/store.py: validate/load/edit (only writer, under schedules.lock)/next_run/describe/read_last/write_last; days must be in week order; NoProject also for a source checkout with no project.
 03 (round 1) — store patterns use fullmatch, every_hours must be an int, label must be printable, edit names a missing project folder.
 04 — stepper/schedules/os_jobs.py: backend_for() -> launchd/cron/schtasks with install(entry, project)/uninstall(id, project); JobError and UnsupportedOS; job_command() -> Job(argv, cwd, env, log).
+05 — schedule ops in agent_api (save, install, roll back; remove uninstalls first), `stepper schedule` CLI, fire.py runs flows via run_flow and writes only last.json
