@@ -174,7 +174,8 @@ python stepper/main.py ui --stop             # stop it
 python stepper/main.py ui --port 8765 --max-parallel 2 --no-browser
 python stepper/main.py ui --install-launcher    # a "Stepper" app; --uninstall-launcher removes it
 
-# The security gate (ruff + bandit); new findings fail it, baseline in .pyrepnix-baseline.json
+# The security gate (ruff + bandit); new findings fail it, baseline in .pyrepnix-baseline.json.
+# Run it locally before a PR: CI does not run it yet.
 pyrepnix check
 
 # What ran, and why it failed. Every run writes reports/<run_id>/ — summary,

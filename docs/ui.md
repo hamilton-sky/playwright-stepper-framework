@@ -42,7 +42,7 @@ alternatives: use one at a time. The page also has a Quit button, which does
 what `--stop` does.
 
 Only one server runs per user. A second `stepper ui` prints
-`stepper ui is already running; open it with stepper ui --open` and exits 1.
+``stepper ui is already running; open it with `stepper ui --open` `` and exits 1.
 `--open` is the command to bind to a key or a launcher: it is safe to run
 whether or not a server is up. A server started this way writes its log to
 `ui.log` beside the state file.
