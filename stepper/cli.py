@@ -36,7 +36,7 @@ from stepper.bootstrap import discovery
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
-             "book", "blocks", "schema", "mcp", "runs", "init", "ui", "schedule")
+             "book", "blocks", "schema", "mcp", "runs", "init", "ui", "schedule", "delete")
 
 
 class CommandError(Exception):
@@ -472,6 +472,57 @@ def _parallel(text: str) -> int:
     if value is None or not low <= value <= high:
         raise argparse.ArgumentTypeError(f"must be a whole number from {low} to {high}")
     return value
+
+
+def _confirmed_delete(what: str, yes: bool) -> int | None:
+    """None to go on: --yes, or a typed y/yes at a terminal. Otherwise the exit code
+    (1 with no terminal and no --yes, 0 for a declined prompt)."""
+    if yes:
+        return None
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        _err("pass --yes to delete without a prompt")
+        return 1
+    try:
+        answer = input(f"Delete {what}? This cannot be undone. [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() in ("y", "yes"):
+        return None
+    _out("Nothing deleted.")
+    return 0
+
+
+def _delete_each(args, items: list[str], what: str, delete) -> int:
+    """One line per item: `deleted <id>` or `error: <reason>`; 1 if any was refused."""
+    stop = _confirmed_delete(what, args.yes)
+    if stop is not None:
+        return stop
+    refused = 0
+    for item in items:
+        answer = delete(item)
+        if answer.get("deleted"):
+            _out(f"deleted {item}")
+        else:
+            refused += 1
+            _err(answer["error"])
+    return 1 if refused else 0
+
+
+def cmd_delete_run(args, pipeline) -> int:
+    from stepper import agent_api
+    what = f"run {args.run_ids[0]}" if len(args.run_ids) == 1 else f"{len(args.run_ids)} runs"
+    return _delete_each(args, args.run_ids, what, agent_api.delete_run)
+
+
+def cmd_delete_screenshot(args, pipeline) -> int:
+    from stepper import agent_api
+    return _delete_each(args, [args.name], f"screenshot {args.name} of run {args.run_id}",
+                        lambda name: agent_api.delete_screenshot(args.run_id, name))
+
+
+def cmd_delete_flow(args, pipeline) -> int:
+    from stepper import agent_api
+    return _delete_each(args, [args.name], f"flow {args.name}", agent_api.delete_flow)
 
 
 def cmd_heal_apply(args, pipeline) -> int:
@@ -935,6 +986,27 @@ def build_parser() -> argparse.ArgumentParser:
     fire_p.add_argument("id", help="A schedule id")
     fire_p.set_defaults(func=cmd_schedule_fire, quiet=True, needs_project=True)
     schedule_p.set_defaults(func=lambda a, p: (schedule_p.print_help(), 0)[1])
+
+    # ── delete ────────────────────────────────────────────────────────────────
+    delete_p = sub.add_parser(
+        "delete", help="Delete a run report, one screenshot, or a flow you saved",
+        description="Deletes from your project folder only. Refuses a run that is still "
+                    "running, a flow that ships with Stepper, and a flow a schedule uses. "
+                    "Asks first at a terminal; elsewhere it needs --yes.")
+    delete_sub = delete_p.add_subparsers(title="Delete commands", metavar="<delete-command>")
+    d_run = delete_sub.add_parser("run", help="Delete runs' report folders")
+    d_run.add_argument("run_ids", nargs="+", metavar="RUN_ID", help="A run id from `runs`")
+    d_run.set_defaults(func=cmd_delete_run, quiet=True, needs_project=True)
+    d_shot = delete_sub.add_parser("screenshot", help="Delete one screenshot of a run")
+    d_shot.add_argument("run_id", metavar="RUN_ID", help="A run id from `runs`")
+    d_shot.add_argument("name", metavar="NAME", help="A screenshot file name, such as cart.png")
+    d_shot.set_defaults(func=cmd_delete_screenshot, quiet=True, needs_project=True)
+    d_flow = delete_sub.add_parser("flow", help="Delete a flow saved in your project folder")
+    d_flow.add_argument("name", metavar="NAME", help="A flow name from `list`")
+    d_flow.set_defaults(func=cmd_delete_flow, quiet=True, needs_project=True)
+    for one in (d_run, d_shot, d_flow):
+        one.add_argument("--yes", action="store_true", help="Do not ask first")
+    delete_p.set_defaults(func=lambda a, p: (delete_p.print_help(), 0)[1])
 
     # ── actions ───────────────────────────────────────────────────────────────
     actions_p = sub.add_parser(

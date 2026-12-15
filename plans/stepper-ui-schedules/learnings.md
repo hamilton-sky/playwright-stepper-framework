@@ -9,3 +9,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 (04) Fake crontab/launchctl/schtasks for tests are python scripts with a sys.executable shebang first on PATH, recording argv+stdin to FAKE_DIR; see test_schedule_os_jobs.py.
 (05) A test of `stepper.cli.run_cli` can pass `SimpleNamespace(load_env=lambda: None)` as the pipeline; unit test files cannot import each other (no package), so copy fakes. Acceptance story 1 has 3 failures from its own regex/echo/quoting, not from the code.
 (05) Cron line quoting is CronBackend._sq (always single quotes); shlex.quote only for the python path. Fake-tool echo in dash mangles \<digit> in ids.
+(06) `_NAME`/`_RUN_ID` use `match` + `$`, so a trailing newline passes; use fullmatch for anything that deletes. A held run.lock can be tested in-process with run_lock.hold (no subprocess needed).

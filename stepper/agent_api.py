@@ -374,6 +374,14 @@ def _component_of(path: Path, root: Path) -> str:
     return discovery.SHARED
 
 
+def _is_own(path: Path, root: Path) -> bool:
+    """Whether the flow's file sits in a component of the user's project folder."""
+    from stepper.bootstrap import discovery
+    resolved = path.resolve()
+    return any(c.in_project and resolved.is_relative_to(c.path.resolve())
+               for c in discovery.components(root))
+
+
 def _find_flow(name: str, root: Path) -> tuple[Path | None, dict | None]:
     """The one workflow file called `name`, or an error answer naming close ones."""
     import difflib
@@ -445,13 +453,14 @@ def list_flows(site: str | None = None, domain: str | None = None, *,
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             rows.append({"name": path.stem, "component": _component_of(path, root),
-                         "valid": False, "error": f"unreadable: {exc}", "_path": path})
+                         "own": _is_own(path, root), "valid": False, "error": f"unreadable: {exc}", "_path": path})
             continue
         steps = data if isinstance(data, list) else data.get("steps", [])
         check = validate_flow(data)
         rows.append({
             "name": path.stem,
             "component": _component_of(path, root),
+            "own": _is_own(path, root),
             "title": data.get("name", "") if isinstance(data, dict) else "",
             "steps": len(steps) if isinstance(steps, list) else 0,
             "domains": check["domains"],
@@ -721,6 +730,129 @@ def screenshot(run_id: str, name: str, *, stepper_root: Path | None = None) -> d
         found = sorted(p.name for p in (run / "screenshots").glob("*.png"))
         return {"error": f"run '{run_id}' has no screenshot '{name}'", "screenshots": found}
     return {"path": str(path), "bytes": path.stat().st_size}
+
+
+# ── deletes ───────────────────────────────────────────────────────────────────
+#
+# What the UI and `stepper delete` call. A refusal is an answer, never a raise:
+# {"deleted": False, "error", "code"}, where code is invalid, not_found, running,
+# shipped or in_use. Nothing outside the project's reports/ and flows is reachable.
+
+def _refused(code: str, error: str, **more) -> dict:
+    return {"deleted": False, "error": error, "code": code, **more}
+
+
+def _shown(value) -> str:
+    return repr(value)[:80]
+
+
+def _delete_run_dir(run_id, root: Path) -> tuple[Path | None, dict | None]:
+    """The run folder to delete from, or the refusal. Checks the id, the symlinks and the lock."""
+    from stepper.bootstrap.project import NoProject
+    from stepper.engine.reporter import run_lock
+
+    if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
+        return None, _refused("invalid", f"{_shown(run_id)} is not a run folder name such as "
+                                         "'2026-12-14_15-28-03_sd_happy_path_001' "
+                                         "(list_runs gives them)")
+    try:
+        reports = _reports(root)
+    except NoProject as exc:
+        return None, _refused("not_found", str(exc))
+    run = reports / run_id
+    if reports.is_symlink() or run.is_symlink():
+        return None, _refused("invalid", f"run '{run_id}' is reached through a symbolic link; "
+                                         "nothing was deleted")
+    if not run.is_dir():
+        return None, _refused("not_found", f"no run '{run_id}'")
+    if run.resolve().parent != reports.resolve():
+        return None, _refused("invalid", f"run '{run_id}' is not directly inside the reports "
+                                         "folder; nothing was deleted")
+    if run_lock.is_held(run / "run.lock"):
+        return None, _refused("running", f"run '{run_id}' is still running")
+    return run, None
+
+
+def delete_run(run_id, *, stepper_root: Path | None = None) -> dict:
+    """Delete one run's whole folder: {"deleted": True, "run_id"} or a refusal."""
+    import shutil
+    run, err = _delete_run_dir(run_id, stepper_root or _STEPPER_ROOT)
+    if err:
+        return err
+    try:
+        shutil.rmtree(run)
+    except OSError as exc:
+        return _refused("invalid", f"run '{run_id}' could not be fully deleted: {exc}")
+    return {"deleted": True, "run_id": run_id}
+
+
+def delete_screenshot(run_id, name, *, stepper_root: Path | None = None) -> dict:
+    """Delete one screenshot file of a run: {"deleted": True, "run_id", "name"} or a refusal."""
+    run, err = _delete_run_dir(run_id, stepper_root or _STEPPER_ROOT)
+    if err:
+        return err
+    if (not isinstance(name, str) or not name.endswith(".png") or "/" in name or "\\" in name
+            or "\0" in name or Path(name).name != name):
+        return _refused("invalid", f"{_shown(name)} is not a screenshot file name such as "
+                                   "'cart.png' (read_run lists them)")
+    shots = run / "screenshots"
+    path = shots / name
+    if shots.is_symlink() or path.is_symlink():
+        return _refused("invalid", f"screenshot '{name}' is reached through a symbolic link; "
+                                   "nothing was deleted")
+    if not path.is_file():
+        return _refused("not_found", f"run '{run_id}' has no screenshot '{name}'")
+    if path.resolve().parent != shots.resolve():
+        return _refused("invalid", f"screenshot '{name}' is not inside the run's screenshots "
+                                   "folder; nothing was deleted")
+    try:
+        path.unlink()
+    except OSError as exc:
+        return _refused("invalid", f"screenshot '{name}' could not be deleted: {exc}")
+    return {"deleted": True, "run_id": run_id, "name": name}
+
+
+def delete_flow(name, *, stepper_root: Path | None = None) -> dict:
+    """
+    Delete a flow the user saved in the project folder. Refuses one that ships
+    with Stepper, a symlink, and a flow a schedule runs.
+    """
+    from stepper.bootstrap import project
+    from stepper.schedules import store
+
+    root = stepper_root or _STEPPER_ROOT
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        return _refused("invalid", f"{_shown(name)} is not a workflow name such as "
+                                   "'sd_happy_path'")
+    path, err = _find_flow(name, root)
+    if err:
+        return _refused("invalid" if "paths" in err else "not_found", err["error"],
+                        **{k: v for k, v in err.items() if k != "error"})
+    shipped = _refused("shipped", f"'{name}' ships with Stepper; only flows in your project "
+                                  "folder can be deleted")
+    home = project.find_project()
+    if path.is_symlink() or home is None or not _is_own(path, root) \
+            or not path.resolve().is_relative_to(home.resolve()):
+        if path.is_symlink():
+            shipped["error"] = (f"'{name}' is a symbolic link; only a plain file in your "
+                                "project folder can be deleted")
+        return shipped
+    try:
+        entries = store.load(home)
+    except store.ScheduleFileError as exc:
+        return _refused("in_use", f"'{name}' was not deleted: schedules.json cannot be read, "
+                                  f"so it cannot be checked whether a schedule uses it ({exc})",
+                        schedules=[])
+    using = [e for e in entries if name in e.get("flows", [])]
+    if using:
+        who = ", ".join(e["id"] + (f" ({e['label']})" if e.get("label") else "") for e in using)
+        return _refused("in_use", f"'{name}' is used by schedule {who}; remove it from the "
+                                  "schedule first", schedules=[e["id"] for e in using])
+    try:
+        path.unlink()
+    except OSError as exc:
+        return _refused("invalid", f"'{name}' could not be deleted: {exc}")
+    return {"deleted": True, "name": name, "path": str(path)}
 
 
 def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int = 0,

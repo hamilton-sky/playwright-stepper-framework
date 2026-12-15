@@ -1,7 +1,7 @@
 # Add delete_run, delete_screenshot and delete_flow to agent_api and `stepper delete`
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 03
 Test first: yes
 Level: 3
@@ -80,3 +80,22 @@ prints 0 new
   stepper/bootstrap/discovery.py (`Component.in_project`); stepper/bootstrap/project.py
 
 ## Answer
+
+**Built**: `stepper/agent_api.py` (`delete_run`, `delete_screenshot`, `delete_flow`, helpers `_delete_run_dir`, `_refused`, `_is_own`; `list_flows` rows gain `own`); `stepper/cli.py` (`delete` in `_COMMANDS`, `delete run|screenshot|flow` with `--yes`, `needs_project=True`); `stepper/tests/unit/test_deletes.py` (63 tests; failing-test commit b49e5d4 came first, all failed for missing functions/command).
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_deletes.py -q`: 63 passed (run folder with screenshots/logs/videos removed; held lock gives `running`; bad ids and screenshot names refused; symlinked run folder, reports folder, screenshot, screenshots folder and project flow refused; symlinks inside a run leave their targets; `db_smoke` is `shipped`; a used flow is `in_use` naming ids and labels; unreadable schedules.json refuses; an unused flow goes and leaves `list_flows`; `own` true before; CLI `--yes`, no `--yes` and no terminal exits 1, prompt y/yes/n, multi-id with one refusal exits 1).
+- Acceptance story 2: `python3 -m pytest plans/stepper-ui-schedules/acceptance/test_story_2*.py -q`: 37 passed.
+- Touched modules' tests (test_cli, test_schedule_api, test_schedule_cli, test_ui_pages, test_project_folder, test_run_tools, test_flow_building): 283 passed together with test_deletes; 1455 passed in a doc/layer/packaging/book/param/failure/cli subset. Whole suite: left to the conductor's gate.
+- `pyrepnix check`: healthy, 60 findings (0 new, 60 in baseline, 3 resolved). `compileall` and `validate` exit 0.
+
+**Decisions**:
+- Ids and names are checked with `fullmatch` (the older `_NAME`/`_RUN_ID` use `match` with `$`, which lets a trailing newline through); `_find_flow` is only reached after that.
+- A reports folder that is itself a symlink is refused (a plain resolve-inside check passes it, because both sides resolve to the same place).
+- Codes: `not_found` also for no project; `invalid` for symlink refusals and for an OS error while deleting (the spec lists no code for those); an ambiguous flow name is `invalid`. A symlinked project flow is code `shipped` with its own message.
+- A declined prompt prints `Nothing deleted.` and exits 0; no terminal and no `--yes` exits 1.
+- Errors name the offending value (`'nope'`), so a multi-id run shows which id failed.
+
+**Shortcuts taken**: none. Limit: a run could start writing between the lock check and `rmtree` (a new run makes a new folder, so only a crash-restart in the same folder could race); the lock is advisory like the rest of the feature.
+
+**For later tickets**: ticket 07 calls the three functions and maps `code` to status (`running`/`in_use` 409, `shipped` 403, `invalid` 400, `not_found` 404). The functions take `stepper_root` like the others; `delete_flow` treats every flow as shipped when it is not the package root. Docs (README, ARCHITECTURE, CLAUDE.md function lists) are outside Touches and were not updated.
