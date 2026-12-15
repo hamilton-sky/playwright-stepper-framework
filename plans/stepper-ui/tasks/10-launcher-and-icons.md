@@ -6,7 +6,7 @@ Blocked by: 09
 Test first: yes
 Level: 3
 Acceptance: python3 -m pytest plans/stepper-ui/acceptance/test_story_5_open_stepper_like_an_app.py -q
-Touches: stepper/ui/launcher.py, stepper/ui/static/, stepper/cli.py, stepper/tests/unit/test_ui_launcher.py
+Touches: stepper/ui/launcher.py, stepper/ui/static/, stepper/cli.py, stepper/tests/unit/test_ui_launcher.py, stepper/tests/unit/test_ui_server.py
 
 `stepper ui --install-launcher` installs an app that runs `stepper ui --open` with one
 click; `--uninstall-launcher` removes it. Level 3: it writes into and deletes from the
@@ -61,6 +61,10 @@ user's home folder, so it must touch only what it made.
 
 **`stepper/cli.py`** — `--install-launcher` / `--uninstall-launcher` call these instead of
 ticket 09's "not available yet".
+
+**`stepper/tests/unit/test_ui_server.py`** — remove `test_the_launcher_flags_are_not_available_yet`:
+it pins ticket 09's "not available yet" placeholder (exit 2) that this ticket replaces. The
+flags' new behaviour is covered in `test_ui_launcher.py`.
 
 Tests go in the new `stepper/tests/unit/test_ui_launcher.py` (new). They build each
 platform into `tmp_path`, and run `install_launcher`/`uninstall_launcher` with `HOME` and
