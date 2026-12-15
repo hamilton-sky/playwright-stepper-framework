@@ -128,3 +128,102 @@ def test_the_cli_flags_run_the_launcher(tmp_path, monkeypatch):
         args = cli.build_parser().parse_args(["ui", flag])
         assert args.func(args, None) == code
     assert not (tmp_path / "data" / "applications" / "stepper.desktop").exists()
+
+
+def test_windows_script_doubles_curly_quotes_and_has_a_bom(tmp_path):
+    work = "C:\\a\u2019; calc; \u2018b\u201a\u201b"
+    launcher.build_launcher("Windows", tmp_path / "out", python=r"C:\Py\python.exe", workdir=work)
+    raw = (tmp_path / "out" / "install-shortcut.ps1").read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")
+    line = [x for x in raw.decode("utf-8-sig").splitlines() if "WorkingDirectory" in x][0]
+    body = line.split("= ", 1)[1]
+    assert body == "'C:\\a\u2019\u2019; calc; \u2018\u2018b\u201a\u201a\u201b\u201b'"
+
+
+def test_linux_entry_cannot_gain_a_key_from_a_newline(tmp_path):
+    work = "/tmp/x\nExec=/bin/evil"
+    launcher.build_launcher("Linux", tmp_path / "applications", python="/usr/bin/python3",
+                            workdir=work, icon=tmp_path / "i\nj.png")
+    lines = (tmp_path / "applications" / "stepper.desktop").read_text().splitlines()
+    assert [x for x in lines if x.startswith("Exec=")] == [
+        "Exec=/usr/bin/python3 -m stepper ui --open"]
+    assert "Path=/tmp/x\\nExec=/bin/evil" in lines
+    try:
+        launcher.build_launcher("Linux", tmp_path / "b", python="/usr/bin/py\nthon", workdir="/w")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a newline in python must be refused")
+
+
+def _linux_home(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher.platform, "system", lambda: "Linux")
+    data = tmp_path / "data"
+    (data / "applications").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(data))
+    return data
+
+
+def test_a_users_own_icon_is_neither_overwritten_nor_removed(tmp_path, monkeypatch):
+    data = _linux_home(tmp_path, monkeypatch)
+    (data / "stepper").mkdir()
+    mine = data / "stepper" / "icon-1024.png"
+    mine.write_bytes(b"my own picture")
+    assert launcher.install_launcher() == 1
+    assert mine.read_bytes() == b"my own picture"
+    assert launcher.uninstall_launcher() == 0
+    assert mine.read_bytes() == b"my own picture"
+
+
+def test_a_mac_app_that_is_not_ours_or_is_a_symlink_is_left_alone(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher.platform, "system", lambda: "Darwin")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    apps = tmp_path / "Applications"
+    foreign = apps / "Stepper.app" / "Contents"
+    foreign.mkdir(parents=True)
+    (foreign / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "com.other"}))
+    assert launcher.install_launcher() == 1
+    assert launcher.uninstall_launcher() == 1
+    assert (foreign / "Info.plist").is_file()
+    real = tmp_path / "real"
+    real.mkdir()
+    (apps / "Stepper.app").rename(tmp_path / "moved")
+    (apps / "Stepper.app").symlink_to(real)
+    assert launcher.install_launcher() == 1
+    assert launcher.uninstall_launcher() == 1
+    assert real.is_dir() and not list(real.iterdir())
+
+
+def test_a_mac_app_of_ours_is_removed(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher.platform, "system", lambda: "Darwin")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    launcher.build_launcher("Darwin", tmp_path / "Applications", python="/p", workdir="/w")
+    assert launcher.uninstall_launcher() == 0
+    assert not (tmp_path / "Applications" / "Stepper.app").exists()
+
+
+def test_a_windows_shortcut_that_is_not_ours_is_left_alone(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher.platform, "system", lambda: "Windows")
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    lnk = tmp_path / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Stepper.lnk"
+    lnk.parent.mkdir(parents=True)
+    lnk.write_bytes(b"theirs")
+    assert launcher.install_launcher() == 1
+    assert launcher.uninstall_launcher() == 1
+    assert lnk.read_bytes() == b"theirs"
+
+
+def test_a_failed_windows_install_leaves_no_marker(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(launcher.shutil, "which", lambda name: None)
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    assert launcher.install_launcher() == 1
+    assert not (tmp_path / "Stepper").exists()
+
+
+def test_a_relative_appdata_is_ignored(tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", "relative/dir")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    folder, lnk = launcher._windows_dirs()
+    assert folder.is_absolute() and lnk.is_absolute()
