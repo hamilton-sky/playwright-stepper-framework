@@ -113,7 +113,7 @@ class RunQueue:
 
     def submit(self, names: list[str]) -> list[dict]:
         for name in names:
-            if not isinstance(name, str) or not agent_api._NAME.match(name):
+            if not isinstance(name, str) or not agent_api._NAME.fullmatch(name):
                 raise ValueError(f"not a flow name: {name!r}")
         with self._lock:
             queued = sum(1 for j in self._jobs if j.state == "queued")
@@ -129,6 +129,8 @@ class RunQueue:
             if job is None or job.state not in _LIVE:
                 return False
             was_running = job.state == "running"
+            if was_running and job.process is not None and job.process.poll() is not None:
+                return False        # it ended on its own; the next tick reports its real status
             job.state = "stopped"
             process, tag, path = job.process, job.tag, job.output_path
             job.process = job.output_path = None
@@ -139,6 +141,8 @@ class RunQueue:
                 with self._lock:
                     job.run_id = job.run_id or run_id
             _discard(path)
+        with self._lock:
+            self._prune()
         return True
 
     def shutdown(self) -> None:
@@ -178,15 +182,21 @@ class RunQueue:
 
     def _follow(self, job: _Job) -> None:
         ended = job.process.poll() is not None
-        if job.run_id is None:
-            job.run_id = self._find(job.flow, job.tag, stepper_root=self._root)
-        if not ended:
-            return
-        if job.run_id is None:
-            job.state, job.error = "not_started", _tail(job.output_path) or "the run produced no output"
-        else:
-            read = agent_api.read_run(job.run_id, stepper_root=self._root)
-            job.state = read.get("status") or "incomplete"
+        try:
+            if job.run_id is None:
+                job.run_id = self._find(job.flow, job.tag, stepper_root=self._root)
+            if not ended:
+                return
+            if job.run_id is None:
+                job.state, job.error = "not_started", _tail(job.output_path) or "the run produced no output"
+            else:
+                read = agent_api.read_run(job.run_id, stepper_root=self._root)
+                job.state = read.get("status") or "incomplete"
+        except Exception as exc:    # one bad run folder must not stall the queue
+            if not ended:
+                return              # try again on the next tick
+            job.state = "incomplete" if job.run_id else "not_started"
+            job.error = f"the run's folder could not be read: {exc}"
         _discard(job.output_path)
         job.process = job.output_path = None
 

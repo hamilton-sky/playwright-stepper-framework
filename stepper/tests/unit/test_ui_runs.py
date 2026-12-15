@@ -282,6 +282,7 @@ def test_a_find_that_raises_ends_that_job_not_started(tmp_path):
     queue = RunQueue(1, start=starter, find=broken)
     queue.submit(["flow_a"])
     queue.tick()
+    starter.procs[0].finish(1)
     queue.tick()
     job = queue.snapshot()[0]
     assert job["state"] == "not_started" and "disk gone" in job["error"]

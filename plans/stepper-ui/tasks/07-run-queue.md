@@ -1,7 +1,7 @@
 # Add the run queue: at most N runs at once, the rest wait, Stop ends one
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03, 04
 Test first: yes
 Level: 3
@@ -107,6 +107,13 @@ prints 0 new
 
 
 **Review fixes** (round 1, floor guard): removed the `@pytest.mark.skipif(os.name != "posix")` from the running-job stop test, and the `import os` it left unused. The test now runs on every platform: `stop()` takes the `taskkill` path on Windows, and `Popen(start_new_session=True)` is accepted there. Reran: `17 passed`, `pyrepnix --no-color check` printed `0 new` (exit 0).
+
+**Review fixes** (round 2, pair review; 21 passed, `pyrepnix` 0 new):
+1. `_follow` now wraps `find`/`read_run` in try/except Exception. A job whose process has ended ends `incomplete` (run folder found) or `not_started` (none) with the exception text as `error`, its output file is deleted, and the queue goes on; a failure while the process still runs is retried next tick. Tests: unreadable `read_run`, raising `find`.
+2. `submit` uses `_NAME.fullmatch`; test `"flow_a\n"` raises.
+3. Not changed: `start`/`find`/`read_run` still run under the lock (already named under Shortcuts; minor, no rule).
+4. `stop()` polls first: a process that already ended is left to the next tick (answers False) so its real status is kept. The run_id lookup after a kill is unchanged (a child that never opened its folder has none to link).
+5. `stop()` now calls `_prune()` after it.
 
 ## Review findings (round 1, floor guard)
 
