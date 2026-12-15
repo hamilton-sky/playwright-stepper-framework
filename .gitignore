@@ -52,6 +52,7 @@ stepper/domains/db/artifacts/
 jira-to-stepper-pipeline/
 plans/*
 !plans/brightsky-verify/
+!plans/stepper-ui/
 strategy/
 
 
