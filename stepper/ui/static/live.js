@@ -71,13 +71,101 @@
     }
   }
 
+  var HIDE = "stepper.live.shot.hidden";
+
+  function shotUrl(runId, name) {
+    return "/runs/" + encodeURIComponent(runId) + "/screenshots/" + encodeURIComponent(name);
+  }
+
+  // A step's own screenshot: the last one its row lists, or what the server rendered for it.
+  function stepShot(id, num) {
+    var job = jobs[id], row = job && job.rows[String(num)];
+    var names = row && row.screenshots;
+    if (names && names.length) { return names[names.length - 1]; }
+    var root = section(id), items = root ? root.querySelectorAll("li[data-step]") : [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].getAttribute("data-step") === String(num)) { return items[i].getAttribute("data-shot"); }
+    }
+    return null;
+  }
+
+  // The panel shows the picked step's screenshot, or the newest one while nothing is picked.
+  function paintShot(id) {
+    var job = jobs[id] || {}, root = section(id);
+    if (!root) { return; }
+    var runId = job.run_id || null;
+    var pinned = job.pinned || null;
+    var name = pinned ? stepShot(id, pinned) : job.latest;
+    var img = part(root, "shot"), link = part(root, "shot-link"), none = part(root, "shot-empty");
+    var title = part(root, "shot-title"), back = part(root, "shot-latest");
+    if (title) { title.textContent = pinned ? "Step " + pinned + " screenshot" : "Latest screenshot"; }
+    if (back) { back.hidden = !pinned; }
+    var items = root.querySelectorAll("li[data-step]");
+    for (var i = 0; i < items.length; i++) {
+      var on = items[i].getAttribute("data-step") === String(pinned);
+      items[i].classList.toggle("step--picked", on);
+      var pick = part(items[i], "pick");
+      if (pick) { pick.setAttribute("aria-pressed", on ? "true" : "false"); }
+    }
+    if (runId && name) {
+      var url = shotUrl(runId, name);
+      if (img.getAttribute("src") !== url) { img.src = url; }
+      img.alt = pinned ? "Screenshot of step " + pinned : "Latest screenshot";
+      if (link) { link.href = url; link.hidden = false; }
+      if (none) { none.hidden = true; }
+    } else {
+      if (link) { link.hidden = true; }
+      if (none) {
+        none.textContent = pinned ? "Step " + pinned + " has no screenshot yet." : "No screenshot yet.";
+        none.hidden = false;
+      }
+    }
+  }
+
   function showShot(id, runId, name) {
-    var root = section(id);
-    if (!root || !runId || !name) { return; }
-    var img = part(root, "shot"), none = part(root, "shot-empty");
-    img.src = "/runs/" + encodeURIComponent(runId) + "/screenshots/" + encodeURIComponent(name);
-    img.hidden = false;
-    if (none) { none.hidden = true; }
+    var job = jobs[id];
+    if (!job) { return; }
+    if (runId) { job.run_id = runId; }
+    if (name) { job.latest = name; }
+    paintShot(id);
+  }
+
+  function hidden() {
+    try { return window.localStorage.getItem(HIDE) === "1"; } catch (e) { return false; }
+  }
+  function paintHidden() {
+    var on = hidden();
+    var panels = document.querySelectorAll("[data-role='shot-panel']");
+    for (var i = 0; i < panels.length; i++) {
+      var body = part(panels[i], "shot-body"), toggle = part(panels[i], "shot-toggle");
+      if (body) { body.hidden = on; }
+      if (toggle) {
+        toggle.textContent = on ? "Show" : "Hide";
+        toggle.setAttribute("aria-expanded", on ? "false" : "true");
+      }
+    }
+  }
+
+  function onClick(e) {
+    var target = e.target.closest
+      ? e.target.closest("[data-role='pick'], [data-role='shot-latest'], [data-role='shot-toggle']")
+      : null;
+    if (!target) { return; }
+    var role = target.getAttribute("data-role");
+    var root = target.closest("section[data-job]");
+    var id = root && root.getAttribute("data-job");
+    if (role === "pick" && id) {
+      var job = jobs[id] || (jobs[id] = { rows: {} });
+      var num = Number(target.closest("li[data-step]").getAttribute("data-step"));
+      job.pinned = job.pinned === num ? null : num;
+      paintShot(id);
+    } else if (role === "shot-latest" && id) {
+      if (jobs[id]) { jobs[id].pinned = null; }
+      paintShot(id);
+    } else if (role === "shot-toggle") {
+      try { window.localStorage.setItem(HIDE, hidden() ? "0" : "1"); } catch (err) { /* no storage */ }
+      paintHidden();
+    }
   }
 
   function paintHead(id) {
@@ -203,5 +291,24 @@
     source.addEventListener("end", function () { source.close(); source = null; });
   }
 
-  document.addEventListener("DOMContentLoaded", start);
+  function seed() {
+    // what the server rendered, so a step can be picked before the stream says anything
+    var all = document.querySelectorAll("section[data-job]");
+    for (var i = 0; i < all.length; i++) {
+      var id = all[i].getAttribute("data-job");
+      var link = part(all[i], "shot-link");
+      var href = link && !link.hidden ? link.getAttribute("href") : "";
+      var m = /^\/runs\/([^/]+)\/screenshots\/([^/]+)$/.exec(href || "");
+      jobs[id] = jobs[id] || { rows: {} };
+      if (m) { jobs[id].run_id = decodeURIComponent(m[1]); jobs[id].latest = decodeURIComponent(m[2]); }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    seed();
+    paintHidden();
+    var list = document.getElementById("jobs");
+    if (list) { list.addEventListener("click", onClick); }
+    start();
+  });
 })();

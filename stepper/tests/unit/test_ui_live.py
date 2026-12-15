@@ -265,3 +265,30 @@ def test_a_foreign_host_is_400(home, secret):
     assert c.post("/runs", data={"flow": "db_smoke"},
                   headers={"Origin": ORIGIN, "Host": "evil.example:8765"}).status_code == 400
     assert q.submitted == []
+
+
+def test_each_live_step_is_a_button_carrying_its_own_screenshot(home, secret):
+    run = _progress_run(home, 2)
+    rows = [json.loads(x) for x in (run / "progress.jsonl").read_text().splitlines()]
+    rows[0]["screenshots"] = ["step_01_noop_set.png"]
+    (run / "progress.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (run / "screenshots" / "step_01_noop_set.png").write_bytes(b"\x89PNG fake")
+    q = FakeQueue([_job("j1", "noop_smoke", "running", run.name)], active=True)
+    html = _client(secret, q).get("/live").text
+    assert 'data-step="1" data-state="passed" data-shot="step_01_noop_set.png"' in html
+    assert 'data-step="2" data-state="passed">' in html          # no screenshot, no data-shot
+    assert html.count('data-role="pick"') == 3 and 'aria-pressed="false"' in html
+    # the panel: a link that opens full size, a hide toggle, a way back to the newest one
+    shot = f"/runs/{run.name}/screenshots/step_01_noop_set.png"
+    assert f'data-lightbox href="{shot}"' in html
+    for role in ("shot-panel", "shot-toggle", "shot-latest", "shot-body"):
+        assert f'data-role="{role}"' in html, role
+    assert html.index("/static/lightbox.js") < html.index("/static/live.js")
+
+
+def test_a_job_with_no_screenshot_hides_the_link_and_says_so(home, secret):
+    run = _progress_run(home, 1)
+    q = FakeQueue([_job("j1", "noop_smoke", "running", run.name)], active=True)
+    html = _client(secret, q).get("/live").text
+    assert 'data-role="shot-link" data-lightbox href="" hidden' in html
+    assert "No screenshot yet." in html

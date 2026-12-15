@@ -293,7 +293,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         done = run["passed"] + run["failed"]
         rate = round(100 * run["passed"] / done) if done else None
         return _page(request, "run.html", "reports", run=run, first=first, fail_shot=shot,
-                     rate=rate)
+                     rate=rate, listed=listed)
 
     def screenshot_file(request):
         from stepper import agent_api

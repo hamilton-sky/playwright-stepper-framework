@@ -47,7 +47,7 @@
   <div class="table-wrap table-wrap--flat">
     <table class="t">
       <caption class="visually-hidden">The steps of this run, with status and duration</caption>
-      <thead><tr><th scope="col">#</th><th scope="col">Step</th><th scope="col">Status</th><th scope="col">Time</th></tr></thead>
+      <thead><tr><th scope="col">#</th><th scope="col">Step</th><th scope="col">Status</th><th scope="col">Time</th><th scope="col">Screenshot</th></tr></thead>
       <tbody>
       {% for s in run.steps %}
       {% set ss = STATUSES.get(s.status, (s.status, "")) %}
@@ -59,6 +59,8 @@
           {% if s.status == "skipped" and s.skip_reason %}<div class="sub">Skipped: {{ s.skip_reason }}</div>{% endif %}</th>
         <td><span class="badge badge--{{ s.status }}"><span aria-hidden="true">{{ ss[1] }}</span> {{ ss[0] }}</span></td>
         <td class="mono">{{ s.get("duration_ms") | duration }}</td>
+        {% set step_shot = (s.get("screenshots") or []) | select("in", listed) | list | last %}
+        <td>{% if step_shot %}<a class="step-thumb" href="/runs/{{ run.run_id }}/screenshots/{{ step_shot | urlencode }}" data-lightbox title="Open the screenshot of step {{ s.num }}"><img src="/runs/{{ run.run_id }}/screenshots/{{ step_shot | urlencode }}" alt="Screenshot of step {{ s.num }}" loading="lazy"></a>{% endif %}</td>
       </tr>
       {% endfor %}
       </tbody>

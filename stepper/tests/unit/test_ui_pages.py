@@ -346,3 +346,19 @@ def test_flow_rows_say_why_a_run_is_unavailable(client, monkeypatch):
     assert len(set(re.findall(r'id="(why-[^"]+)"', text))) == 3
     assert text.count(" disabled>") == 3
     assert 'aria-label="Select ok_flow">' in text
+
+
+def test_run_report_puts_a_thumbnail_beside_each_step_that_has_one(client):
+    html = client.get(f"/runs/{RUN_ID}").text
+    shot = f"/runs/{RUN_ID}/screenshots/step_01.png"
+    assert '<th scope="col">Screenshot</th>' in html
+    assert f'class="step-thumb" href="{shot}" data-lightbox' in html
+    assert 'alt="Screenshot of step 1"' in html
+    assert html.count('class="step-thumb"') == 1          # step 2 saved none
+
+
+def test_a_step_naming_a_missing_screenshot_gets_no_thumbnail(home, secret):
+    _db_smoke_run(home)
+    (home / "reports" / RUN_ID / "screenshots" / "step_01.png").unlink()
+    html = _client(secret).get(f"/runs/{RUN_ID}").text
+    assert 'class="step-thumb"' not in html

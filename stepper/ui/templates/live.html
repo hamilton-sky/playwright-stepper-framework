@@ -28,18 +28,31 @@
   <div class="job-body">
     <ol class="steps" aria-label="Steps">
       {% for s in job.plan %}{% set ss = STATES.get(s.state, (s.state, "")) %}
-      <li class="step" data-step="{{ s.num }}" data-state="{{ s.state }}">
+      {% set step_shot = ((s.row or {}).get("screenshots") or [none]) | last %}
+      <li class="step" data-step="{{ s.num }}" data-state="{{ s.state }}"{% if step_shot %} data-shot="{{ step_shot }}"{% endif %}>
+        <button type="button" class="step-pick" data-role="pick" aria-pressed="false" title="Show this step's screenshot">
         <span class="step-num">{{ s.num }}</span>
-        <div class="step-main"><div class="mono step-action">{{ s.action }}</div><div class="subtle" data-role="desc">{{ s.description }}</div></div>
+        <span class="step-main"><span class="mono step-action">{{ s.action }}</span><span class="subtle" data-role="desc">{{ s.description }}</span></span>
         <span class="mono subtle" data-role="time">{% if s.row %}{{ s.row.duration_ms | duration }}{% endif %}</span>
         <span class="badge badge--{{ s.state }}" data-role="badge"><span aria-hidden="true">{{ ss[1] }}</span> {{ ss[0] }}</span>
+        </button>
       </li>
       {% endfor %}
     </ol>
     <div class="job-side">
-      <div class="panel"><h3>Latest screenshot</h3>
-        <img data-role="shot" alt="Latest screenshot of {{ job.flow }}" class="shot"{% if job.latest_screenshot and job.run_id %} src="/runs/{{ job.run_id | urlencode }}/screenshots/{{ job.latest_screenshot | urlencode }}"{% else %} hidden{% endif %}>
-        <p class="subtle" data-role="shot-empty"{% if job.latest_screenshot and job.run_id %} hidden{% endif %}>No screenshot yet.</p>
+      {% set shot_url = "/runs/" ~ (job.run_id | urlencode) ~ "/screenshots/" ~ (job.latest_screenshot | urlencode) if job.latest_screenshot and job.run_id else "" %}
+      <div class="panel panel--shot" data-role="shot-panel">
+        <div class="panel-head">
+          <h3 data-role="shot-title">Latest screenshot</h3>
+          <div class="toolbar">
+            <button type="button" class="btn btn--sm" data-role="shot-latest" hidden>Back to latest</button>
+            <button type="button" class="btn btn--sm" data-role="shot-toggle" aria-expanded="true">Hide</button>
+          </div>
+        </div>
+        <div data-role="shot-body">
+          <a data-role="shot-link" data-lightbox href="{{ shot_url }}"{% if not shot_url %} hidden{% endif %} title="Open full size"><img data-role="shot" alt="Latest screenshot of {{ job.flow }}" class="shot"{% if shot_url %} src="{{ shot_url }}"{% endif %}></a>
+          <p class="subtle" data-role="shot-empty"{% if shot_url %} hidden{% endif %}>No screenshot yet.</p>
+        </div>
       </div>
       <div class="panel panel--log"><h3>Live log</h3><pre data-role="log">{{ job.log | join("\n") }}</pre></div>
     </div>
@@ -47,5 +60,6 @@
 </section>
 {% endfor %}
 </div>
+<script src="/static/lightbox.js"></script>
 <script src="/static/live.js"></script>
 {% endblock %}
