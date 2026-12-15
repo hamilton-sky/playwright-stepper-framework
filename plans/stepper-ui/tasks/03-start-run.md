@@ -1,7 +1,7 @@
 # Add a non-blocking start_run and find_run to agent_api
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -92,3 +92,32 @@ prints 0 new
 **Shortcuts taken**: none.
 
 **For later tickets**: ticket 07 owns deleting `output_path` and ending the process group (`os.killpg(proc.pid, ...)` on POSIX). `start_run` is not on MCP.
+
+## Review findings (round 1, gate (quick))
+
+gate: output in /home/claude/playwright-stepper-framework/.feature-flow/state/gate-stepper-ui.log
+gate: attempt output in /home/claude/playwright-stepper-framework/.feature-flow/state/gate-attempts/gate-stepper-ui.log.d/tmp_k9rlot0.log
+gate: Build: python3 -m compileall -q stepper poms
+gate: Quick: python3 -m pytest -q stepper/tests/unit/test_start_run.py
+gate: Quick failed after 1m02s. the last lines of its output:
+.F......                                                                 [100%]
+=================================== FAILURES ===================================
+_______________ test_two_runs_at_once_each_find_their_own_folder _______________
+
+home = PosixPath('/tmp/pytest-of-root/pytest-64/test_two_runs_at_once_each_fin0/proj')
+
+    def test_two_runs_at_once_each_find_their_own_folder(home):
+        first = agent_api.start_run("noop_smoke")
+        second = agent_api.start_run("noop_smoke")
+        for got in (first, second):
+            got["process"].wait(timeout=120)
+            Path(got["output_path"]).unlink()
+        assert first["tag"] != second["tag"]
+        one, two = _find("noop_smoke", first["tag"]), _find("noop_smoke", second["tag"])
+>       assert one and two and one != two
+E       AssertionError: assert ('2026-12-15_05-24-50_noop_smoke_001' and None)
+
+stepper/tests/unit/test_start_run.py:62: AssertionError
+=========================== short test summary info ============================
+FAILED stepper/tests/unit/test_start_run.py::test_two_runs_at_once_each_find_their_own_folder
+1 failed, 7 passed in 61.25s (0:01:01)
