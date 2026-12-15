@@ -277,7 +277,9 @@ def test_describe_each_kind():
     assert describe(_entry()) == "Daily at 09:00"
     assert describe(_entry(kind="weekly", at="07:30", days=["mon", "wed"])) == "Mon, Wed at 07:30"
     assert describe(_entry(kind="every", at="00:15", every_hours=6)) == "Every 6 hours from 00:15"
-    assert describe(_entry(kind="every", every_hours=1)) == "Every 1 hours from 00:00"
+    e = _entry(kind="every", every_hours=1)
+    del e["at"]
+    assert describe(e) == "Every 1 hours from 00:00"
 
 
 # ── last result ──────────────────────────────────────────────────────────────

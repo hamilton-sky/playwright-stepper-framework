@@ -115,3 +115,4 @@ Facts from the code that the plan rests on (checked while planning):
 None. Both earlier questions (the "every N hours" values and MCP) were answered by the
 user in the brief.
 02 — run.lock held by RunReportReporter.open(), freed by pipeline.close_run (all three prepare_run callers) and discard(); run_lock has hold/release/is_held/hold_waiting.
+03 — stepper/schedules/store.py: validate/load/edit (only writer, under schedules.lock)/next_run/describe/read_last/write_last; days must be in week order; NoProject also for a source checkout with no project.

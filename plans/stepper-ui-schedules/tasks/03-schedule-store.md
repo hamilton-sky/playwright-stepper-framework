@@ -1,7 +1,7 @@
 # Add the schedules.json store and next-run times
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -76,3 +76,22 @@ prints passed
 - stepper/bootstrap/project.py (`require_project`, `NoProject`)
 
 ## Answer
+
+**Built**: `stepper/schedules/__init__.py`, `stepper/schedules/store.py` (schedules_path, state_dir, validate, load, edit, new_id, next_run, describe, read_last, write_last, ScheduleFileError), `stepper/tests/unit/test_schedule_store.py` (58 tests; failing-test commit 43e228e came first).
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_schedule_store.py -q` printed `58 passed`. It covers each validation rule with its message, missing and malformed `load` (file bytes unchanged), `edit` round trip, invalid result and failing change leave the file alone, 8 threads each adding an entry keep all 8, lock timeout reported, next_run (daily, weekly across the week end, every-N across midnight, paused), describe for each kind, last-result round trip.
+- Acceptance `test_interfaces.py -k next_run` printed `4 passed`; `test_packaging.py test_layer_contract.py test_run_lock.py` printed `160 passed`; `compileall` exit 0.
+- All existing tests still pass: left to the conductor's gate.
+
+**Decisions**:
+- `schedules_path(None)` raises `NoProject` also for a source checkout with no project (`require_project()` returns None there; the store converts it), as the ticket says.
+- `validate` rejects `days` that are duplicated or out of week order (the ticket says "stored in week order"), and `days`/`every_hours` on the wrong kind. Ticket 05's add must sort `days` before saving. Unknown extra keys (for example `job`) are allowed and kept.
+- `ScheduleFileError` subclasses ValueError. A lock timeout also raises it (message names the lock file).
+- `edit` also rejects duplicate ids and a `change` that returns a non-list. `write_last`/`read_last` take a validated id only (ValueError / None for a bad id) so an id cannot escape `schedules/`.
+- Temp files are `<name>.<pid>.<random>.tmp` (random added because threads share a pid) and are removed on failure.
+
+**Shortcuts taken**: none. Limit: `next_run` looks 8 days ahead and ignores DST (naive local time, as the spec says).
+
+**For later tickets**: `edit(project, change)` returns the written list. `load`/`edit` take a project path or None (None means `require_project()`). Ticket 05 must keep `days` in week order and put `at` on every kind except `every`. The read-only `list_schedules` can call `load` without the lock.
+
