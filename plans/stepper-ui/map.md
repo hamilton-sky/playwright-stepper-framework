@@ -164,3 +164,4 @@ Facts found while planning (outside sources cited):
 10 — launcher hardened after review: curly quotes and BOM in the .ps1, desktop-entry escapes, only-ours icon removal, symlink refusal
 11 — docs/ui.md written; CLAUDE.md (tree, routing, run commands, pyrepnix line) and README (UI section, docs row) updated
 12 — bar recorded: unit suite 2759 passed (1 deselected), pyrepnix 0 new exit 0, plain pytest fails only the SKILL.md case
+13 — acceptance round 1: the three tuple-list POST /runs tests ruled TEST WRONG by the po; no code change.

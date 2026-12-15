@@ -1,7 +1,7 @@
 # Make the acceptance tests pass, round 1
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: no
 Level: 2
@@ -84,6 +84,12 @@ If you are sure a test asks for something spec.md does not say, do not work arou
     3 failed, 132 passed, 3 warnings in 13.75s
 
 ## Answer
+
+- **Built**: no code change. The po ruled the three failing tests TEST WRONG (see Consulted).
+- **Proof**: `python3 -m pytest plans/stepper-ui/acceptance -q` printed `3 failed, 132 passed`; the three failures are exactly the ones the po ruled wrong (`test_post_runs_answers_400_for_a_bad_name_and_queues_nothing`, `test_twenty_names_in_one_post_are_accepted`, `test_post_runs_answers_429_past_fifty_jobs_and_queues_nothing`), all httpx2 `TypeError` on `data=[(k, v)]`. Test command: left to the conductor's gate.
+- **Decisions**: followed the po's ruling; app and pins untouched.
+- **Shortcuts taken**: none.
+- **For later tickets**: the tester rewrites the three calls as `data={"flow": [...]}` once this is resolved.
 
 ## Ask: po
 
