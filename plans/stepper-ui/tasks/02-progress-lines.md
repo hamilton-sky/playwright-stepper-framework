@@ -1,7 +1,7 @@
 # Write each finished step to progress.jsonl and let read_run fall back to it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -91,3 +91,16 @@ prints 0 new
 - `stepper/main.py` — `resolve_screenshots_dir()` calls `open()` before the first step (read-only)
 
 ## Answer
+
+**Built**: `stepper/engine/reporter/run_report_reporter.py` (module-level `step_row`, used by `finish_suite()` and `record_step()`; `open()` writes `launch.json`; `discard()` rule widened), `stepper/agent_api.py` (`_run_steps` shared by `_run_row` and `read_run`; unused imports removed from `run_flow`; two `# nosec` comments), `stepper/tests/unit/test_run_progress.py` (new, 18 tests).
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_run_progress.py -q`: passed (failed 5 of 18 at the test-only commit 6fbef44).
+- `python3 -m pytest stepper/tests/unit/test_run_tools.py stepper/tests/unit/test_run_report_reporter.py stepper/tests/unit/test_job_mode.py stepper/tests/unit/test_run_progress.py -q`: 90 passed.
+- `pyrepnix --no-color check`: exit 0, "0 new, 60 in baseline, 3 resolved".
+
+**Decisions**: `launch.json` is written only when `open()` creates the folder (a repeat `open()` does not rewrite it). `discard()` treats symlinks as files, so a symlinked `launch.json` keeps the folder. `_run_steps` falls back when `results.json` is missing or unreadable (not a dict).
+
+**Shortcuts taken**: none.
+
+**For later tickets**: `progress.jsonl` rows are bare step rows (no `test_id` wrapper). Run `pyrepnix check` after any edit in `agent_api.py`: line moves make baselined findings new.

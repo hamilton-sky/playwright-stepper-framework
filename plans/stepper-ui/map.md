@@ -146,3 +146,4 @@ Facts found while planning (outside sources cited):
   `design/icon-b.svg`. The brief names `icon-b.svg`, and the plan ships that. Say so if the
   polished variant was meant.
 01 — pyrepnix gate configured (ruff E9+F, bandit skip B101, threshold info, lint+code-security required); baseline written once: 63 findings on this checkout (ticket said 147).
+02 — step_row() shared by results.json and progress.jsonl; record_step appends a line; open() writes launch.json for a 32-hex STEPPER_RUN_TAG; discard() also removes a folder holding only a regular top-level launch.json; agent_api._run_steps falls back to progress.jsonl

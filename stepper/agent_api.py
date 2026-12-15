@@ -563,11 +563,30 @@ def _status(summary: dict | None, steps: list) -> str:
     return "passed"
 
 
+def _run_steps(run: Path) -> list:
+    """The steps of a run: results.json, else the lines progress.jsonl has so far."""
+    results = _load(run / "results.json")
+    if isinstance(results, dict):
+        return results.get("steps", [])
+    steps = []
+    try:
+        text = (run / "progress.jsonl").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return steps
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict):
+            steps.append(row)
+    return steps
+
+
 def _run_row(run: Path) -> dict:
     m = _RUN_ID.match(run.name)
     summary = _load(run / "summary.json")
-    results = _load(run / "results.json") or {}
-    steps = results.get("steps", []) if isinstance(results, dict) else []
+    steps = _run_steps(run)
     shots = run / "screenshots"
     count = lambda s: sum(1 for x in steps if x.get("status") == s)      # noqa: E731
     return {
@@ -642,8 +661,7 @@ def read_run(run_id: str, log_lines: int = 40, *, stepper_root: Path | None = No
     run, err = _run_dir(run_id, root)
     if err:
         return err
-    results = _load(run / "results.json") or {}
-    steps = results.get("steps", []) if isinstance(results, dict) else []
+    steps = _run_steps(run)
     shots_dir = run / "screenshots"
 
     screenshots, named = [], set()
@@ -729,10 +747,7 @@ def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int =
     adds `artifacts`: that zip and every screenshot, by absolute path, for a
     caller that uploads files.
     """
-    import os
     import shutil
-    import subprocess
-    import sys
     import tempfile
 
     root = stepper_root or _STEPPER_ROOT
@@ -800,7 +815,7 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
                       show, heal_cache, env, timeout_s) -> dict:
     """Start `stepper run <target>` and answer with the report filed under `name`."""
     import os
-    import subprocess
+    import subprocess  # nosec B404 - runs this package's own CLI as a child
     import sys
 
     cmd = [sys.executable, "-m", "stepper", "run", target]
@@ -838,7 +853,8 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
     timeout_s = max(5, min(int(timeout_s or 600), 3600))
     before = {p.name for p in _run_dirs(root)}
     try:
-        proc = subprocess.run(cmd, cwd=str(home or root.parent), env=child_env,
+        proc = subprocess.run(cmd,  # nosec B603 - argv list, no shell; the target is a validated flow name
+                               cwd=str(home or root.parent), env=child_env,
                               capture_output=True,
                               text=True, encoding="utf-8", errors="replace",
                               timeout=timeout_s)
