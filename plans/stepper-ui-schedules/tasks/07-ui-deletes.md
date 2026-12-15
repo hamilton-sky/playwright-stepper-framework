@@ -1,7 +1,7 @@
 # Add delete buttons, multi-select and the confirmation page to the UI
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 06
 Test first: yes
 Level: 3
@@ -93,3 +93,37 @@ none
 ### For later tickets
 - The Schedules page ticket reuses `confirm.html` (`heading`, `items`, `fields`, `back`, `action`; `_confirm_page` in `create_app`). Its `/schedules/{id}/delete` route is needed for the last row of the story 3 gate test to pass.
 - Run `.shot` rule and the steps table were left alone for the parallel PR.
+
+## Review findings (round 1, acceptance tests)
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m pytest plans/stepper-ui-schedules/acceptance/test_story_3_delete_from_the_ui_with_a_confirmation.py -q`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+......................F                                                  [100%]
+=================================== FAILURES ===================================
+_ test_delete_routes_are_posts_behind_the_gate[/schedules/0badc0de/delete-data4] _
+
+env = namespace(tmp=PosixPath('/tmp/pytest-of-root/pytest-464/test_delete_routes_are_posts_b4'), home=PosixPath('/tmp/pytest...root/pytest-464/test_delete_routes_are_posts_b4/proj/schedules'), secret='as6FfXMf-z0PGajTYQchZyJq-RkQBeblI2O23trOVTM')
+ui = <starlette.testclient.TestClient object at 0x7fd1c5ae0130>
+secret = 'as6FfXMf-z0PGajTYQchZyJq-RkQBeblI2O23trOVTM'
+path = '/schedules/26a31664/delete', data = {}
+
+    @pytest.mark.parametrize("path,data", ROUTES)
+    def test_delete_routes_are_posts_behind_the_gate(env, ui, secret, path, data):
+        from starlette.testclient import TestClient
+        from stepper.ui.app import create_app
+        make_run(env.proj, RUN_A)
+        project_flow("my_noop_flow")
+        sid = add_cli(env, "db_smoke")
+        path = path.replace("0badc0de", sid)
+        # the route exists, and a GET is not a way to delete
+>       assert post(ui, path, data).status_code == 200
+E       AssertionError: assert 404 == 200
+E        +  where 404 = <Response [404 Not Found]>.status_code
+E        +    where <Response [404 Not Found]> = post(<starlette.testclient.TestClient object at 0x7fd1c5ae0130>, '/schedules/26a31664/delete', {})
+
+plans/stepper-ui-schedules/acceptance/test_story_3_delete_from_the_ui_with_a_confirmation.py:218: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     httpx2:_client.py:1085 HTTP Request: POST http://127.0.0.1:8765/schedules/26a31664/delete "HTTP/1.1 404 Not Found"
+=========================== short test summary info ============================
+FAILED plans/stepper-ui-schedules/acceptance/test_story_3_delete_from_the_ui_with_a_confirmation.py::test_delete_routes_are_posts_behind_the_gate[/schedules/0badc0de/delete-data4]
+1 failed, 22 passed in 1.88s
