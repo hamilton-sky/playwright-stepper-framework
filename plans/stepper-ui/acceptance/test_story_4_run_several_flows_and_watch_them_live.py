@@ -38,7 +38,7 @@ def _states(queue):
 def test_post_runs_queues_one_run_per_flow_and_redirects_to_live(project):
     q = S.FakeQueue()
     client, _ = S.build(queue=q)
-    r = client.post("/runs", data=[("flow", "db_smoke"), ("flow", "noop_smoke")], **POST)
+    r = client.post("/runs", data={"flow": ["db_smoke", "noop_smoke"]}, **POST)
     assert r.status_code == 303 and r.headers["location"].endswith("/live")
     assert [n for batch in q.submitted for n in batch] == ["db_smoke", "noop_smoke"]
 
@@ -249,7 +249,7 @@ def test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass(projec
     client, _ = S.build(queue=queue)
     try:
         with client:
-            r = client.post("/runs", data=[("flow", "db_smoke"), ("flow", "noop_smoke")], **POST)
+            r = client.post("/runs", data={"flow": ["db_smoke", "noop_smoke"]}, **POST)
             assert r.status_code == 303
             stream = S.read_stream(client, timeout=240)
         events = S.parse_sse(stream.text)
