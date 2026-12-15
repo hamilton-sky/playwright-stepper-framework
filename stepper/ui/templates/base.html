@@ -12,20 +12,21 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-flows" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a2 2 0 0 0 2 2H14"/></symbol>
 <symbol id="i-reports" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+<symbol id="i-schedules" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
 <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.3-7.2a.8.8 0 0 0 0-1.4L8.2 4.1a.8.8 0 0 0-1.2.7z"/></symbol>
 <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></symbol>
 <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
-<symbol id="i-collapse" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
 </svg>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
   <aside class="sidebar">
-    <a class="brand" href="/flows" aria-label="Stepper"><img src="/static/icon.svg" alt="" width="24" height="24"><span class="label">Stepper</span></a>
+    <button class="brand" id="sidebar-toggle" type="button" aria-label="Sidebar" aria-expanded="true" title="Collapse sidebar" data-tip-open="Collapse sidebar" data-tip-closed="Expand sidebar"><img src="/static/icon.svg" alt="" width="24" height="24"><span class="label">Stepper</span></button>
     <nav class="nav" aria-label="Main">
       <a href="/flows" aria-label="Flows"{% if active == "flows" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-flows"/></svg><span class="label">Flows</span></a>
       <a href="/reports" aria-label="Reports"{% if active == "reports" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg><span class="label">Reports</span></a>
+      <a href="/schedules" aria-label="Schedules"{% if active == "schedules" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-schedules"/></svg><span class="label">Schedules</span></a>
       <a href="/live" aria-label="Live{% if live_count %}, {{ live_count }} active{% endif %}" id="live-link"{% if active == "live" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-live"/></svg><span class="label">Live</span><span class="count" id="live-count" aria-hidden="true"{% if not live_count %} hidden{% endif %}>{{ live_count or "" }}</span></a>
     </nav>
     <div class="sidebar-foot">
@@ -34,7 +35,6 @@
       </div>
       <div class="tools">
         <button class="btn btn--ghost" id="theme-toggle" type="button" aria-label="Dark theme" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg><span class="label">Theme</span></button>
-        <button class="btn btn--ghost" id="sidebar-toggle" type="button" aria-label="Sidebar" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-collapse"/></svg><span class="label">Collapse</span></button>
       </div>
       <form method="post" action="/quit">
         <button class="btn btn--ghost btn--block" type="submit" aria-label="Quit server"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="label">Quit server</span></button>

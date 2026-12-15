@@ -121,6 +121,9 @@ code, .mono { font-family: var(--font-mono); font-size: 13px; }
 }
 .sidebar a { color: var(--sidebar-text); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 20px; font-weight: 700; font-size: 16px; color: #FFFFFF !important; }
+/* The logo is the sidebar toggle: a button that looks like the brand. */
+button.brand { width: 100%; margin: 0 0 16px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
+button.brand:hover { background: var(--sidebar-active); }
 .nav { display: flex; flex-direction: column; gap: 4px; }
 .nav a {
   display: flex; align-items: center; gap: 10px; min-height: 44px;
@@ -236,6 +239,7 @@ code, .mono { font-family: var(--font-mono); font-size: 13px; }
   .app { flex-direction: column; }
   .sidebar { position: static; width: 100%; height: auto; flex-basis: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 8px 12px; }
   .brand { padding: 0 8px; }
+  button.brand { width: auto; margin: 0; }
   .nav { flex-direction: row; }
   .sidebar-foot { margin-top: 0; margin-left: auto; flex-direction: row; align-items: center; padding-top: 0; }
   .server { display: none; }
@@ -303,3 +307,30 @@ code, .mono { font-family: var(--font-mono); font-size: 13px; }
 .badge--running { background: var(--healed-bg); color: var(--healed-fg); }
 .badge--stopped, .badge--not_started { background: var(--failed-bg); color: var(--failed-fg); }
 .badge--empty { background: var(--skipped-bg); color: var(--skipped-fg); }
+.btn--danger { background: var(--failed-bg); border-color: var(--failed-solid); color: var(--failed-fg); font-weight: 600; }
+.btn--danger:hover { background: var(--failed-solid); border-color: var(--failed-solid); color: #fff; }
+.btn--danger:focus-visible { outline: 2px solid var(--failed-solid); outline-offset: 2px; }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+.head-actions form, .run-col form.inline-form, .gallery li form { margin: 0; }
+.run-col form { display: inline-block; }
+.gallery li form { margin-top: 6px; }
+.confirm-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.plain { list-style: none; margin: 8px 0; padding: 0; overflow-wrap: anywhere; }
+.run-check { width: 20px; height: 20px; flex: none; }
+.runs .run form { margin: 0; }
+
+/* ---- schedules ---- */
+.head-split { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sched { align-items: flex-start; }
+.sched-main { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sched-title { font-weight: 600; overflow-wrap: anywhere; }
+.sched-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sched-actions form { margin: 0; }
+.sched-form { max-width: 640px; }
+.sched-form .field { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.sched-form legend, .sched-form label { font-weight: 500; }
+.sched-form .input { min-height: 44px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; font: inherit; background: var(--surface); color: var(--text); max-width: 100%; }
+.sched-form .input:focus-visible, .sched-form .check-line input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sched-form .checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.check-line { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 400; }
+.check-line input { width: 20px; height: 20px; flex: none; }

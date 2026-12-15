@@ -36,7 +36,7 @@ from stepper.bootstrap import discovery
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
-             "book", "blocks", "schema", "mcp", "runs", "init", "ui")
+             "book", "blocks", "schema", "mcp", "runs", "init", "ui", "schedule", "delete")
 
 
 class CommandError(Exception):
@@ -476,6 +476,57 @@ def _parallel(text: str) -> int:
     return value
 
 
+def _confirmed_delete(what: str, yes: bool) -> int | None:
+    """None to go on: --yes, or a typed y/yes at a terminal. Otherwise the exit code
+    (1 with no terminal and no --yes, 0 for a declined prompt)."""
+    if yes:
+        return None
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        _err("pass --yes to delete without a prompt")
+        return 1
+    try:
+        answer = input(f"Delete {what}? This cannot be undone. [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() in ("y", "yes"):
+        return None
+    _out("Nothing deleted.")
+    return 0
+
+
+def _delete_each(args, items: list[str], what: str, delete) -> int:
+    """One line per item: `deleted <id>` or `error: <reason>`; 1 if any was refused."""
+    stop = _confirmed_delete(what, args.yes)
+    if stop is not None:
+        return stop
+    refused = 0
+    for item in items:
+        answer = delete(item)
+        if answer.get("deleted"):
+            _out(f"deleted {item}")
+        else:
+            refused += 1
+            _err(answer["error"])
+    return 1 if refused else 0
+
+
+def cmd_delete_run(args, pipeline) -> int:
+    from stepper import agent_api
+    what = f"run {args.run_ids[0]}" if len(args.run_ids) == 1 else f"{len(args.run_ids)} runs"
+    return _delete_each(args, args.run_ids, what, agent_api.delete_run)
+
+
+def cmd_delete_screenshot(args, pipeline) -> int:
+    from stepper import agent_api
+    return _delete_each(args, [args.name], f"screenshot {args.name} of run {args.run_id}",
+                        lambda name: agent_api.delete_screenshot(args.run_id, name))
+
+
+def cmd_delete_flow(args, pipeline) -> int:
+    from stepper import agent_api
+    return _delete_each(args, [args.name], f"flow {args.name}", agent_api.delete_flow)
+
+
 def cmd_heal_apply(args, pipeline) -> int:
     # 1 when there were no suggestions for this workflow to apply.
     return pipeline.apply_heals(
@@ -669,6 +720,107 @@ class _LazyExecutor:
         return await self._executor.execute(mapped, headless=headless)
 
 
+# ── schedule ──────────────────────────────────────────────────────────────────
+
+def _next_text(row: dict) -> str:
+    return row["next_run"].replace("T", " ")[:16] if row.get("next_run") else "-"
+
+
+def _last_text(row: dict) -> str:
+    last = row.get("last")
+    if not last:
+        return "not run yet"
+    ids = ", ".join(r.get("run_id") or r["flow"] for r in last["runs"])
+    return f"last {last['status']} ({ids})"
+
+
+def _print_runs(answer: dict) -> int:
+    for r in answer["runs"]:
+        _out(f"{r['flow']} {r.get('run_id') or '-'} {r['status']}")
+        if r.get("error"):
+            _out(f"  {r['error']}")
+    if answer.get("warning"):
+        print(f"warning: {answer['warning']}", file=sys.stderr)
+    return 0 if answer["status"] == "passed" else 1
+
+
+def cmd_schedule_list(args, pipeline) -> int:
+    from stepper.agent_api import list_schedules
+    from stepper.schedules.store import describe
+    found = list_schedules()
+    if "error" in found:
+        raise CommandError(found["error"])
+    if args.json:
+        print(json.dumps(found, indent=2))
+        return 0
+    for row in found["schedules"]:
+        when = "paused" if row["paused"] else f"next {_next_text(row)}"
+        _out(f"{row['id']}  {describe(row)}  {', '.join(row['flows'])}  {when}  {_last_text(row)}")
+    if not found["schedules"]:
+        _out("No schedules. `stepper schedule add --flow NAME --daily HH:MM` makes one.")
+    return 0
+
+
+def cmd_schedule_add(args, pipeline) -> int:
+    from stepper.agent_api import add_schedule
+    from stepper.schedules.store import EVERY_HOURS, describe
+    at, days, every = args.at, None, None
+    if args.daily is not None:
+        if args.at is not None:
+            raise CommandError("--at is not used with --daily; give the time as --daily HH:MM")
+        kind, at = "daily", args.daily
+    elif args.weekly is not None:
+        if args.at is None:
+            raise CommandError("--weekly needs --at HH:MM")
+        kind, days = "weekly", [d.strip().lower() for d in args.weekly.split(",")]
+    else:
+        if args.every not in EVERY_HOURS:
+            raise CommandError(f"--every must be one of {', '.join(map(str, EVERY_HOURS))}")
+        kind, every, at = "every", args.every, args.at or "00:00"
+    got = add_schedule(args.flow, kind, at=at, days=days, every_hours=every, label=args.label)
+    if not got["added"]:
+        raise CommandError(got["error"])
+    row = got["schedule"]
+    _out(f"{row['id']}  {describe(row)}  {', '.join(row['flows'])}  "
+         f"next {_next_text(row)}  ({row['job']['backend']})")
+    return 0
+
+
+def _cmd_schedule_change(name: str, verb: str):
+    def run(args, pipeline) -> int:
+        from stepper import agent_api
+        got = getattr(agent_api, f"{name}_schedule")(args.id)
+        if "error" in got:
+            raise CommandError(got["error"])
+        _out(f"schedule {args.id} {verb}")
+        return 0
+    return run
+
+
+def cmd_schedule_run_now(args, pipeline) -> int:
+    from stepper.agent_api import run_schedule
+    got = run_schedule(args.id)
+    if "error" in got:
+        raise CommandError(got["error"])
+    return _print_runs(got)
+
+
+def cmd_schedule_fire(args, pipeline) -> int:
+    from stepper import agent_api
+    from stepper.bootstrap import project
+    from stepper.schedules import fire, os_jobs, store
+    try:
+        got = fire.run(fire.project_folder(), args.id, agent_api._STEPPER_ROOT, scheduled=True)
+    except (store.ScheduleFileError, os_jobs.JobError, project.NoProject) as exc:
+        raise CommandError(str(exc)) from exc
+    if "error" in got:
+        raise CommandError(got["error"])
+    if got.get("paused"):
+        _out(got["message"])
+        return 0
+    return _print_runs(got)
+
+
 # ── Parser ────────────────────────────────────────────────────────────────────
 
 _EPILOG = """\
@@ -681,6 +833,8 @@ Examples
   heal apply sd_full_heal_flow     review and apply heal suggestions
   brightsky verify <slug>          verify one BrightSky workflow's current version
   brightsky verify --all-unverified  verify the whole BrightSky queue, oldest first
+  schedule add --flow db_smoke --daily 09:00   run a flow every day, started by the OS
+  schedule add --flow db_smoke --weekly mon,fri --at 07:30   or on chosen days
 
 Workflows are named, not pathed: 'sd_happy_path' resolves across all sites.
 Full paths still work everywhere a name is accepted.
@@ -786,6 +940,75 @@ def build_parser() -> argparse.ArgumentParser:
     runs_p.add_argument("--limit", type=int, default=20, help="How many (default 20)")
     runs_p.add_argument("--json", action="store_true", help="As JSON (list_runs / read_run)")
     runs_p.set_defaults(func=cmd_runs, quiet=True)
+
+    # ── schedule ──────────────────────────────────────────────────────────────
+    schedule_p = sub.add_parser(
+        "schedule", help="Run flows on a schedule, started by the computer's own scheduler",
+        description="Flows that run on their own at set times: launchd on macOS, the user's "
+                    "crontab on Linux, Task Scheduler on Windows. Needs a project folder.",
+    )
+    schedule_sub = schedule_p.add_subparsers(title="Schedule commands", metavar="<schedule-command>")
+
+    s_list = schedule_sub.add_parser("list", help="List schedules, their next run and last result")
+    s_list.add_argument("--json", action="store_true", help="As JSON (list_schedules)")
+    s_list.set_defaults(func=cmd_schedule_list, quiet=True, needs_project=True)
+
+    s_add = schedule_sub.add_parser(
+        "add", help="Make a schedule and install its OS job",
+        description="Exactly one of --daily, --weekly, --every. --at is required with "
+                    "--weekly, optional with --every (default 00:00), refused with --daily.")
+    s_add.add_argument("--flow", action="append", required=True, metavar="NAME",
+                       help="A flow to run; repeat it to run several, in this order")
+    kind = s_add.add_mutually_exclusive_group(required=True)
+    kind.add_argument("--daily", metavar="HH:MM", help="Every day at this time")
+    kind.add_argument("--weekly", metavar="DAYS", help="On these days: mon,tue,wed,thu,fri,sat,sun")
+    kind.add_argument("--every", type=int, metavar="N",
+                      help="Every N hours: 1, 2, 3, 4, 6, 8 or 12")
+    s_add.add_argument("--at", metavar="HH:MM", help="The time (see above)")
+    s_add.add_argument("--label", metavar="TEXT", help="A name for the schedule (up to 60 characters)")
+    s_add.set_defaults(func=cmd_schedule_add, quiet=True, needs_project=True)
+
+    for name, verb, text in (
+            ("remove", "removed", "Remove the OS job and the schedule"),
+            ("pause", "paused", "Remove the OS job; keep the schedule"),
+            ("resume", "resumed", "Install the OS job again")):
+        one = schedule_sub.add_parser(name, help=text)
+        one.add_argument("id", help="A schedule id from `schedule list`")
+        one.set_defaults(func=_cmd_schedule_change(name, verb), quiet=True, needs_project=True)
+    run_now = schedule_sub.add_parser(
+        "run-now", help="Run a schedule's flows now, in the foreground",
+        description="Runs the flows in order, prints each run id and status, records the "
+                    "last result. Works on a paused schedule. Exits 1 unless every run passed.")
+    run_now.add_argument("id", help="A schedule id from `schedule list`")
+    run_now.set_defaults(func=cmd_schedule_run_now, quiet=True, needs_project=True)
+    fire_p = schedule_sub.add_parser(
+        "fire", help="Run by the OS scheduler, not by hand",
+        description="What the OS job runs. Like run-now, but a paused schedule runs nothing "
+                    "and an unknown id is an error naming the OS job to remove.")
+    fire_p.add_argument("id", help="A schedule id")
+    fire_p.set_defaults(func=cmd_schedule_fire, quiet=True, needs_project=True)
+    schedule_p.set_defaults(func=lambda a, p: (schedule_p.print_help(), 0)[1])
+
+    # ── delete ────────────────────────────────────────────────────────────────
+    delete_p = sub.add_parser(
+        "delete", help="Delete a run report, one screenshot, or a flow you saved",
+        description="Deletes from your project folder only. Refuses a run that is still "
+                    "running, a flow that ships with Stepper, and a flow a schedule uses. "
+                    "Asks first at a terminal; elsewhere it needs --yes.")
+    delete_sub = delete_p.add_subparsers(title="Delete commands", metavar="<delete-command>")
+    d_run = delete_sub.add_parser("run", help="Delete runs' report folders")
+    d_run.add_argument("run_ids", nargs="+", metavar="RUN_ID", help="A run id from `runs`")
+    d_run.set_defaults(func=cmd_delete_run, quiet=True, needs_project=True)
+    d_shot = delete_sub.add_parser("screenshot", help="Delete one screenshot of a run")
+    d_shot.add_argument("run_id", metavar="RUN_ID", help="A run id from `runs`")
+    d_shot.add_argument("name", metavar="NAME", help="A screenshot file name, such as cart.png")
+    d_shot.set_defaults(func=cmd_delete_screenshot, quiet=True, needs_project=True)
+    d_flow = delete_sub.add_parser("flow", help="Delete a flow saved in your project folder")
+    d_flow.add_argument("name", metavar="NAME", help="A flow name from `list`")
+    d_flow.set_defaults(func=cmd_delete_flow, quiet=True, needs_project=True)
+    for one in (d_run, d_shot, d_flow):
+        one.add_argument("--yes", action="store_true", help="Do not ask first")
+    delete_p.set_defaults(func=lambda a, p: (delete_p.print_help(), 0)[1])
 
     # ── actions ───────────────────────────────────────────────────────────────
     actions_p = sub.add_parser(

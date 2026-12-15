@@ -22,7 +22,7 @@ playwright-stepper-framework/
 ├── stepper/                          # The Automation Engine
 │   ├── main.py                       # Entry point (python stepper/main.py)
 │   ├── __main__.py · cli.py          # `python -m stepper`, subcommands (list, actions, run, validate,
-│   │                                 #   book, blocks, schema, mcp, runs, init)
+│   │                                 #   book, blocks, schema, mcp, runs, init, ui, schedule, delete)
 │   ├── agent_api.py                  # book, find_blocks, make_step, validate_flow, save_flow,
 │   │                                 #   list_flows, read_flow, run_flow, list_runs, read_run
 │   ├── mcp_server.py                 # the same over MCP (stdio), plus view_screenshot
@@ -80,6 +80,10 @@ playwright-stepper-framework/
 │   │   ├── launcher.py               # --install-launcher: macOS app, Linux entry, Windows shortcut
 │   │   ├── templates/                # Jinja2 pages
 │   │   └── static/                   # CSS, JS, icon
+│   ├── schedules/                    # Flows on a timer, started by the OS (docs/schedules.md)
+│   │   ├── store.py                  # schedules.json: validation, the one writer, next run, last result
+│   │   ├── os_jobs.py                # launchd / crontab / Task Scheduler backends: install, uninstall
+│   │   └── fire.py                   # run-now and the OS job's `fire`: run the flows, write last.json
 │   ├── brightsky/                    # BrightSky verification adapter
 │   └── tests/unit/                   # Unit suite — no browser, no network
 │
@@ -126,6 +130,7 @@ Read the relevant rule file **before** making changes in that area:
 | Step statuses, exit codes, what counts as failed | [docs/statuses-and-exit-codes.md](docs/statuses-and-exit-codes.md) |
 | Running flows from a job queue (`stepper mcp --job`) | [docs/job-runners.md](docs/job-runners.md) |
 | The local web UI (`stepper ui`) | [docs/ui.md](docs/ui.md) |
+| Running flows on a schedule (`stepper schedule`) | [docs/schedules.md](docs/schedules.md) |
 | Full architecture diagrams | [ARCHITECTURE.md](ARCHITECTURE.md) |
 
 ---
@@ -188,6 +193,20 @@ pyrepnix check
 python stepper/main.py runs --flow sd_happy_path
 python stepper/main.py runs <run_id>
 python stepper/main.py list --json --site sd
+
+# Run flows on a timer, started by the OS (launchd, crontab, Task Scheduler), with
+# Stepper closed. Needs a project folder. docs/schedules.md
+python stepper/main.py schedule add --flow db_smoke --daily 09:00
+python stepper/main.py schedule add --flow db_smoke --weekly mon,fri --at 07:30
+python stepper/main.py schedule list                # next run and last result
+python stepper/main.py schedule run-now <id>        # run its flows now
+python stepper/main.py schedule pause <id>          # also: resume, remove
+
+# Delete a run report, one screenshot, or a flow you saved. Refuses a running run,
+# a shipped flow and a flow a schedule uses. Asks first at a terminal; --yes skips it.
+python stepper/main.py delete run <run_id> --yes
+python stepper/main.py delete screenshot <run_id> cart.png --yes
+python stepper/main.py delete flow my_flow --yes
 
 # A browser session and a SQLite connection in one run, sharing one context.
 # No network and no credentials — the page is a checked-in file:// fixture.

@@ -374,6 +374,14 @@ def _component_of(path: Path, root: Path) -> str:
     return discovery.SHARED
 
 
+def _is_own(path: Path, root: Path) -> bool:
+    """Whether the flow's file sits in a component of the user's project folder."""
+    from stepper.bootstrap import discovery
+    resolved = path.resolve()
+    return any(c.in_project and resolved.is_relative_to(c.path.resolve())
+               for c in discovery.components(root))
+
+
 def _find_flow(name: str, root: Path) -> tuple[Path | None, dict | None]:
     """The one workflow file called `name`, or an error answer naming close ones."""
     import difflib
@@ -445,13 +453,14 @@ def list_flows(site: str | None = None, domain: str | None = None, *,
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             rows.append({"name": path.stem, "component": _component_of(path, root),
-                         "valid": False, "error": f"unreadable: {exc}", "_path": path})
+                         "own": _is_own(path, root), "valid": False, "error": f"unreadable: {exc}", "_path": path})
             continue
         steps = data if isinstance(data, list) else data.get("steps", [])
         check = validate_flow(data)
         rows.append({
             "name": path.stem,
             "component": _component_of(path, root),
+            "own": _is_own(path, root),
             "title": data.get("name", "") if isinstance(data, dict) else "",
             "steps": len(steps) if isinstance(steps, list) else 0,
             "domains": check["domains"],
@@ -723,6 +732,141 @@ def screenshot(run_id: str, name: str, *, stepper_root: Path | None = None) -> d
     return {"path": str(path), "bytes": path.stat().st_size}
 
 
+# ── deletes ───────────────────────────────────────────────────────────────────
+#
+# What the UI and `stepper delete` call. A refusal is an answer, never a raise:
+# {"deleted": False, "error", "code"}, where code is invalid, not_found, running,
+# shipped or in_use. Nothing outside the project's reports/ and flows is reachable.
+
+def _refused(code: str, error: str, **more) -> dict:
+    return {"deleted": False, "error": error, "code": code, **more}
+
+
+def _shown(value) -> str:
+    return repr(value)[:80]
+
+
+def _delete_run_dir(run_id, root: Path) -> tuple[Path | None, dict | None]:
+    """The run folder to delete from, or the refusal. Checks the id, the symlinks and the lock."""
+    from stepper.bootstrap.project import NoProject
+    from stepper.engine.reporter import run_lock
+
+    if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
+        return None, _refused("invalid", f"{_shown(run_id)} is not a run folder name such as "
+                                         "'2026-12-14_15-28-03_sd_happy_path_001' "
+                                         "(list_runs gives them)")
+    try:
+        reports = _reports(root)
+    except NoProject as exc:
+        return None, _refused("not_found", str(exc))
+    run = reports / run_id
+    if reports.is_symlink() or run.is_symlink():
+        return None, _refused("invalid", f"run '{run_id}' is reached through a symbolic link; "
+                                         "nothing was deleted")
+    if not run.is_dir():
+        return None, _refused("not_found", f"no run '{run_id}'")
+    if run.resolve().parent != reports.resolve():
+        return None, _refused("invalid", f"run '{run_id}' is not directly inside the reports "
+                                         "folder; nothing was deleted")
+    if run_lock.is_held(run / "run.lock"):
+        return None, _refused("running", f"run '{run_id}' is still running")
+    return run, None
+
+
+def delete_run(run_id, *, stepper_root: Path | None = None, dry_run: bool = False) -> dict:
+    """Delete one run's whole folder: {"deleted": True, "run_id"} or a refusal.
+
+    `dry_run` makes every check and deletes nothing: {"deleted": False, "dry_run": True}."""
+    import shutil
+    run, err = _delete_run_dir(run_id, stepper_root or _STEPPER_ROOT)
+    if err:
+        return err
+    if dry_run:
+        return {"deleted": False, "dry_run": True, "run_id": run_id}
+    try:
+        shutil.rmtree(run)
+    except OSError as exc:
+        return _refused("invalid", f"run '{run_id}' could not be fully deleted: {exc}")
+    return {"deleted": True, "run_id": run_id}
+
+
+def delete_screenshot(run_id, name, *, stepper_root: Path | None = None,
+                      dry_run: bool = False) -> dict:
+    """Delete one screenshot file of a run: {"deleted": True, "run_id", "name"} or a refusal.
+
+    `dry_run` makes every check and deletes nothing: {"deleted": False, "dry_run": True}."""
+    run, err = _delete_run_dir(run_id, stepper_root or _STEPPER_ROOT)
+    if err:
+        return err
+    if (not isinstance(name, str) or not name.endswith(".png") or "/" in name or "\\" in name
+            or "\0" in name or Path(name).name != name):
+        return _refused("invalid", f"{_shown(name)} is not a screenshot file name such as "
+                                   "'cart.png' (read_run lists them)")
+    shots = run / "screenshots"
+    path = shots / name
+    if shots.is_symlink() or path.is_symlink():
+        return _refused("invalid", f"screenshot '{name}' is reached through a symbolic link; "
+                                   "nothing was deleted")
+    if not path.is_file():
+        return _refused("not_found", f"run '{run_id}' has no screenshot '{name}'")
+    if path.resolve().parent != shots.resolve():
+        return _refused("invalid", f"screenshot '{name}' is not inside the run's screenshots "
+                                   "folder; nothing was deleted")
+    if dry_run:
+        return {"deleted": False, "dry_run": True, "run_id": run_id, "name": name}
+    try:
+        path.unlink()
+    except OSError as exc:
+        return _refused("invalid", f"screenshot '{name}' could not be deleted: {exc}")
+    return {"deleted": True, "run_id": run_id, "name": name}
+
+
+def delete_flow(name, *, stepper_root: Path | None = None, dry_run: bool = False) -> dict:
+    """
+    Delete a flow the user saved in the project folder. Refuses one that ships
+    with Stepper, a symlink, and a flow a schedule runs. `dry_run` makes every
+    check and deletes nothing: {"deleted": False, "dry_run": True}.
+    """
+    from stepper.bootstrap import project
+    from stepper.schedules import store
+
+    root = stepper_root or _STEPPER_ROOT
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        return _refused("invalid", f"{_shown(name)} is not a workflow name such as "
+                                   "'sd_happy_path'")
+    path, err = _find_flow(name, root)
+    if err:
+        return _refused("invalid" if "paths" in err else "not_found", err["error"],
+                        **{k: v for k, v in err.items() if k != "error"})
+    shipped = _refused("shipped", f"'{name}' ships with Stepper; only flows in your project "
+                                  "folder can be deleted")
+    home = project.find_project()
+    if path.is_symlink() or home is None or not _is_own(path, root) \
+            or not path.resolve().is_relative_to(home.resolve()):
+        if path.is_symlink():
+            shipped["error"] = (f"'{name}' is a symbolic link; only a plain file in your "
+                                "project folder can be deleted")
+        return shipped
+    try:
+        entries = store.load(home)
+    except store.ScheduleFileError as exc:
+        return _refused("in_use", f"'{name}' was not deleted: schedules.json cannot be read, "
+                                  f"so it cannot be checked whether a schedule uses it ({exc})",
+                        schedules=[])
+    using = [e for e in entries if name in e.get("flows", [])]
+    if using:
+        who = ", ".join(e["id"] + (f" ({e['label']})" if e.get("label") else "") for e in using)
+        return _refused("in_use", f"'{name}' is used by schedule {who}; remove it from the "
+                                  "schedule first", schedules=[e["id"] for e in using])
+    if dry_run:
+        return {"deleted": False, "dry_run": True, "name": name}
+    try:
+        path.unlink()
+    except OSError as exc:
+        return _refused("invalid", f"'{name}' could not be deleted: {exc}")
+    return {"deleted": True, "name": name, "path": str(path)}
+
+
 def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int = 0,
              viewport: str | None = None, show: bool = False, heal_cache: bool = True,
              env: dict | None = None, timeout_s: int = 600,
@@ -969,3 +1113,205 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
         report["error"] = f"stopped after {timeout_s}s; the report holds the steps that ran"
         report["output_tail"] = tail
     return report
+
+
+# ── schedules ─────────────────────────────────────────────────────────────────
+#
+# A schedule is a saved list of flows, a time rule and an OS job that runs them
+# (stepper/schedules/). These join the store (schedules.json) and the OS job
+# backends. A refusal is an `error` in the answer, never a raise; and nothing
+# half-made remains: add removes its entry when the job cannot be installed,
+# remove keeps its entry when the job cannot be removed.
+
+def _schedule_answer(flag: str, ok: bool, do, root: Path | None = None) -> dict:
+    """Run `do(project)`, turning every refusal into {flag: False, "error": ...}.
+
+    The project is the environment's, except for a caller's own `stepper_root`
+    (not the real package), which holds its schedules as it holds its reports."""
+    from stepper.bootstrap.project import NoProject, uses_package_root
+    from stepper.schedules import fire, os_jobs, store
+    try:
+        return do(fire.project_folder() if uses_package_root(root) else Path(root))
+    except (NoProject, store.ScheduleFileError, os_jobs.JobError) as exc:
+        return {flag: ok, "error": str(exc)}
+
+
+def _schedule_row(entry: dict, project) -> dict:
+    from datetime import datetime
+    from stepper.schedules import fire, store
+    when = store.next_run(entry, datetime.now())
+    return {**entry, "paused": bool(entry.get("paused")),
+            "next_run": when.isoformat(timespec="seconds") if when else None,
+            "last": store.read_last(project, entry["id"]),
+            "job": fire.job_info(entry, project)}
+
+
+def _schedule_entry(schedule_id, flows, kind, at, days, every_hours, label, paused) -> dict:
+    from stepper.schedules import store
+    entry = {"id": schedule_id, "kind": kind}
+    if at is not None:
+        entry["at"] = at
+    if days is not None:
+        if isinstance(days, (list, tuple)) and all(d in store.DAYS for d in days):
+            days = sorted(set(days), key=store.DAYS.index)
+        entry["days"] = days
+    if every_hours is not None:
+        entry["every_hours"] = every_hours
+    entry["flows"] = list(flows) if isinstance(flows, (list, tuple)) else flows
+    if label is not None:
+        entry["label"] = label
+    entry["paused"] = paused
+    return entry
+
+
+def _schedule_refusal(entry: dict, root: Path) -> dict | None:
+    """Why `entry` cannot be saved: the store's rule, then each flow resolving."""
+    from stepper.schedules import store
+    problem = store.validate(entry)
+    if problem:
+        return {"error": problem}
+    for name in entry["flows"]:
+        _, err = _find_flow(name, root)
+        if err:
+            return err
+    return None
+
+
+def _find_schedule(project, schedule_id) -> dict | None:
+    from stepper.schedules import store
+    return next((e for e in store.load(project) if e["id"] == schedule_id), None)
+
+
+def list_schedules(*, stepper_root: Path | None = None) -> dict:
+    """Every schedule with its next run, last result and OS job."""
+    from stepper.schedules import store
+
+    def do(project):
+        path = str(store.schedules_path(project))
+        return {"schedules": [_schedule_row(e, project) for e in store.load(project)],
+                "path": path}
+    return _schedule_answer("schedules", [], do, stepper_root)
+
+
+def add_schedule(flows, kind, *, at=None, days=None, every_hours=None, label=None,
+                 stepper_root: Path | None = None) -> dict:
+    """Save a schedule, then install its OS job; if that fails the entry is removed again."""
+    from stepper.schedules import os_jobs, store
+    root = stepper_root or _STEPPER_ROOT
+
+    def do(project):
+        entry = _schedule_entry("00000000", flows, kind, at, days, every_hours, label, False)
+        refused = _schedule_refusal(entry, root)
+        if refused:
+            return {"added": False, **refused}
+        made = {}
+
+        def append(entries):
+            made.update(entry, id=store.new_id(entries))
+            return [*entries, dict(made)]
+        store.edit(project, append)
+        try:
+            os_jobs.backend_for().install(made, project)
+        except os_jobs.JobError as exc:
+            try:
+                store.edit(project, lambda es: [e for e in es if e["id"] != made["id"]])
+            except store.ScheduleFileError as again:
+                return {"added": False, "error": f"{exc}; the entry {made['id']} could not "
+                                                 f"be removed again: {again}"}
+            return {"added": False, "error": str(exc)}
+        return {"added": True, "schedule": _schedule_row(made, project)}
+    return _schedule_answer("added", False, do, stepper_root)
+
+
+def update_schedule(schedule_id, flows, kind, *, at=None, days=None, every_hours=None,
+                    label=None, stepper_root: Path | None = None) -> dict:
+    """Replace a schedule and its OS job (only when it is not paused). Keeps `paused`."""
+    from stepper.schedules import os_jobs, store
+    root = stepper_root or _STEPPER_ROOT
+
+    def do(project):
+        old = _find_schedule(project, schedule_id)
+        if old is None:
+            return {"updated": False, "error": f"no schedule '{schedule_id}'"}
+        entry = _schedule_entry(schedule_id, flows, kind, at, days, every_hours, label,
+                                bool(old.get("paused")))
+        refused = _schedule_refusal(entry, root)
+        if refused:
+            return {"updated": False, **refused}
+        store.edit(project, lambda es: [entry if e["id"] == schedule_id else e for e in es])
+        if not entry["paused"]:
+            try:
+                os_jobs.backend_for().install(entry, project)
+            except os_jobs.JobError as exc:
+                store.edit(project, lambda es: [old if e["id"] == schedule_id else e for e in es])
+                return {"updated": False, "error": str(exc)}
+        return {"updated": True, "schedule": _schedule_row(entry, project)}
+    return _schedule_answer("updated", False, do, stepper_root)
+
+
+def remove_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
+    """Remove the OS job, then the entry and its last result; keep the log."""
+    from stepper.schedules import os_jobs, store
+
+    def do(project):
+        entry = _find_schedule(project, schedule_id)
+        if entry is None:
+            return {"removed": False, "error": f"no schedule '{schedule_id}'"}
+        backend = os_jobs.backend_for()
+        if not entry.get("paused"):
+            try:
+                backend.uninstall(schedule_id, project)
+            except os_jobs.JobError as exc:
+                return {"removed": False,
+                        "error": f"the {backend.name} job for schedule {schedule_id} could "
+                                 f"not be removed ({exc}); the schedule is kept, try again"}
+        store.edit(project, lambda es: [e for e in es if e["id"] != schedule_id])
+        answer = {"removed": True, "id": schedule_id}
+        try:
+            (store.state_dir(project) / f"{schedule_id}.last.json").unlink(missing_ok=True)
+        except OSError as exc:
+            answer["warning"] = f"the last result could not be removed: {exc}"
+        return answer
+    return _schedule_answer("removed", False, do, stepper_root)
+
+
+def _set_paused(schedule_id, paused: bool, root: Path | None = None) -> dict:
+    from stepper.schedules import os_jobs, store
+
+    def do(project):
+        entry = _find_schedule(project, schedule_id)
+        if entry is None:
+            return {"paused": None, "error": f"no schedule '{schedule_id}'"}
+        backend = os_jobs.backend_for()
+        if paused:
+            backend.uninstall(schedule_id, project)
+        else:
+            backend.install(entry, project)
+        changed = {**entry, "paused": paused}
+        try:
+            store.edit(project, lambda es: [changed if e["id"] == schedule_id else e for e in es])
+        except store.ScheduleFileError:
+            if paused:
+                backend.install(entry, project)
+            else:
+                backend.uninstall(schedule_id, project)
+            raise
+        return {"paused": paused, "schedule": _schedule_row(changed, project)}
+    return _schedule_answer("paused", None, do, root)
+
+
+def pause_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
+    """Remove the OS job and mark the schedule paused; the entry stays."""
+    return _set_paused(schedule_id, True, stepper_root)
+
+
+def resume_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
+    """Install the OS job again and clear `paused`."""
+    return _set_paused(schedule_id, False, stepper_root)
+
+
+def run_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
+    """Run a schedule's flows now, in order, and record the last result (even when paused)."""
+    from stepper.schedules import fire
+    root = stepper_root or _STEPPER_ROOT
+    return _schedule_answer("ran", False, lambda project: fire.run(project, schedule_id, root), root)

@@ -592,13 +592,21 @@ def build_session_set(prepared: PreparedRun, shared=None) -> SessionSet:
     reuses one browser across rows; a secondary domain has no rows to share.
     """
     cfg = prepared.cfg
-    adapters = {
-        name: get_domain(name).session(
-            cfg, prepared.settings, prepared.test_reporter,
-            shared=shared if name == cfg.domain else None,
-        )
-        for name in domain_names()
-    }
+    try:
+        adapters = {
+            name: get_domain(name).session(
+                cfg, prepared.settings, prepared.test_reporter,
+                shared=shared if name == cfg.domain else None,
+            )
+            for name in domain_names()
+        }
+    except BaseException:
+        # No `sessions` exists for the caller to hand to close_run, so free the
+        # run folder's lock (taken by prepare_run) here before the error goes on.
+        test_reporter = getattr(prepared, "test_reporter", None)
+        if test_reporter is not None:
+            test_reporter.release()
+        raise
     return SessionSet(adapters, primary=cfg.domain)
 
 
@@ -615,7 +623,7 @@ async def build_pipeline(prepared: PreparedRun, session, observers=None) -> Pipe
     primary domain opens here, at the same moment the browser always launched.
 
     The caller owns the sessions' lifetime: this opens the primary, and whoever
-    passed the set in is responsible for `await sessions.close_all()`.
+    passed the set in is responsible for `await close_run(prepared, sessions)`.
     """
     cfg = prepared.cfg
     if isinstance(session, SessionSet):
@@ -679,6 +687,20 @@ async def build_pipeline(prepared: PreparedRun, session, observers=None) -> Pipe
 # ──────────────────────────────────────────────────────────────────────────────
 # EXECUTION
 # ──────────────────────────────────────────────────────────────────────────────
+
+async def close_run(prepared: PreparedRun, sessions) -> None:
+    """Close the sessions, then free the run folder's lock — even if closing raised.
+
+    Every caller of `prepare_run` ends its run with this, so a folder does not
+    read as running for the rest of a long-lived process.
+    """
+    try:
+        await sessions.close_all()
+    finally:
+        test_reporter = getattr(prepared, "test_reporter", None)
+        if test_reporter is not None:
+            test_reporter.release()
+
 
 @contextmanager
 def _tee_logs_to_run_file(test_reporter):
@@ -809,7 +831,7 @@ async def run(
         try:
             results = await execute_pipeline(pipeline)
         finally:
-            await sessions.close_all()
+            await close_run(prepared, sessions)
     """
     cfg = RunConfig(
         workflow_path=workflow_path,
@@ -837,7 +859,7 @@ async def run(
             pipeline = await build_pipeline(prepared, sessions, observers=observers)
             results = await execute_pipeline(pipeline)
     finally:
-        await sessions.close_all()
+        await close_run(prepared, sessions)
 
     if cfg.allure_serve:
         serve_allure(_stepper_root)
@@ -1010,6 +1032,6 @@ async def run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> lis
                     all_results.extend(await execute_pipeline(pipeline))
                 finally:
                     # Closes this row's context; the shared browser outlives it.
-                    await sessions.close_all()
+                    await close_run(prepared, sessions)
 
     return all_results

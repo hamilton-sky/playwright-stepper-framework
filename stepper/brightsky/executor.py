@@ -394,6 +394,6 @@ class PipelineExecutor:
                     built.runner._healer = _ElementOnlyHealer(built.runner._healer)
                 results = await pipeline.execute_pipeline(built)
             finally:
-                await sessions.close_all()
+                await pipeline.close_run(prepared, sessions)
 
         return executed_steps(mapped, results, resolver.tiers)

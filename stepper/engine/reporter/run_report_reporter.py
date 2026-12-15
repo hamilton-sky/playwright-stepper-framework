@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from stepper.engine.interfaces import ReporterStrategy, StepResult
+from stepper.engine.reporter import run_lock
 from stepper.engine.reporter.run_report_manager import RunReportManager
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,7 @@ class RunReportReporter(ReporterStrategy):
         self._start_time: datetime | None = None
         self._metadata: dict[str, Any] = {}
         self._step_num = 0
+        self._lock = None
 
     def open(self):
         """
@@ -92,6 +94,10 @@ class RunReportReporter(ReporterStrategy):
         if self.manager.current_test_dir is None:
             self.manager.create_test_report_dir(
                 test_name=self.test_name, run_num=self.run_num)
+            try:
+                self._lock = run_lock.hold(self.manager.current_test_dir / "run.lock")
+            except OSError as exc:
+                logger.warning("could not lock the run folder: %s", exc)
             tag = os.environ.get("STEPPER_RUN_TAG", "")
             if _RUN_TAG.fullmatch(tag):
                 try:
@@ -101,13 +107,19 @@ class RunReportReporter(ReporterStrategy):
                     logger.warning("could not write launch.json: %s", exc)
         return self.manager.current_test_dir
 
+    def release(self) -> None:
+        """Free the run folder's lock. Safe to call twice."""
+        run_lock.release(self._lock)
+        self._lock = None
+
     def discard(self) -> None:
         """Remove a directory open() made for a run that never started."""
+        self.release()
         test_dir = self.manager.current_test_dir
         if test_dir is None or self._start_time is not None:
             return
-        launch = test_dir / "launch.json"
-        if all(p == launch and not p.is_symlink()
+        ours = (test_dir / "launch.json", test_dir / "run.lock")
+        if all(p in ours and not p.is_symlink()
                for p in test_dir.rglob("*") if p.is_file() or p.is_symlink()):
             import shutil
             shutil.rmtree(test_dir, ignore_errors=True)
