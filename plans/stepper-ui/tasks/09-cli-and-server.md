@@ -168,3 +168,27 @@ INFO     httpx2:_client.py:1085 HTTP Request: GET http://127.0.0.1:8765/?code=I6
 =========================== short test summary info ============================
 FAILED plans/stepper-ui/acceptance/test_story_3_only_the_person_who_launched_it_gets_in.py::test_a_code_works_once_only
 1 failed, 37 passed in 1.56s
+
+## Ask: po
+
+Acceptance test `test_a_code_works_once_only` (plans/stepper-ui/acceptance/test_story_3_only_the_person_who_launched_it_gets_in.py:150) fails. Round 2 of review findings: it is the only remaining failure there (37 passed). The subprocess tests now pass.
+
+Spec lines (spec.md Story 3, lines 110-112): "`GET /?code=<one-time code>` sets the cookie ... and redirects (303) ...; the same code a second time, an expired code (older than 120 s) or a made-up one is refused with 403."
+
+Repro (the test):
+```
+client, _, codes = _guarded()          # one TestClient, which keeps cookies
+code = codes.mint()
+client.get(f"/?code={code}").status_code   # 303, sets stepper_ui
+client.get(f"/?code={code}").status_code   # 200 here, test wants 403
+```
+
+Cause: the TestClient keeps the cookie the 303 set, so the second request carries a valid cookie. `LocalOnly.__call__` (stepper/ui/security.py lines 91-120) tries the code, finds it spent, falls through to the cookie check, which passes, so the request is served (200). With no cookie (a fresh client, which is what `test_ui_security.py::test_code_redeems_to_a_cookie_once` and learnings (04) use) the same request is 403. A real browser behaves like the shared client: after the first visit it holds the cookie.
+
+Is the app or the test wrong? The spec sentence is unconditional ("the same code a second time ... is refused with 403"), so read literally the app is wrong: a spent code in the URL should be refused even when a valid cookie is present. The counter-reading is that a request with a valid cookie is authorised whatever the query holds, and a reloaded or bookmarked `?code=` URL should just work. Both readings are defensible, so this is a behaviour decision, not mine.
+
+Options:
+1. Spec literal: in `LocalOnly`, when a GET carries a `code` parameter that does not redeem, answer 403 before the cookie check (cookie or not). The acceptance test passes. The fix is in `stepper/ui/security.py` (ticket 04's file, outside this ticket's Touches), so the plan needs a ticket or a widened Touches.
+2. Cookie wins: keep the app, and change the spec sentence to "with no valid cookie" and the acceptance test to use a fresh client. I cannot edit either.
+
+I did not change code: the fix is outside Touches and the intent is the po's. All of ticket 09's own Done when bullets are unaffected (Answer above).
