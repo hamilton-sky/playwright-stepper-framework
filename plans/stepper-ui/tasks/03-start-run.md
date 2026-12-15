@@ -121,3 +121,29 @@ stepper/tests/unit/test_start_run.py:62: AssertionError
 =========================== short test summary info ============================
 FAILED stepper/tests/unit/test_start_run.py::test_two_runs_at_once_each_find_their_own_folder
 1 failed, 7 passed in 61.25s (0:01:01)
+
+## Attempt note (round 2)
+
+Reproduced: `python3 -m pytest -q stepper/tests/unit/test_start_run.py` fails about 1 run in 3 in
+`test_two_runs_at_once_each_find_their_own_folder` (second tag never found, 60 s wait); the other 7 pass.
+
+Cause, found by reading, not in `start_run`/`find_run`: `RunReportManager.create_test_report_dir`
+(`stepper/engine/reporter/run_report_manager.py`) picks the next free `_NNN` with an
+`exists()` check and then `mkdir(exist_ok=True)`. Two children of the same flow starting in the
+same second both see `_001` free, both take it, and the second `launch.json` write
+(`stepper/engine/reporter/run_report_reporter.py`) overwrites the first's tag. So one tag has no
+folder. This is the very case the ticket's second Done when bullet requires (two concurrent starts
+each finding their own run), and the only fix is an atomic claim of the folder (`mkdir` without
+`exist_ok` for the run directory, retry with the next number on `FileExistsError`) in
+`run_report_manager.py`. That file is outside `Touches:` (`stepper/agent_api.py`,
+`stepper/tests/unit/test_start_run.py`), and nothing inside `start_run` can avoid the race without
+making it wait for the child (breaking "returns within a second"). I changed no code this round.
+
+Options: (1) widen `Touches:` to `stepper/engine/reporter/run_report_manager.py` (small atomic-mkdir
+fix; may need a unit test for it); (2) a new ticket for that fix, ticket 03 blocked on it;
+(3) accept the race and weaken the test (not acceptable to me: that is weakening the check).
+
+## Ask: architect
+
+Which of the options above? The race is an engine-level bug, a same-second run-folder collision in
+`create_test_report_dir`, that the new concurrent-start requirement exposes.
