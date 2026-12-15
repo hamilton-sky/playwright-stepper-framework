@@ -244,3 +244,57 @@ def test_a_real_noop_smoke_ends_passed_with_a_run_id(tmp_path, monkeypatch):
         assert job["run_id"] and (Path(folder) / "reports" / job["run_id"]).is_dir()
     finally:
         queue.shutdown()
+
+
+def test_a_trailing_newline_is_not_a_flow_name(tmp_path):
+    queue = RunQueue(start=Starter(tmp_path), find=no_run)
+    with pytest.raises(ValueError):
+        queue.submit(["flow_a\n"])
+    assert queue.snapshot() == []
+
+
+def test_a_run_folder_that_cannot_be_read_ends_that_job_and_the_queue_goes_on(tmp_path, monkeypatch):
+    from stepper import agent_api
+
+    def broken(run_id, **kw):
+        raise AttributeError("'list' object has no attribute 'get'")
+
+    monkeypatch.setattr(agent_api, "read_run", broken)
+    starter = Starter(tmp_path)
+    queue = RunQueue(1, start=starter, find=lambda n, t, **kw: "20250101_000000_flow_a")
+    queue.submit(["flow_a", "flow_b"])
+    queue.tick()
+    queue.tick()
+    starter.procs[0].finish(0)
+    queue.tick()
+    first, second = queue.snapshot()
+    assert first["state"] == "incomplete" and "no attribute" in first["error"]
+    assert not starter.paths[0].exists()
+    queue.tick()
+    assert starter.calls == ["flow_a", "flow_b"] and second["state"] in ("queued", "running")
+
+
+def test_a_find_that_raises_ends_that_job_not_started(tmp_path):
+    def broken(name, tag, **kwargs):
+        raise OSError("disk gone")
+
+    starter = Starter(tmp_path)
+    queue = RunQueue(1, start=starter, find=broken)
+    queue.submit(["flow_a"])
+    queue.tick()
+    queue.tick()
+    job = queue.snapshot()[0]
+    assert job["state"] == "not_started" and "disk gone" in job["error"]
+
+
+def test_stop_on_a_process_that_already_ended_leaves_its_real_status_to_the_tick(tmp_path, monkeypatch):
+    from stepper import agent_api
+    monkeypatch.setattr(agent_api, "read_run", lambda run_id, **kw: {"status": "passed"})
+    starter = Starter(tmp_path)
+    queue = RunQueue(start=starter, find=lambda n, t, **kw: "20250101_000000_flow_a")
+    job_id = queue.submit(["flow_a"])[0]["job_id"]
+    queue.tick()
+    starter.procs[0].finish(0)
+    assert queue.stop(job_id) is False
+    queue.tick()
+    assert states(queue) == ["passed"]
