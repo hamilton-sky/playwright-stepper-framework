@@ -11,7 +11,7 @@ import pytest
 from conftest import (ID_RE, REPO, add_cli, assert_refused, cli, make_run, project_flow,
                       schedule_ids)
 
-DATE_TIME = r"\d{4}-\d{2}-\d{2} {t}"
+DATE_TIME = r"\d{{4}}-\d{{2}}-\d{{2}} {t}"
 
 
 def cron_lines(env):

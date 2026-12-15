@@ -42,7 +42,7 @@ esac
 """
 
 _LOGGER = """#!/bin/sh
-echo "$@" >> "$FAKE_LOG_DIR/%(name)s.log"
+printf '%%s\\n' "$*" >> "$FAKE_LOG_DIR/%(name)s.log"
 if [ -n "$%(fail)s" ]; then echo "%(name)s: failed on purpose" >&2; exit 1; fi
 exit 0
 """
