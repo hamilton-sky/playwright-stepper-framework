@@ -1,7 +1,7 @@
 # Create the stepper/ui package: app factory, local-only middleware, ui extra
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -113,3 +113,10 @@ prints 0 new
 **Shortcuts taken**: none.
 
 **For later tickets**: `app.state` holds `port, token, queue, stepper_root, on_quit, codes, templates`. `error.html` is standalone; ticket 05's base layout may adopt it. A 405 or other HTTPException uses Starlette's default plain response (still gets the headers via `LocalOnly`). The cookie set by a redeemed code persists in a TestClient jar, so a "second use" test needs a fresh client.
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+skip: stepper/tests/unit/test_ui_security.py: pytest.importorskip("starlette")
+skip: stepper/tests/unit/test_ui_security.py: pytest.importorskip("jinja2")
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
