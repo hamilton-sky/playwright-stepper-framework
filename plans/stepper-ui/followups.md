@@ -12,3 +12,10 @@ What the run left for later: minor findings of passing reviews, the findings a l
 
 - 1. minor stepper/agent_api.py: the `subprocess.run(cmd, # nosec B603 ...` hunk leaves the next continuation lines (`cwd=...`) misaligned with the opening bracket, and the opening line is longer than the file's usual width - re-wrap so the arguments align. (no rule) (pair review)
 - 2. minor stepper/agent_api.py: `_run_steps` reads the whole progress.jsonl into memory with read_text. This is fine for realistic runs, but a runaway flow makes the file grow without a limit, and list_runs reads it for every unfinished run - consider streaming the lines. (no rule) (pair review)
+
+## 03-start-run (left for later)
+
+- 1. minor stepper/agent_api.py (start_run): the returned Popen is never reaped by the function, and the caller must unlink output_path. The docstring says the caller removes the file, but nothing makes ticket 07 reap the child. Ticket 07 must call process.wait()/poll() and delete output_path on every path, including Stop. - Record this in the ticket 07 notes. (no rule) (pair review)
+- 2. minor stepper/agent_api.py (find_run): it calls _load on every run folder of that flow on each poll, newest first, with no cap. With a large reports folder and a 0.2 s poll this grows linearly. - Stop after a bounded number of newest folders, or after the first folder older than the start time. (no rule) (pair review)
+- 3. minor CLAUDE.md, README.md, docs/state-of-the-stepper.md: they list the agent_api functions (run_flow, list_runs, read_run) and the diff adds start_run and find_run without listing them there. The module docstring was updated. - Add the two names where the others are listed. test_doc_paths_exist does not catch this. (no rule) (pair review)
+- 4. minor stepper/tests/unit/test_start_run.py: the wait helper allows 60 s, and the two-runs test unlinks output_path before asserting. If an assertion fails, the logs are already gone, which makes a failure hard to debug. - Unlink in a finally, after the asserts. (no rule) (pair review)
