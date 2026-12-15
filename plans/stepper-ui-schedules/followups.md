@@ -24,3 +24,10 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 5. minor stepper/schedules/os_jobs.py:165-173: the cron read-modify-write has no lock. Two concurrent installs could drop one another's line. Ticket 05 should serialize calls, for example with the store's lock. (no rule) (pair review)
 - 6. minor stepper/tests/unit/test_schedule_os_jobs.py:253-255: the schtasks .cmd is checked only by substring. Nothing asserts the exact lines, the CRLF endings, or that the log redirection is present. Add one equality assertion on the generated text. (no rule) (pair review)
 - 7. minor CLAUDE.md (Directory Structure): the stepper/schedules/ package, started in ticket 03, is not in the tree. Add it when the docs ticket lands. (rule: CLAUDE.md: Directory Structure lists each stepper/ package) (pair review)
+
+## 05-schedule-api-cli-fire (left for later)
+
+- 1. minor stepper/agent_api.py _set_paused: pause uninstalls then edits the store; if the edit raises, the job is gone but the entry stays unpaused (resume rolls back, pause does not) - reinstall in the except branch. (rule: CLAUDE.md: a step must not report success it did not achieve) (pair review)
+- 2. minor stepper/agent_api.py update_schedule/remove_schedule: entry is read before store.edit with no lock; a concurrent remove leaves an orphan job after update - re-check inside the edit callback. (no rule) (pair review)
+- 3. minor stepper/schedules/fire.py run: --every 1 with long flows can overlap runs and overwrite .last.json; removal during a run recreates .last.json - add a per-id lock. (no rule) (pair review)
+- 4. minor stepper/schedules/fire.py job_info: uses private backend._plist/_files - expose a public method. (no rule) (pair review)
