@@ -124,3 +124,4 @@ user in the brief.
 06 — agent_api.delete_run/delete_screenshot/delete_flow answer {deleted, error, code}; `stepper delete run|screenshot|flow [--yes]`; list_flows rows carry `own`; a symlinked reports folder is refused
 07 — UI delete routes behind confirm.html (POST same path, confirm=yes), refusals mapped to 400/403/404/409, multi-delete 409 result page; btn--danger appended to app.css
 08 — Schedules page: eight routes in create_app (id fullmatch + lookup before any call, refusals 400), until filter, schedules.html and schedule_form.html, sidebar link with i-schedules; delete reuses confirm.html
+09 — docs/schedules.md written; docs/ui.md has Schedules and Deleting sections with routes and refusals; CLAUDE.md lists stepper/schedules/, schedule and delete commands

@@ -84,8 +84,9 @@ web pages in your browser can reach `127.0.0.1` too. Every request is checked:
 - **An HttpOnly, SameSite=Strict cookie.** The cookie (`stepper_ui`) holds the
   launch token. Page scripts cannot read it, and the browser does not send it
   on a request started by another site. A request without it is a 403.
-- **An Origin check.** A `POST` (start a run, stop a run, quit) must carry an
-  `Origin` of the server's own address, or it is a 403.
+- **An Origin check.** A `POST` (start a run, stop a run, save, pause, resume
+  or delete a schedule, delete a report, a screenshot or a flow, quit) must
+  carry an `Origin` of the server's own address, or it is a 403.
 - **Locked-down responses.** A Content-Security-Policy that allows only the
   page's own scripts and styles and forbids framing, `nosniff`, and no
   referrer.
@@ -135,7 +136,54 @@ right-click it in Finder, choose Open, and confirm. The icon is made with
 `--uninstall-launcher` removes only what the installer made. If a file of
 that name exists and is not ours, both commands leave it alone and say so.
 
-## Not here yet
+## Schedules
 
-Schedules (runs at a set time) come next, as the `stepper-ui-schedules`
-feature. For now a run starts when you press Run.
+The Schedules page lists each schedule with what it runs, when it runs next
+and how its last run went (a link to that run's report). New schedule and Edit
+open a form for the three kinds: daily, weekly on chosen days, or every N
+hours. Pause removes the computer's job and keeps the schedule; Resume puts
+it back. Delete asks first, then removes the job and the schedule. What a
+schedule is and how the computer starts it: [schedules.md](schedules.md).
+
+| Route | Method | What it does |
+|---|---|---|
+| `/schedules` | GET | the list |
+| `/schedules` | POST | save a new schedule |
+| `/schedules/new` | GET | the form |
+| `/schedules/<id>/edit` | GET | the form for one schedule |
+| `/schedules/<id>` | POST | save an edited schedule |
+| `/schedules/<id>/pause` | POST | pause |
+| `/schedules/<id>/resume` | POST | resume |
+| `/schedules/<id>/delete` | POST | delete, after a confirmation |
+
+An id that is not a schedule is a 404. A form the schedule store refuses
+(a bad time, an unknown flow) is shown again with the reason, as a 400.
+
+## Deleting
+
+Reports, screenshots, saved flows and schedules each have a Delete button.
+Every one is a POST that first shows a page naming what will go ("This cannot
+be undone"); the delete happens only when you confirm.
+
+| Button | Where | Route (POST) | Deletes |
+|---|---|---|---|
+| Delete selected | Reports | `/reports/delete` | the chosen runs' folders, 1 to 200 |
+| Delete | a run's page, or its row | `/runs/<run_id>/delete` | that run's whole folder |
+| Delete | beside a screenshot | `/runs/<run_id>/screenshots/<name>/delete` | that one file |
+| Delete | a flow's row | `/flows/<name>/delete` | a flow saved in your project folder |
+| Delete | a schedule | `/schedules/<id>/delete` | the schedule and its OS job |
+
+Only your project's `reports/` and flows can be reached. These are refused,
+with the reason on the page:
+
+| Refused | Status | Why |
+|---|---|---|
+| a run that is still running | 409 | its folder is being written |
+| a flow a schedule uses | 409 | the schedule would fail; remove it from the schedule first |
+| a flow that ships with Stepper, or a symbolic link | 403 | only plain files in your project folder |
+| a name or id that is not one, or a path outside the project | 400 | nothing is touched |
+| a run, screenshot, flow or schedule that is not there | 404 | |
+
+Deleting several runs where some are refused deletes the rest and shows both
+lists (409). `stepper delete run|screenshot|flow` does the same from the
+command line, with `--yes` in place of the confirmation page.
