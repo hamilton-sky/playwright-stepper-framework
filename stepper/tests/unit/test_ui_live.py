@@ -115,7 +115,7 @@ def _step_states(html):
 def test_db_smoke_and_noop_smoke_stream_every_step_and_pass(home, secret):
     client = _client(secret)
     with client:
-        r = client.post("/runs", data=[("flow", "db_smoke"), ("flow", "noop_smoke")], **POST)
+        r = client.post("/runs", data={"flow": ["db_smoke", "noop_smoke"]}, **POST)
         assert r.status_code == 303 and r.headers["location"].endswith("/live")
         stream = _read_stream(client)
     assert stream.status_code == 200
@@ -200,14 +200,14 @@ def test_post_runs_with_a_malformed_name_is_400(home, secret):
 
 def test_post_runs_with_21_flows_is_400(home, secret):
     q = FakeQueue()
-    r = _client(secret, q).post("/runs", data=[("flow", f"f{i}") for i in range(21)], **POST)
+    r = _client(secret, q).post("/runs", data={"flow": [f"f{i}" for i in range(21)]}, **POST)
     assert r.status_code == 400
     assert q.submitted == []
 
 
 def test_post_runs_with_20_flows_is_303(home, secret):
     q = FakeQueue()
-    r = _client(secret, q).post("/runs", data=[("flow", f"f{i}") for i in range(20)], **POST)
+    r = _client(secret, q).post("/runs", data={"flow": [f"f{i}" for i in range(20)]}, **POST)
     assert r.status_code == 303 and len(q.submitted[0]) == 20
 
 

@@ -13,3 +13,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 (06) Starlette decodes %2F before routing, so `..%2Fx` is a 404 at the router and never reaches agent_api.screenshot's guard; test the guard by a direct call.
 (05) Page tests that need odd flow rows patch agent_api.list_flows (the route imports agent_api inside the handler); a summary.json with a Z time used to 500 both pages.
 (07) A just-started job gets its first find() on the next tick(), so tests that want a run_id tick twice; fake processes must never reach stop() (it killpgs their pid).
+(08) httpx2's TestClient rejects `data=[(k, v), ...]`; send repeated fields as `data={"flow": ["a", "b"]}` (the story 4 acceptance tests that use a tuple list fail on this host for that reason). The base.html Live link test regex needs `aria-label` straight after `href`.

@@ -1,7 +1,7 @@
 # Start runs from the page and stream their steps live
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 06, 07
 Test first: yes
 Level: 3
@@ -96,3 +96,35 @@ prints 0 new
 - `plans/stepper-ui/design/mockups/Live_run.html`, `plans/stepper-ui/design/live.html` (read-only)
 
 ## Answer
+
+**Built**
+- `stepper/ui/app.py`: `create_app` builds `RunQueue(stepper_root=...)` when `queue` is None; the lifespan runs one task calling `queue.tick()` in a worker thread every 0.25 s and calls `queue.shutdown()` on exit. Routes `POST /runs`, `POST /jobs/{job_id}/stop`, `GET /live`, `GET /live/stream`. 400 and 429 added to `_MESSAGES`; `error_page` takes an optional message. `_page` passes `live_count` (queued + running jobs) to every page.
+- `stepper/ui/templates/live.html` (new), `base.html` (Live link carries a count badge and an `id`), `stepper/ui/static/live.js` (new), `stepper/ui/static/app.css` (live styles, `[hidden]`).
+- `stepper/tests/unit/test_ui_live.py` (new, 17 tests), committed first and failing (404 on `/runs`).
+
+**Proof**
+- `python3 -m pytest stepper/tests/unit/test_ui_live.py -q` printed `17 passed`: `POST /runs` with `flow=db_smoke` and `flow=noop_smoke` is 303 to `/live`; reading `/live/stream` to `end` gives, for each run, steps equal to its final `read_run` steps, each run `passed` (real runs, about 3 s).
+- Same file: fake queue with a running `noop_smoke` job and a one-line `progress.jsonl` renders `data-step="1" data-state="passed"`, `data-step="2" data-state="running"`, `data-step="3" data-state="waiting"`.
+- Same file: `GET /live` 200; `POST /runs` with no flow, `flow=../x` (real RunQueue) and 21 flows is 400; full real queue 429; `POST /jobs/nope/stop` 404.
+- Same file: without the cookie `/live`, `/live/stream`, `POST /runs` are 403; evil Origin 403 and nothing queued; foreign Host 400.
+- `pyrepnix --no-color check` printed `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`, exit 0.
+- Also run: test_ui_pages, test_ui_security, test_ui_runs with test_ui_live: `97 passed`. `node --check stepper/ui/static/live.js` ok. `python3 -m compileall -q stepper poms` exit 0.
+- Whole Test command: left to the conductor's gate.
+
+**Decisions**
+- `POST /runs` parses the urlencoded body itself (`parse_qsl`, 64 KiB cap, 200 fields) instead of `request.form()`: Starlette's form parsing needs `python-multipart`, which the `ui` extra does not list and `pyproject.toml` is Shared.
+- The stream reads the queue snapshot after `queue.active()`; it ends only when `active()` was False before that snapshot and every state in it is final, so the final state and every final step have been sent before `end`. A finished job is re-read only if its (state, run_id) changed (a stopped job gets its run id after the kill).
+- `read_run` and `read_flow` errors or exceptions for one job become an empty view with a logged warning; they never fail the page or stream.
+- The Live nav count is rendered server-side on every page from `queue.snapshot()` and updated by `live.js` on the Live page only (other pages hold no stream).
+- `live.js` reloads the page once (guarded 5 s in sessionStorage) if the stream names a job the page has no section for (a job started in another tab).
+
+**Shortcuts taken**
+- Log de-duplication drops the longest overlap of the last 50 lines; a log whose new lines repeat the previous tail verbatim loses those lines. Worth upgrading if `progress`/log gets a line counter.
+- `: ping` fires every 15 s of stream life regardless of other events (harmless extra comments).
+- The page script was not exercised in a browser here (node syntax check only); the reviewer judges it in a browser per the spec.
+- The progress meter is a plain styled span inside a `role=progressbar` div.
+
+**For later tickets**
+- Ticket 09 owns `POST /quit` (base.html's Quit form posts to it) and the serve command; a graceful uvicorn shutdown waits on open `/live/stream` connections until they end, so 09 may need a short `timeout_graceful_shutdown`.
+- On this host, `httpx2` rejects `data=[("flow", ...), ("flow", ...)]` (list of tuples) with `TypeError: sequence item 0: expected a bytes-like object`, so acceptance `test_post_runs_queues_one_run_per_flow_and_redirects_to_live` and `test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass` fail inside the test client before reaching the app; `data={"flow": [..]}` works and my tests use it. Not an app defect, and the acceptance files cannot be changed by a builder.
+- Story 3's `test_the_server_listens_on_127_0_0_1_only` and `test_a_code_works_once_only` fail until ticket 09 (they need `stepper/ui/server.py`).

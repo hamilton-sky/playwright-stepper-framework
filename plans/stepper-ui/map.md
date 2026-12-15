@@ -156,3 +156,4 @@ Facts found while planning (outside sources cited):
 05 — review fixes: sidebar focus ring #8AA6F7, filter focus kept via sessionStorage, tz-safe ago/duration, constant toggle names, aria-describedby on unavailable Run
 07 — RunQueue in stepper/ui/runs.py: one lock, tick() starts/follows/ends, stop() kills the group outside the lock, max_queued counts queued jobs
 07 — round 2: one unreadable run folder no longer stalls the queue; fullmatch on names; stop() leaves an already-ended run to its tick
+08 — POST /runs, POST /jobs/{id}/stop, GET /live and the SSE GET /live/stream in app.py (lifespan ticks the queue every 0.25 s); form body parsed by hand (no python-multipart); live.js de-dupes steps by (job_id, num) and closes on `end`
