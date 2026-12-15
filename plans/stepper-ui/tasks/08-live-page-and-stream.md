@@ -173,3 +173,7 @@ plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.p
 FAILED plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py::test_post_runs_queues_one_run_per_flow_and_redirects_to_live
 FAILED plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py::test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass
 2 failed, 17 passed, 2 warnings in 1.73s
+
+## Attempt note (round 2)
+
+Reproduced: the two acceptance failures (`test_post_runs_queues_one_run_per_flow_and_redirects_to_live`, `test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass`) both call `client.post("/runs", data=[("flow", ...), ("flow", ...)])`. On this host (starlette 1.7.0 TestClient over httpx2 2.13.1) any handler that reads the request body fails when `data` is a list of tuples: a minimal Starlette app with `await request.body()` raises `TypeError: sequence item 0: expected a bytes-like object, tuple found` in `httpx2/_models.py` `read()`, before any app code sees a byte. `data={"flow": [...]}` works. The app cannot receive the flows through that client, so no change under `stepper/ui/` can make these two tests pass; the other 17 acceptance tests in the mapped set pass, and `test_ui_live.py` passes (17). The acceptance files cannot be changed by a builder. No code changed this round. A human decides: fix or pin the httpx2/starlette test-client pair, or let the tester change those two calls to `data={"flow": [...]}`.
