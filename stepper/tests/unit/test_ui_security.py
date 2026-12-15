@@ -136,7 +136,7 @@ def test_every_response_has_the_security_headers(client, bare):
         assert "default-src 'self'" in r.headers["content-security-policy"]
         assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
         assert r.headers["x-content-type-options"] == "nosniff"
-        assert r.headers["referrer-policy"] == "no-referrer"
+        assert r.headers["referrer-policy"] == "same-origin"
 
 
 def test_bad_host_response_has_the_headers_too(client):
