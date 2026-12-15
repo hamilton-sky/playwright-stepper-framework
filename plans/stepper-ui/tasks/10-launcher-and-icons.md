@@ -1,7 +1,7 @@
 # Install a "Stepper" app launcher with icon B on macOS, Linux and Windows
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 09
 Test first: yes
 Level: 3
@@ -121,3 +121,7 @@ skip: stepper/tests/unit/test_ui_launcher.py: @pytest.mark.skipif(not LINUX, rea
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
 
 **Review fixes** (round 1): the floor guard flagged three `skipif(not LINUX)` marks in `test_ui_launcher.py`. Removed them and the `LINUX` constant; those three tests now `monkeypatch.setattr(launcher.platform, "system", lambda: "Linux")` so they run on every host with HOME and XDG_DATA_HOME in `tmp_path`, and none is skipped. Dropped the then-unused `sys` and `pytest` imports. Proof: `pytest test_ui_launcher.py test_ui_server.py -q` printed `20 passed`; acceptance story 5 `14 passed`; `pyrepnix --no-color check` printed `0 new`.
+
+## Review findings (round 2, footprint check)
+
+the build changed paths outside the ticket's `Touches:` line (stepper/ui/launcher.py stepper/ui/static/ stepper/cli.py stepper/tests/unit/test_ui_launcher.py): stepper/tests/unit/test_ui_server.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
