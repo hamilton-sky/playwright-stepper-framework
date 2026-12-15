@@ -10,3 +10,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 (03) Two same-flow runs in one second used to share a run folder (exists() then mkdir); the claim is now an atomic mkdir, so tag lookups via launch.json are reliable.
 (04) A TestClient keeps the cookie a 303 sets, so test a reused code with a fresh client; ServerErrorMiddleware is outside add_middleware, so the 500 handler must add security headers itself.
 (05) A TestClient app with no STEPPER_HOME in a source checkout reads the checkout's own reports/ (gitignored); page tests set STEPPER_HOME to a tmp init_project() folder (init_project returns a tuple, not the path).
+(06) Starlette decodes %2F before routing, so `..%2Fx` is a 404 at the router and never reaches agent_api.screenshot's guard; test the guard by a direct call.

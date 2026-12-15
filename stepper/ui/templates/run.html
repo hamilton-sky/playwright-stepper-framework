@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Run {{ run.run_id }}{% endblock %}
+{% block content %}
+{% set st = STATUSES.get(run.status, (run.status, "")) %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/reports">Reports</a> / <span class="mono" aria-current="page">{{ run.run_id }}</span></nav>
+<header class="page-head run-head">
+  <div>
+    <div class="run-title"><span class="badge badge--{{ run.status }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</span><h1 class="mono">{{ run.flow }}</h1></div>
+    <div class="meta">
+      <span class="chip" title="{{ run.started_at | absolute }}">{{ run.started_at | absolute }}</span>
+      <span class="chip">{{ run.duration_ms | duration }}</span>
+      {% if run.browser and run.browser.browser %}<span class="chip">{{ run.browser.browser }}{% if run.browser.headless %} &middot; headless{% endif %}</span>{% endif %}
+    </div>
+  </div>
+  <form method="post" action="/runs"><input type="hidden" name="flow" value="{{ run.flow }}"><button class="btn btn--primary" type="submit">Run again</button></form>
+</header>
+
+{% if run.status == "incomplete" %}
+<section class="callout callout--warn" aria-label="Unfinished"><p>This run did not finish: there is no summary, so the steps below are the ones it had recorded when it stopped.</p></section>
+{% endif %}
+
+<div class="tiles">
+  <div class="tile"><div class="tile-label">Passed</div><div class="tile-num tile-num--passed">{{ run.passed }}</div></div>
+  <div class="tile"><div class="tile-label">Failed</div><div class="tile-num tile-num--failed">{{ run.failed }}</div></div>
+  <div class="tile"><div class="tile-label">Skipped / healed</div><div class="tile-num">{{ run.skipped }} / {{ run.healed }}</div></div>
+  <div class="tile"><div class="tile-label">Success rate</div>
+    {% if rate is none %}<div class="tile-num">-</div><div class="subtle">no passed or failed step</div>
+    {% else %}<div class="tile-num">{{ rate }}%</div>
+    <div class="meter" role="meter" aria-label="Success rate" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ rate }}" aria-valuetext="{{ rate }}%"><i style="width:{{ rate }}%"></i></div>
+    <div class="subtle">passed &divide; (passed + failed)</div>{% endif %}
+  </div>
+</div>
+
+{% if first %}
+<section class="callout callout--bad" aria-label="Failure">
+  <div class="callout-main">
+    <h2>Step {{ first.num }} failed{% if first.description %} &middot; {{ first.description }}{% endif %}</h2>
+    {% if first.error %}<pre class="errtext">{{ first.error }}</pre>{% endif %}
+  </div>
+  {% if fail_shot %}<a class="callout-shot" href="/runs/{{ run.run_id }}/screenshots/{{ fail_shot | urlencode }}" data-lightbox><img src="/runs/{{ run.run_id }}/screenshots/{{ fail_shot | urlencode }}" alt="Screenshot of step {{ first.num }}" loading="lazy"></a>{% endif %}
+</section>
+{% endif %}
+
+<section class="panel" aria-label="Steps">
+  <h2>Steps</h2>
+  {% if run.steps %}
+  <div class="table-wrap table-wrap--flat">
+    <table class="t">
+      <caption class="visually-hidden">The steps of this run, with status and duration</caption>
+      <thead><tr><th scope="col">#</th><th scope="col">Step</th><th scope="col">Status</th><th scope="col">Time</th></tr></thead>
+      <tbody>
+      {% for s in run.steps %}
+      {% set ss = STATUSES.get(s.status, (s.status, "")) %}
+      <tr>
+        <td class="subtle">{{ s.num }}</td>
+        <th scope="row"><span class="mono action">{{ s.action }}</span>
+          <div class="sub">{{ s.description }}</div>
+          {% if s.status == "failed" and s.error %}<pre class="errtext">{{ s.error }}</pre>{% endif %}
+          {% if s.status == "skipped" and s.skip_reason %}<div class="sub">Skipped: {{ s.skip_reason }}</div>{% endif %}</th>
+        <td><span class="badge badge--{{ s.status }}"><span aria-hidden="true">{{ ss[1] }}</span> {{ ss[0] }}</span></td>
+        <td class="mono">{{ s.get("duration_ms") | duration }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="subtle">This run recorded no steps.</p>
+  {% endif %}
+</section>
+
+{% if run.screenshots %}
+<section class="panel" aria-label="Screenshots">
+  <h2>Screenshots</h2>
+  <ul class="gallery">
+    {% for x in run.screenshots %}
+    <li><a href="/runs/{{ run.run_id }}/screenshots/{{ x.name | urlencode }}" data-lightbox><img src="/runs/{{ run.run_id }}/screenshots/{{ x.name | urlencode }}" alt="{{ x.name }}{% if x.step %}, step {{ x.step }}{% endif %}" loading="lazy"></a>
+      <span class="subtle">{{ x.name }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel" aria-label="Log">
+  <h2>Log</h2>
+  {% if run.log_tail %}<pre class="log" tabindex="0">{{ run.log_tail | join("\n") }}</pre>
+  {% else %}<p class="subtle">This run wrote no log.</p>{% endif %}
+</section>
+<script src="/static/lightbox.js"></script>
+{% endblock %}

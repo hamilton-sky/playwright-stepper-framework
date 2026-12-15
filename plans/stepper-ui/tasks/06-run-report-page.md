@@ -1,7 +1,7 @@
 # Build the run report page, the screenshot route and the lightbox
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -67,3 +67,18 @@ prints 0 new
 - `plans/stepper-ui/design/mockups/Run_report.html`, `plans/stepper-ui/design/mockups/sd_happy_path.html` (read-only)
 
 ## Answer
+
+Built: `stepper/ui/app.py` (routes `/runs/{run_id}` and `/runs/{run_id}/screenshots/{name}`, a `skipped` entry in `_STATUSES`, `FileResponse` import), `stepper/ui/templates/run.html` (new), `stepper/ui/static/lightbox.js` (new), `stepper/ui/static/app.css` (run report block appended), `stepper/tests/unit/test_ui_pages.py` (test-first commit; `PAGES` now holds the run page and a screenshot).
+
+Proof:
+- `python3 -m pytest stepper/tests/unit/test_ui_pages.py -q` printed `33 passed`: run page 200 naming both step descriptions, screenshot 200 `image/png` with the file's bytes, failed variant with callout, error and screenshot (twice: callout and gallery), incomplete run (progress.jsonl only) with "did not finish", 404 for unknown run, `..%2Fsummary.json`, `missing.png`, 403 without cookie and 400 with a foreign Host for the report page and a screenshot.
+- `pyrepnix --no-color check` printed `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`, exit 0.
+- The test-first commit (`test(stepper-ui): 06 failing test`) failed 5 tests before the code.
+- Acceptance file: 20 passed, 1 failed (`test_every_page_has_the_theme_and_sidebar_toggles_and_assets`, because `/live` is 404 until ticket 08).
+
+Decisions: any `{"error"}` from `read_run` (including no project) is the 404 page. The success-rate meter is a `div role="meter"` with `aria-label`; with no passed or failed step it shows "-" and no meter. The lightbox is built by script on click over `a[data-lightbox]`, so without script the links open the image. Each thumbnail link has its own focus return. The "Run again" form posts `flow` to `/runs`, which ticket 08 handles.
+
+Shortcuts taken: the `%2F` case is also 404 at routing (Starlette decodes it before matching), so the guard in `agent_api.screenshot` is proved by a direct call in `test_screenshot_refuses_a_name_with_a_path_in_it`. Resolver detail ("resolved by") and "Open flow" links from the mockup are left out: not in the ticket.
+
+For later tickets: ticket 08 must add `/live` (the nav links to it, and one Story 2 acceptance test needs it) and the `POST /runs` the Run again form uses.
+

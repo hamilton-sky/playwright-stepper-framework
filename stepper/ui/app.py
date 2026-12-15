@@ -13,6 +13,7 @@ _MESSAGES = {404: "That page does not exist.", 500: "Something went wrong."}
 _STATUSES = {
     "passed": ("Passed", "\u2713"), "failed": ("Failed", "\u2715"),
     "healed": ("Healed", "\u21bb"), "incomplete": ("Incomplete", "\u25d0"),
+    "skipped": ("Skipped", "\u2192"),
 }
 _FILTERS = ("passed", "failed", "healed", "incomplete")
 
@@ -89,7 +90,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
     try:
         from starlette.applications import Starlette
         from starlette.middleware import Middleware
-        from starlette.responses import JSONResponse, RedirectResponse
+        from starlette.responses import FileResponse, JSONResponse, RedirectResponse
         from starlette.routing import Mount, Route
         from starlette.staticfiles import StaticFiles
         from starlette.templating import Jinja2Templates
@@ -147,6 +148,30 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
                      no_project="error" in got, flow=flow, status=status,
                      flow_names=sorted(names), filters=_FILTERS)
 
+    def run_page(request):
+        from stepper import agent_api
+
+        run = agent_api.read_run(request.path_params["run_id"], log_lines=200,
+                                 stepper_root=request.app.state.stepper_root)
+        if "error" in run:
+            return error_page(request, 404)
+        listed = {x["name"] for x in run["screenshots"]}
+        first = run["failures"][0] if run["failures"] else None
+        shot = next((n for n in (first or {}).get("screenshots", []) if n in listed), None)
+        done = run["passed"] + run["failed"]
+        rate = round(100 * run["passed"] / done) if done else None
+        return _page(request, "run.html", "reports", run=run, first=first, fail_shot=shot,
+                     rate=rate)
+
+    def screenshot_file(request):
+        from stepper import agent_api
+
+        got = agent_api.screenshot(request.path_params["run_id"], request.path_params["name"],
+                                   stepper_root=request.app.state.stepper_root)
+        if "error" in got:
+            return error_page(request, 404)
+        return FileResponse(got["path"], media_type="image/png")
+
     def error_page(request, status):
         return templates.TemplateResponse(
             request, "error.html", {"status": status, "message": _MESSAGES[status]},
@@ -168,6 +193,8 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/", to_flows, methods=["GET"]),
             Route("/flows", flows_page, methods=["GET"]),
             Route("/reports", reports_page, methods=["GET"]),
+            Route("/runs/{run_id}", run_page, methods=["GET"]),
+            Route("/runs/{run_id}/screenshots/{name}", screenshot_file, methods=["GET"]),
             Route("/api/health", health, methods=["GET"]),
             Route("/api/open-code", open_code, methods=["POST"]),
             Mount("/static", StaticFiles(directory=str(HERE / "static")), name="static"),

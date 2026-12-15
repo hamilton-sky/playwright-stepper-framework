@@ -151,3 +151,4 @@ Facts found while planning (outside sources cited):
 03 — start_run/find_run in agent_api (non-blocking Popen, STEPPER_RUN_TAG); run folder claim in RunReportManager is now atomic (mkdir exist_ok=False)
 04 — stepper/ui package: create_app (health, open-code, error.html, static), LocalOnly + CodeBook in security.py, `ui` extra and pins; create_app also takes `codes=`
 05 — page shell (base.html, app.css, shell.js with stepper.theme/stepper.sidebar), GET /flows, /reports, / (303); no-project detected by list_runs `error`; `_page()` helper and `STATUSES` global for later pages
+06 — GET /runs/{run_id} (run.html, lightbox.js) and the screenshot FileResponse route, both via agent_api.read_run/screenshot; any {"error"} is the 404 page; `skipped` added to STATUSES
