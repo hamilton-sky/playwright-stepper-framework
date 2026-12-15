@@ -1,7 +1,7 @@
 # Add the schedule operations to agent_api and `stepper schedule`, with fire and run-now
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03, 04
 Test first: yes
 Level: 3
@@ -128,6 +128,8 @@ it breaks if ticket 04's backends rename them, and a public `describe` on the ba
 - Ticket 08 (UI) can call the agent_api functions; their answers carry `error` on any refusal, `did_you_mean` for flows.
 - agent_api imports `stepper.schedules.fire` lazily (fire imports agent_api lazily too), no cycle.
 
+
+**Review fixes (round 1, acceptance)**: no code change. The po ruled (decisions.md): items 1 and 2 (DATE_TIME `.format` braces, fake schtasks `echo`) are TEST WRONG, for the tester; item 3 (cron line always single-quoted) is CODE WRONG in ticket 04's `os_jobs.py`, which needs a fix ticket. Re-run now: 41 unit tests passed, `pyrepnix check` 0 new, acceptance story 1: 4 failed, 31 passed, all four are those rulings. Not worked around.
 
 ## Review findings (round 1, acceptance tests)
 
