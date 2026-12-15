@@ -1,7 +1,7 @@
 # Add a non-blocking start_run and find_run to agent_api
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -191,3 +191,19 @@ What to do now:
 ## Review findings (round 2, footprint check)
 
 the build changed paths outside the ticket's `Touches:` line (stepper/agent_api.py stepper/tests/unit/test_start_run.py): stepper/engine/reporter/run_report_manager.py, stepper/tests/unit/test_run_report_manager.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
+
+## Answer (round 4)
+
+The code was already built in rounds 1 to 3 (commits 5b78b63, 700bb1f). The plan repair put `stepper/engine/reporter/run_report_manager.py` and `stepper/tests/unit/test_run_report_manager.py` into `Touches:`, so the footprint finding no longer applies. This round changed no code; I re-proved every Done when.
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_start_run.py -q` -> 8 passed in 1.02s.
+- `python3 -m pytest stepper/tests/unit/test_run_tools.py stepper/tests/unit/test_job_mode.py stepper/tests/unit/test_run_report_manager.py -q` -> 75 passed.
+- `pyrepnix --no-color check` -> `0 new, 60 in baseline, 3 resolved`, exit 0. `python3 -m compileall -q stepper poms` exit 0.
+- Whole Test command: left to the conductor's gate.
+
+**Review fixes**: round 2 finding (footprint) is answered by the repaired `Touches:`; no `Extra file` needed.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: none.
