@@ -197,3 +197,38 @@ The TypeError is raised in `httpx2/_models.py` `read()` before the app sees a by
 own 17 tests use that form. Question: change those calls (and the two in test_interfaces.py) to
 `data={"flow": ["db_smoke", "noop_smoke"]}`, or give another way the pinned client can send a repeated field.
 Dependency pins are outside this ticket. Everything else in the Acceptance line passes (16 of 18 in the story 4 file; the story 2 toggle test passes).
+
+## Consulted (tester)
+
+**Question:**
+
+Two acceptance tests cannot run on the pinned client, whatever the app does:
+`test_story_4_run_several_flows_and_watch_them_live.py::test_post_runs_queues_one_run_per_flow_and_redirects_to_live` (line 41) and
+`::test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass` (line 252) post
+`data=[("flow", "db_smoke"), ("flow", "noop_smoke")]`. The same form appears in
+`test_interfaces.py` lines 139 and 153 (not in this ticket's Acceptance line).
+
+Repro, no app code involved (starlette 1.7.0 TestClient over httpx2 2.13.1, the pins in commands.md Setup):
+
+    app = Starlette(routes=[Route("/", h, methods=["POST"])])   # h awaits request.body()
+    TestClient(app).post("/", data={"flow": ["a", "b"]})            # works: body "flow=a&flow=b"
+    TestClient(app).post("/", data=[("flow","a"),("flow","b")])     # TypeError: sequence item 0: expected a bytes-like object, tuple found
+
+The TypeError is raised in `httpx2/_models.py` `read()` before the app sees a byte. spec.md asks for a repeated
+`flow` form field, which `data={"flow": [...]}` sends identically on the wire (`flow=a&flow=b`), and the app's
+own 17 tests use that form. Question: change those calls (and the two in test_interfaces.py) to
+`data={"flow": ["db_smoke", "noop_smoke"]}`, or give another way the pinned client can send a repeated field.
+Dependency pins are outside this ticket. Everything else in the Acceptance line passes (16 of 18 in the story 4 file; the story 2 toggle test passes).
+
+**Answer:**
+
+Change the calls to the dict-of-list form: `data={"flow": ["db_smoke", "noop_smoke"]}`. Do this at story 4 lines 41 and 252. These are acceptance files, so the tester makes the edit; the builder does not (tasks/08 line 134 says the builder cannot change them). Ticket 08 needs no app change for these two tests and no change to the pins.
+
+Make the same change everywhere the tuple-list form appears in `test_interfaces.py`, not only at lines 139 and 153:
+- 139 and 153: `data={"flow": [f"flow_{i:02d}" for i in range(20)]}` (with `flow_9{i:02d}` at 153).
+- 150: `names = {"flow": [f"flow_{batch}{i:02d}" for i in range(20)]}`. The question left this one out, and it fails the same way.
+- 126–127, also left out: the 400 test loops over `[("flow","db_smoke"),("flow","a/b")]`, `[("flow","../x")]`, `[]` and a 21-tuple list. Rewrite them as `{"flow": ["db_smoke","a/b"]}`, `{"flow": ["../x"]}`, `{}` and `{"flow": [...21 names]}`.
+
+These test_interfaces edits fall outside ticket 08's Acceptance line. Ticket 07/08's interface tests still depend on them, so one tester edit should fix them all.
+
+If the tester wants to keep the spelling "a list of pairs", there is another way that also works on the pins. Pre-encode the body with `content=urllib.parse.urlencode(pairs)` and `headers={"content-type": "application/x-www-form-urlencoded", "Origin": S.ORIGIN}`. It sends the same bytes, but it is noisier and has to merge with the `POST` headers dict. I recommend the dict-of-list form.
