@@ -7,7 +7,7 @@ Test first: yes
 Level: 3
 Story: runs
 Acceptance: python3 -m pytest plans/stepper-ui/acceptance/test_story_3_only_the_person_who_launched_it_gets_in.py -q
-Touches: stepper/ui/server.py, stepper/ui/app.py, stepper/ui/templates/, stepper/ui/static/, stepper/cli.py, stepper/tests/unit/test_ui_server.py
+Touches: stepper/ui/server.py, stepper/ui/app.py, stepper/ui/templates/, stepper/ui/static/, stepper/cli.py, stepper/tests/unit/test_ui_server.py, stepper/ui/security.py, stepper/tests/unit/test_ui_security.py
 
 The command that runs it all. It binds the socket, makes the token, writes it to the state
 file and starts the browser; `--open` reuses or starts a background server; `--stop` and
@@ -51,6 +51,14 @@ process.
 "Stepper has stopped" page, then calls `on_quit`. The sidebar's Quit form (ticket 05) asks
 to confirm in `shell.js` when the Live count is above 0, saying the runs will be stopped.
 
+**`stepper/ui/security.py`** (ticket 04's file; repair after the po's ruling in
+`## Consulted (po)` below) — in `LocalOnly.__call__`, a GET whose `code` parameters are
+present and none redeems (spent, expired or made up) is refused with 403 (reason "spent or
+unknown code", no `Set-Cookie`) before the cookie check, whether or not a valid
+`stepper_ui` cookie comes with it (spec.md Story 3: "the same code a second time ... is
+refused with 403"). A GET with no `code` and every non-GET keep today's behaviour. Add the
+cookie-plus-spent-code case to `stepper/tests/unit/test_ui_security.py`.
+
 **`stepper/cli.py`** — add `ui` to `_COMMANDS` and to the module docstring; a `cmd_ui`
 following `cmd_mcp` (lazy import; a missing starlette/uvicorn is a `CommandError` naming
 `pip install 'playwright-stepper-framework[ui]'`); a `ui` sub-parser with `--port`
@@ -78,6 +86,12 @@ at `tmp_path`, patch `webbrowser.open`, and run `serve` in a thread or a subproc
 - In the same file: a state file naming a dead port is treated as stale by `open_ui`
   (patched to not really spawn) and deleted; `stepper ui --max-parallel 0` and
   `--max-parallel 9` are argparse errors; `"ui" in cli._COMMANDS`.
+- `python3 -m pytest stepper/tests/unit/test_ui_security.py -q` passes, including a new
+  case where one client that keeps cookies redeems a code (303), then sends the same code
+  again with its valid `stepper_ui` cookie and gets 403 with no `Set-Cookie`, while a GET
+  with that cookie and no `code` still gets 200; and
+  `python3 -m pytest plans/stepper-ui/acceptance/test_story_3_only_the_person_who_launched_it_gets_in.py -q -k test_a_code_works_once_only`
+  passes.
 - `python3 -m pytest stepper/tests/unit/test_cli.py -q` passes, and `pyrepnix check`
   exits 0 and prints `0 new`. Every severity counts (spec.md § Decisions): the detached
   `Popen` and any test subprocess carry `# nosec <id> - <reason>`; tests read the token
@@ -87,6 +101,8 @@ at `tmp_path`, patch `webbrowser.open`, and run `serve` in a thread or a subproc
 $ python3 -m pytest stepper/tests/unit/test_ui_server.py -q
 prints passed
 $ python3 -m pytest stepper/tests/unit/test_cli.py -q
+prints passed
+$ python3 -m pytest stepper/tests/unit/test_ui_security.py -q
 prints passed
 $ pyrepnix --no-color check
 prints 0 new
