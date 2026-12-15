@@ -7,16 +7,12 @@ import plistlib
 import re
 import shlex
 import struct
-import sys
 from pathlib import Path
-
-import pytest
 
 from stepper import cli
 from stepper.ui import launcher
 
 STATIC = Path(launcher.__file__).parent / "static"
-LINUX = sys.platform.startswith("linux")
 
 
 def test_darwin_bundle(tmp_path):
@@ -90,8 +86,8 @@ def _tree(root):
     return sorted(str(p.relative_to(root)) for p in root.rglob("*"))
 
 
-@pytest.mark.skipif(not LINUX, reason="installs the Linux entry")
 def test_install_then_uninstall_leaves_the_home_as_it_was(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(launcher.platform, "system", lambda: "Linux")
     home = tmp_path / "home"
     data = tmp_path / "data"
     (data / "applications").mkdir(parents=True)
@@ -109,8 +105,8 @@ def test_install_then_uninstall_leaves_the_home_as_it_was(tmp_path, monkeypatch,
     assert _tree(tmp_path) == before
 
 
-@pytest.mark.skipif(not LINUX, reason="installs the Linux entry")
 def test_a_foreign_desktop_file_is_left_alone(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(launcher.platform, "system", lambda: "Linux")
     data = tmp_path / "data"
     (data / "applications").mkdir(parents=True)
     foreign = data / "applications" / "stepper.desktop"
@@ -124,8 +120,8 @@ def test_a_foreign_desktop_file_is_left_alone(tmp_path, monkeypatch, capsys):
     assert "not made by Stepper" in capsys.readouterr().err
 
 
-@pytest.mark.skipif(not LINUX, reason="installs the Linux entry")
 def test_the_cli_flags_run_the_launcher(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher.platform, "system", lambda: "Linux")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     for flag, code in (("--install-launcher", 0), ("--uninstall-launcher", 0)):

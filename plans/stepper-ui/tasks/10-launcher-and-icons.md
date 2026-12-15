@@ -119,3 +119,5 @@ skip: stepper/tests/unit/test_ui_launcher.py: @pytest.mark.skipif(not LINUX, rea
 skip: stepper/tests/unit/test_ui_launcher.py: @pytest.mark.skipif(not LINUX, reason="installs the Linux entry")
 skip: stepper/tests/unit/test_ui_launcher.py: @pytest.mark.skipif(not LINUX, reason="installs the Linux entry")
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+**Review fixes** (round 1): the floor guard flagged three `skipif(not LINUX)` marks in `test_ui_launcher.py`. Removed them and the `LINUX` constant; those three tests now `monkeypatch.setattr(launcher.platform, "system", lambda: "Linux")` so they run on every host with HOME and XDG_DATA_HOME in `tmp_path`, and none is skipped. Dropped the then-unused `sys` and `pytest` imports. Proof: `pytest test_ui_launcher.py test_ui_server.py -q` printed `20 passed`; acceptance story 5 `14 passed`; `pyrepnix --no-color check` printed `0 new`.
