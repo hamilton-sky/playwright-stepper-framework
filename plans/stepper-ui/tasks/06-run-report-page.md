@@ -6,7 +6,7 @@ Blocked by: 05
 Test first: yes
 Level: 3
 Story: pages
-Acceptance: python3 -m pytest plans/stepper-ui/acceptance/test_story_2_browse_flows_and_reports.py -q
+Acceptance: python3 -m pytest plans/stepper-ui/acceptance/test_story_2_browse_flows_and_reports.py -q --deselect plans/stepper-ui/acceptance/test_story_2_browse_flows_and_reports.py::test_every_page_has_the_theme_and_sidebar_toggles_and_assets
 Touches: stepper/ui/app.py, stepper/ui/templates/, stepper/ui/static/, stepper/tests/unit/test_ui_pages.py
 
 One run's report, as in `plans/stepper-ui/design/mockups/Run_report.html` (the
@@ -40,6 +40,9 @@ cases; reuse its finished `db_smoke` fixture and give it one failed variant.
 ## Not in this ticket
 
 - The live view of a run that is still going: ticket 08.
+- `test_every_page_has_the_theme_and_sidebar_toggles_and_assets` in the Story 2 file: it
+  requests `/live`, which ticket 08 builds, so ticket 08's `Acceptance:` line gates it
+  (the product owner ruled the test right; see `## Consulted (po)`).
 - Heal suggestions on the page: not in the mockups; not planned.
 
 ## Done when

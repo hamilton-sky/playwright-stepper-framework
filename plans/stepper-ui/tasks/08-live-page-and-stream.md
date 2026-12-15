@@ -6,7 +6,7 @@ Blocked by: 06, 07
 Test first: yes
 Level: 3
 Story: runs
-Acceptance: python3 -m pytest plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py -q
+Acceptance: python3 -m pytest plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py plans/stepper-ui/acceptance/test_story_2_browse_flows_and_reports.py::test_every_page_has_the_theme_and_sidebar_toggles_and_assets -q
 Touches: stepper/ui/app.py, stepper/ui/templates/, stepper/ui/static/, stepper/tests/unit/test_ui_live.py
 
 Wire ticket 07's `RunQueue` into the app: the routes that start and stop runs, the
@@ -34,6 +34,12 @@ and calls `queue.shutdown()` on exit.
   job the first step without a row is `running`; every other step without a row is
   `waiting`. This is the observable contract in spec.md § Stories, Story 4; keep the
   attribute names exactly. No jobs → an empty state linking to Flows.
+  `/live` renders the shared shell like every page (spec.md § Stories, Story 2):
+  `<button id="theme-toggle">`, `<button id="sidebar-toggle" aria-expanded="true">`,
+  and the links to `stepper/ui/static/app.css` and `stepper/ui/static/shell.js` the shell
+  template already carries. The Story 2 test
+  `test_every_page_has_the_theme_and_sidebar_toggles_and_assets` checks it, through this
+  ticket's `Acceptance:` line.
 - `GET /live/stream`: `StreamingResponse`, `media_type="text/event-stream"`,
   `Cache-Control: no-cache`. Frame each event as `event: <name>\ndata: <json>\n\n`. First
   one `state` event with every job and every step so far. Then every 0.5 s: a `job` event
