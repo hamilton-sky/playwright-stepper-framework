@@ -119,6 +119,7 @@ def test_a_finished_run_takes_the_status_read_run_reports(tmp_path, monkeypatch)
     queue = RunQueue(start=starter, find=lambda n, t, **kw: "20250101_000000_flow_a")
     queue.submit(["flow_a"])
     queue.tick()
+    queue.tick()
     assert queue.snapshot()[0]["run_id"] == "20250101_000000_flow_a"
     starter.procs[0].finish(1)
     queue.tick()

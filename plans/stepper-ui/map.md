@@ -154,3 +154,4 @@ Facts found while planning (outside sources cited):
 06 — GET /runs/{run_id} (run.html, lightbox.js) and the screenshot FileResponse route, both via agent_api.read_run/screenshot; any {"error"} is the 404 page; `skipped` added to STATUSES
 06 — run report page, screenshot route, lightbox; the one Story 2 acceptance failure is /live (ticket 08), per po
 05 — review fixes: sidebar focus ring #8AA6F7, filter focus kept via sessionStorage, tz-safe ago/duration, constant toggle names, aria-describedby on unavailable Run
+07 — RunQueue in stepper/ui/runs.py: one lock, tick() starts/follows/ends, stop() kills the group outside the lock, max_queued counts queued jobs

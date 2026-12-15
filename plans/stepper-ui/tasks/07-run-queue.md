@@ -1,7 +1,7 @@
 # Add the run queue: at most N runs at once, the rest wait, Stop ends one
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03, 04
 Test first: yes
 Level: 3
@@ -84,3 +84,24 @@ prints 0 new
 - `stepper/agent_api.py` — `start_run`, `find_run`, `read_run`, `_NAME` (read-only here)
 
 ## Answer
+
+**Built**: `stepper/ui/runs.py` (new: `RunQueue`, `QueueFull`), `stepper/tests/unit/test_ui_runs.py` (new, 17 cases). Test-only commit 5c7c938 failed with `No module named 'stepper.ui.runs'` before the code.
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_ui_runs.py -q` printed `17 passed` (five jobs / three slots, fourth starts the tick after an end; `started: False` and a raising start end `not_started` with the error; a process ending with no folder is `not_started` with the last 30 output lines and the file deleted; queued stop never starts; real `sleep` child in its own session is gone after stop and state is `stopped`; unknown id False; `../x` ValueError queues nothing; 51 vs max_queued=50 QueueFull queues nothing; max_parallel 0, 9, -1 ValueError; real `noop_smoke` ends `passed` with a run_id).
+- `pyrepnix --no-color check` exit 0, printed `Result: healthy — 60 findings (0 new, 60 in baseline, 3 resolved)`.
+- Acceptance tests that call `RunQueue` directly pass; the 13 acceptance failures left are the HTTP routes, stream and CLI (tickets 08, 09).
+
+**Decisions**:
+- `max_queued` counts jobs in state `queued` (acceptance POST test: 40 queued, 20 more gives 429).
+- `tick()` order per running job: poll, then `find` if no run_id yet (so a folder opened just before exit is still found), then end. A just-started job gets its first `find` on the next tick.
+- `stop()` of a running job marks it `stopped` under the lock and kills outside it (the kill can wait 5 s); it then tries `find` once so the run_id stays. A process that already ended but was not yet ticked is also stopped.
+- `start` is called as `start(flow, stepper_root=...)`, `find(flow, tag, stepper_root=...)`, `read_run(run_id, stepper_root=...)`.
+- A `start` that raises ends the job `not_started` with the message and the queue goes on.
+- Ended jobs with a folder carry no `error` (only `not_started` does), as the ticket words it.
+- The test's `test_a_finished_run...` ticks twice for the same reason as the first decision.
+
+**Shortcuts taken**: `tick()` holds the lock while it calls `start`/`find`/`read_run` (a Popen and two small directory/file reads), so `snapshot()` can wait a moment; worth splitting only if ticket 08's stream shows lag. `shutdown()` stops jobs one by one, so n stubborn runs can take n x 5 s.
+
+**For later tickets**: 08 must call `tick()` on a timer and `shutdown()` on quit; `snapshot()` rows carry no steps (08 adds them from `read_run`). `QueueFull` and `ValueError` map to 429 and 400.
+
