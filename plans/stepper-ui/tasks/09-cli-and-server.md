@@ -1,7 +1,7 @@
 # Add `stepper ui`: serve on 127.0.0.1, state file, --open, --stop and Quit
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 08
 Test first: yes
 Level: 3
@@ -142,3 +142,29 @@ if a finding is intended, the ticket needs a line like: Floor: allow <category>
 - `importorskip("starlette")` / `importorskip("uvicorn")`: removed. The `ui` extra is installed for this suite, so the imports of `stepper.ui.server` run unguarded and a missing dependency now fails loudly.
 - `skipif(os.name != "posix")` on the state-file test: removed. The test now always runs; the 0600 mode assertion is made only when `os.name == "posix"` (the Done when says "on POSIX"), the keys and pid assertions run everywhere.
 - Re-proved: `pytest test_ui_server.py test_cli.py -q` printed `63 passed`; `pyrepnix --no-color check` printed `0 new`.
+
+## Review findings (round 2, acceptance tests)
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m pytest plans/stepper-ui/acceptance/test_story_3_only_the_person_who_launched_it_gets_in.py -q`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+..................................F...                                   [100%]
+=================================== FAILURES ===================================
+_________________________ test_a_code_works_once_only __________________________
+
+    def test_a_code_works_once_only():
+        client, _, codes = _guarded()
+        code = codes.mint()
+        assert client.get(f"/?code={code}").status_code == 303
+>       assert client.get(f"/?code={code}").status_code == 403
+E       AssertionError: assert 200 == 403
+E        +  where 200 = <Response [200 OK]>.status_code
+E        +    where <Response [200 OK]> = get('/?code=I65twN1G80NMtxZ-0k_L7GIuF0QwGoqmgOSQJUr_x9s')
+E        +      where get = <starlette.testclient.TestClient object at 0x7f4fd96742f0>.get
+
+plans/stepper-ui/acceptance/test_story_3_only_the_person_who_launched_it_gets_in.py:154: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     httpx2:_client.py:1085 HTTP Request: GET http://127.0.0.1:8765/?code=I65twN1G80NMtxZ-0k_L7GIuF0QwGoqmgOSQJUr_x9s "HTTP/1.1 303 See Other"
+INFO     httpx2:_client.py:1085 HTTP Request: GET http://127.0.0.1:8765/?code=I65twN1G80NMtxZ-0k_L7GIuF0QwGoqmgOSQJUr_x9s "HTTP/1.1 200 OK"
+=========================== short test summary info ============================
+FAILED plans/stepper-ui/acceptance/test_story_3_only_the_person_who_launched_it_gets_in.py::test_a_code_works_once_only
+1 failed, 37 passed in 1.56s
