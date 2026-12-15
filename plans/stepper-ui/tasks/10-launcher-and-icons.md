@@ -1,7 +1,7 @@
 # Install a "Stepper" app launcher with icon B on macOS, Linux and Windows
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 09
 Test first: yes
 Level: 3
