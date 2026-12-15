@@ -122,7 +122,9 @@ def test_cron_daily_weekly_every(env, monkeypatch):
     monkeypatch.setattr(project, "is_source_checkout", lambda: False)
     daily = _cron_line(env)
     assert daily.startswith("0 9 * * * cd ")
-    assert f"STEPPER_HOME={env.project}" in daily
+    assert f"STEPPER_HOME='{env.project}'" in daily
+    assert f"cd '{env.project}' && " in daily
+    assert f">> '{env.project}/schedules/0badc0de.log' 2>&1" in daily
     assert "-m stepper schedule fire 0badc0de >> " in daily
     assert daily.endswith(" 2>&1 # stepper-schedule:0badc0de")
     assert _cron_line(env, _entry(kind="weekly", days=["mon", "sat", "sun"])).startswith("0 9 * * 0,1,6 ")
@@ -133,7 +135,16 @@ def test_cron_daily_weekly_every(env, monkeypatch):
 
 def test_cron_checkout_sets_pythonpath(env, monkeypatch):
     monkeypatch.setattr(project, "is_source_checkout", lambda: True)
-    assert f"PYTHONPATH={project.PACKAGE_ROOT.parent} " in _cron_line(env)
+    assert f"PYTHONPATH='{project.PACKAGE_ROOT.parent}' " in _cron_line(env)
+
+
+def test_cron_quote_in_project_is_written_as_close_escape_reopen(env, tmp_path):
+    folder, _ = project.init_project(tmp_path / "it's")
+    from stepper.schedules import os_jobs
+    os_jobs.backend_for("Linux").install(_entry(), folder)
+    line = _table(env).decode()
+    assert f"cd '{str(folder).replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}' && " in line
+    assert "it'\\''s" in line
 
 
 def test_cron_install_is_one_line_per_id_and_keeps_the_rest(env):
