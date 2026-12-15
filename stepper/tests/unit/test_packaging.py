@@ -84,10 +84,29 @@ def test_every_top_level_package_is_included(find_config):
     )
 
 
-@pytest.mark.parametrize("package", ["poms", "stepper"])
-def test_the_packages_the_engine_needs_are_named(package, find_config):
-    """A regression guard on the specific two, since dropping one is silent."""
-    assert f"{package}*" in find_config["include"]
+@pytest.mark.parametrize("pattern", ["poms", "poms.shared*", "stepper*"])
+def test_the_packages_the_engine_needs_are_named(pattern, find_config):
+    """A regression guard on the engine's packages, since dropping one is silent."""
+    assert pattern in find_config["include"]
+
+
+def test_the_example_sites_are_not_installed(find_config):
+    """
+    The wheel is the engine. The example sites (their glue under stepper/sites/
+    and their page objects under poms/<site>/) stay in the repository for CI
+    and the tests; a user's own sites live in their project folder
+    (stepper/bootstrap/project.py), never inside site-packages.
+    """
+    from setuptools import find_packages
+
+    shipped = set(find_packages(where=str(_REPO_ROOT), include=find_config["include"],
+                                exclude=find_config["exclude"]))
+    sites = [c.name for c in discovery.components(_REPO_ROOT / "stepper") if c.root == "sites"]
+    assert sites, "no example sites found; this test would pass vacuously"
+    leaked = sorted(p for p in shipped for name in sites
+                    if p.startswith((f"stepper.sites.{name}", f"poms.{name}")))
+    assert not leaked, "example sites in the wheel:\n  " + "\n  ".join(leaked)
+    assert {"stepper", "stepper.engine", "stepper.domains.web", "poms.shared"} <= shipped
 
 
 @pytest.mark.parametrize("name", _FORBIDDEN_TOP_LEVEL)

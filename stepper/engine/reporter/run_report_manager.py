@@ -60,8 +60,14 @@ class RunReportManager:
         safe_name = test_name.lower().replace(" ", "_").replace("/", "_")
 
         # Create unique ID: 2026-04-05_23-59-27_ol_search_and_add_001
-        self.current_test_id = f"{date_str}_{time_str}_{safe_name}_{run_num:03d}"
-        self.current_test_dir = self.reports_base / self.current_test_id
+        # Two runs of one workflow in the same second used to share a folder,
+        # the second overwriting the first's report. Take the next free number.
+        while True:
+            self.current_test_id = f"{date_str}_{time_str}_{safe_name}_{run_num:03d}"
+            self.current_test_dir = self.reports_base / self.current_test_id
+            if not self.current_test_dir.exists() or run_num >= 999:
+                break
+            run_num += 1
         
         # Create sub-directories
         subdirs = [

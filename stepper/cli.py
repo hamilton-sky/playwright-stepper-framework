@@ -35,7 +35,7 @@ from stepper.bootstrap import discovery
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
-             "book", "blocks", "schema", "mcp")
+             "book", "blocks", "schema", "mcp", "runs", "init")
 
 
 class CommandError(Exception):
@@ -168,6 +168,10 @@ def actions_by_site(stepper_root: Path) -> tuple[dict[str, list[str]], dict[str,
 
 def cmd_list(args, pipeline) -> int:
     root  = pipeline._stepper_root
+    if getattr(args, "json", False):
+        from stepper.agent_api import list_flows
+        print(json.dumps(list_flows(args.site), indent=2))
+        return 0
     found = workflow_files(root, args.site)
 
     if not found:
@@ -347,9 +351,94 @@ def cmd_schema(args, pipeline) -> int:
     return 0
 
 
+def cmd_runs(args, pipeline) -> int:
+    from stepper.agent_api import list_runs, read_run
+    if args.run_id:
+        run = read_run(args.run_id)
+        if "error" in run:
+            raise CommandError(run["error"])
+        if args.json:
+            print(json.dumps(run, indent=2))
+            return 0
+        _out(f"{run['flow']}  {run['status'].upper()}  {run['started_at']}  "
+             f"{run['passed']} passed, {run['failed']} failed, {run['skipped']} skipped")
+        for f in run["failures"]:
+            _out(f"\n  step {f['num']} {f['action']}: {f['error']}")
+        for step in run["steps"]:
+            shots = ", ".join(step.get("screenshots") or [])
+            _out(f"  {step['num']:>2}  {step['status']:<8} {step['action']:<24} {shots}")
+        if run["log_tail"]:
+            _out("\n" + "\n".join(run["log_tail"][-15:]))
+        _out(f"\n{run['report_dir']}")
+        return 0
+    found = list_runs(args.flow, args.status, args.limit)
+    if args.json:
+        print(json.dumps(found, indent=2))
+        return 0
+    for r in found["runs"]:
+        dur = f"{r['duration_ms'] / 1000:.1f}s" if r["duration_ms"] is not None else "-"
+        _out(f"  {r['run_id']:<52} {r['status']:<10} {r['passed']}/{r['total_steps']} passed  {dur}")
+    _out(f"\n{len(found['runs'])} runs. 'runs <run_id>' shows one.")
+    return 0
+
+
+def _ensure_project(project) -> bool:
+    """
+    An installed Stepper about to write needs a project folder. Offer to make
+    one here, at a terminal; elsewhere (CI, an MCP client) say how instead.
+    """
+    try:
+        project.require_project()
+        return True
+    except project.NoProject as exc:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            print(f"error: {exc}", file=sys.stderr)
+            return False
+    here = Path.cwd()
+    print("Stepper keeps your logins, flows, reports and screenshots in a project "
+          "folder, not inside the installed package.")
+    answer = input(f"Make one here ({here})? [Y/n, or type another folder] ").strip()
+    if answer.lower() in ("n", "no"):
+        print(f"Nothing made. `stepper init <folder>` makes one; set "
+              f"{project.ENV_VAR} to use it from anywhere.", file=sys.stderr)
+        return False
+    folder = Path(answer).expanduser() if answer and answer.lower() not in ("y", "yes") else here
+    folder, made = project.init_project(folder)
+    os.environ[project.ENV_VAR] = str(folder)
+    _out(f"Project folder: {folder}  (made: {', '.join(made) or 'nothing new'})")
+    _out(f"Put your logins in {folder / '.env'}.")
+    return True
+
+
+def cmd_init(args, pipeline) -> int:
+    from stepper.bootstrap import project
+    folder, made = project.init_project(Path(args.folder or "."))
+    _out(f"Stepper project: {folder}")
+    for name in made:
+        _out(f"  + {name}")
+    if not made:
+        _out("  (already a project; nothing changed)")
+    _out("\nNext:\n"
+         "  1. playwright install chromium     (once per machine; web flows need it)\n"
+         f"  2. put your logins in {folder / '.env'}\n"
+         f"  3. cd {folder} && stepper list     (or set {project.ENV_VAR}={folder})")
+    return 0
+
+
 def cmd_mcp(args, pipeline) -> int:
     from stepper.mcp_server import main as serve
-    return serve()
+    allow = None
+    if args.allow_domains is not None:
+        allow = [d.strip() for d in args.allow_domains.split(",") if d.strip()]
+    if allow is not None and not args.job:
+        raise CommandError("--allow-domains only applies with --job")
+    if allow:
+        from stepper.agent_api import _catalog
+        unknown = [d for d in allow if d not in _catalog()["domains"]]
+        if unknown:
+            raise CommandError(f"no domain {', '.join(map(repr, unknown))}; known: "
+                               f"{', '.join(_catalog()['domains'])}")
+    return serve(job=args.job, allow_domains=allow)
 
 
 def cmd_heal_apply(args, pipeline) -> int:
@@ -626,7 +715,17 @@ def build_parser() -> argparse.ArgumentParser:
     diagnostics = run_p.add_argument_group("Diagnostics")
     diagnostics.add_argument("--shadow", action="store_true",
                              help="Run every resolver strategy in the background and log drift")
-    run_p.set_defaults(func=cmd_run, quiet=False)
+    run_p.set_defaults(func=cmd_run, quiet=False, needs_project=True)
+
+    # ── init ──────────────────────────────────────────────────────────────────
+    init_p = sub.add_parser(
+        "init", help="Make a project folder for your logins, flows and reports",
+        description="Make (or complete) a Stepper project folder: stepper.toml, a .env "
+                    "for logins, sites/ and domains/ for your flows and apps, reports/ "
+                    "and artifacts/. Never overwrites a file.",
+    )
+    init_p.add_argument("folder", nargs="?", help="Where (default: here)")
+    init_p.set_defaults(func=cmd_init, quiet=True)
 
     # ── list ──────────────────────────────────────────────────────────────────
     list_p = sub.add_parser(
@@ -635,7 +734,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     list_p.add_argument("--site", metavar="SITE",
                         help="Only this site, by name (saucedemo) or prefix (sd)")
+    list_p.add_argument("--json", action="store_true",
+                        help="As JSON, with validity, readiness and last run (list_flows)")
     list_p.set_defaults(func=cmd_list, quiet=True)
+
+    # ── runs ──────────────────────────────────────────────────────────────────
+    runs_p = sub.add_parser(
+        "runs", help="List past runs, or show one run's report",
+        description="Past runs from reports/, newest first. Give a run id to see "
+                    "that run: its failures, steps, screenshots and log tail.",
+    )
+    runs_p.add_argument("run_id", nargs="?", help="A run id from the list")
+    runs_p.add_argument("--flow", metavar="NAME", help="Only runs of this workflow")
+    runs_p.add_argument("--status", choices=("passed", "failed", "healed", "incomplete"),
+                        help="Only runs with this status")
+    runs_p.add_argument("--limit", type=int, default=20, help="How many (default 20)")
+    runs_p.add_argument("--json", action="store_true", help="As JSON (list_runs / read_run)")
+    runs_p.set_defaults(func=cmd_runs, quiet=True)
 
     # ── actions ───────────────────────────────────────────────────────────────
     actions_p = sub.add_parser(
@@ -702,6 +817,13 @@ def build_parser() -> argparse.ArgumentParser:
         description="book, find_blocks, make_step, validate_flow, save_flow. "
                     "Needs the mcp extra.",
     )
+    mcp_p.add_argument("--job", action="store_true",
+                       help="Serve a job runner (a queue worker): a run that did not start "
+                            "or timed out is a tool error, env from the caller is refused, "
+                            "and the answer lists report.zip and screenshots as artifacts")
+    mcp_p.add_argument("--allow-domains", metavar="LIST",
+                       help="With --job: the domains a run may open, comma-separated "
+                            "(default web,http,db,noop — every domain but mac)")
     mcp_p.set_defaults(func=cmd_mcp, quiet=True)
 
     # ── heal ──────────────────────────────────────────────────────────────────
@@ -825,10 +947,14 @@ def run_cli(pipeline, argv: list[str] | None = None) -> int:
     # class is not part of the injected pipeline's surface, and every test
     # double would otherwise have to carry one.
     from stepper.engine.domain import DomainNotReadyError
+    from stepper.bootstrap import project
+
+    if getattr(args, "needs_project", False) and not _ensure_project(project):
+        return 1
 
     try:
         return args.func(args, pipeline)
-    except (CommandError, DomainNotReadyError) as exc:
+    except (CommandError, DomainNotReadyError, project.NoProject) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

@@ -78,6 +78,41 @@ cp stepper/.env.example .env
 python stepper/main.py run sd_happy_path
 ```
 
+### Installed as a package: your project folder
+
+The package is the engine only: the web, db, http, mac and noop domains, the
+book and the MCP tools. The example sites in this repo (SauceDemo, OpenLibrary,
+the-internet, phpTravels, Pathly) are not installed; they stay here as demos
+and as what CI runs.
+
+Everything that is yours lives in a **project folder**, never inside the package:
+
+```bash
+pip install "playwright-stepper-framework[all] @ git+https://github.com/hamilton-sky/playwright-stepper-framework"
+playwright install chromium
+
+stepper init ~/my-tests        # or just `stepper run …` at a terminal: it offers to make one
+cd ~/my-tests
+stepper run db_smoke
+```
+
+```
+my-tests/
+├── stepper.toml        # marks the folder; Stepper finds it at or above the current directory
+├── .env                # your logins and keys (git-ignored)
+├── sites/<app>/        # your own apps: register.py, pages/, config.py, workflows/
+├── domains/<name>/workflows/   # flows for a built-in domain (db, http, …)
+├── reports/<run>/      # summary, results, screenshots/, logs/run.log
+└── artifacts/<site>/   # performance output, baselines, the db domain's stepper.db
+```
+
+`STEPPER_HOME=/path/to/my-tests` points at the folder from anywhere — that is
+how an MCP client launches `stepper mcp` for a project. `save_flow` writes into
+the project, and `run_flow`, `list_runs` and `read_run` use its `reports/`.
+A source checkout with no project folder keeps the layout described in the rest
+of this README. See [docs/adding-your-app.md](docs/adding-your-app.md#in-a-project-folder)
+for a site in a project folder.
+
 **13 of the 31 workflows need no account, no API key and no network** — every
 the-internet flow, the phpTravels booking flow, both database workflows, the
 API one and the no-browser one. Two of them (`noop_smoke`, `db_smoke`) run bare. The other eleven
@@ -96,14 +131,16 @@ anything that already exists.
 
 | Command | What it does |
 |---|---|
+| `init [FOLDER]` | Make a project folder for your logins, flows, sites and reports |
 | `run WORKFLOW` | Run a workflow, or `--task` to plan one from natural language |
-| `list` | Every workflow on disk, grouped by site, with step counts |
+| `list` | Every workflow on disk, grouped by site, with step counts. `--json` adds validity, readiness and last run |
 | `actions` | Every registered action and what it does |
 | `validate` | Check workflows without launching a browser — exits 1 if any is invalid. `--json` for machine-readable issues, `-` for stdin |
 | `book [CHAPTER]` | The Stepper book: rules, every block, domain, type and recipe |
 | `blocks [WORDS]` | Search the blocks a step can use (`--domain db`, `--component saucedemo`) |
 | `schema` | The block catalog, a JSON Schema (`--format json-schema`) or the planner prompt (`--format prompt`) |
-| `mcp` | Serve the flow-building tools over MCP (stdio) |
+| `mcp` | Serve the flow-building and run tools over MCP (stdio) |
+| `runs [RUN_ID]` | Past runs (`--flow`, `--status`), or one run's report; `--json` for an agent |
 | `heal apply WORKFLOW` | Review and apply the healer's selector fixes |
 
 `python stepper/main.py <command> --help` explains one command's options.
@@ -503,6 +540,15 @@ writing JSON from memory:
 | `make_step(action, description, extra)` | One well-formed step with its `domain` filled in, and its issues |
 | `validate_flow(flow)` | Every problem, each with a `path`, a `code`, a `fix` and `did_you_mean` |
 | `save_flow(flow, name)` | Validates, writes into the right `workflows/` folder, refuses to overwrite |
+| `list_flows(site, domain)` | Every saved flow: valid, ready on this machine (and what is missing), last run |
+| `read_flow(name)` | One flow's JSON, its issues and its recent runs — to change an existing flow |
+| `run_flow(name, variables, env=…)` | Runs a saved flow in its own process and answers with the run's report |
+| `list_runs(flow, status)` | Past runs, newest first, from `reports/` |
+| `read_run(run_id)` | One run: failures first, every step, screenshot paths, the end of `run.log` |
+| `view_screenshot(run_id, name)` | MCP only: the screenshot itself, as an image |
+
+With the last six an agent closes the loop without a person: build, run, read
+why it failed, look at the page, fix, run again.
 
 They live in `stepper/agent_api.py`; `stepper mcp` serves them over MCP
 (`pip install -e '.[mcp]'`), and the CLI reaches the same functions:

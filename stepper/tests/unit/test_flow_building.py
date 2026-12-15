@@ -280,7 +280,7 @@ def test_save_flow_refuses_a_bad_name(scratch_root):
 
 # ── MCP server ────────────────────────────────────────────────────────────────
 
-def test_the_mcp_server_lists_the_five_tools():
+def test_the_mcp_server_lists_its_eleven_tools():
     pytest.importorskip("mcp")
     import asyncio
     from stepper.mcp_server import build_server
@@ -288,7 +288,8 @@ def test_the_mcp_server_lists_the_five_tools():
     async def names():
         return sorted(t.name for t in await build_server().list_tools())
     assert asyncio.run(names()) == sorted(
-        ["book", "find_blocks", "make_step", "validate_flow", "save_flow"])
+        ["book", "find_blocks", "make_step", "validate_flow", "save_flow",
+         "list_flows", "read_flow", "run_flow", "list_runs", "read_run", "view_screenshot"])
 
 
 def test_the_db_recipe_runs_against_sqlite():

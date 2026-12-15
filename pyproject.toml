@@ -1,10 +1,22 @@
 [build-system]
-requires = ["setuptools>=42"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "playwright-stepper-framework"
-version = "0.1.0"
+version = "0.1.1"
+description = "A JSON-driven automation engine on Playwright: declarative flows, a self-healing element resolver, and MCP tools so an agent can build, run and read them."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "hamilton-sky" }]
+keywords = ["playwright", "automation", "testing", "workflow", "mcp", "self-healing"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Software Development :: Testing",
+    "Framework :: Pytest",
+]
 requires-python = ">=3.10"
 # The floor the engine imports at startup. requirements.txt pins exact versions
 # for CI and the Claude Code web image; these are the ranges `pip install .`
@@ -33,6 +45,11 @@ test     = ["pytest>=9.0", "pytest-asyncio>=1.3", "allure-pytest>=2.15",
 mcp      = ["mcp>=1.2"]
 all      = ["playwright-stepper-framework[visual,semantic,ai,test,mcp]"]
 
+[project.urls]
+Homepage = "https://github.com/hamilton-sky/playwright-stepper-framework"
+Documentation = "https://github.com/hamilton-sky/playwright-stepper-framework#readme"
+Issues = "https://github.com/hamilton-sky/playwright-stepper-framework/issues"
+
 [project.scripts]
 stepper = "stepper.main:main"
 
@@ -44,9 +61,15 @@ stepper = "stepper.main:main"
 # This used to be `where = [".", "stepper"]` with `engine*`, `bootstrap*` and
 # `sites*` in the include list, which installed three of the most collision-prone
 # names on PyPI straight into site-packages.
+#
+# The wheel is the engine: the domains (web, db, http, mac, noop) and the POM
+# base classes in poms.shared. The example sites (OpenLibrary, SauceDemo,
+# phpTravels, the-internet, Pathly) stay in the repository for CI and the
+# tests, and are not installed: a user's own sites, flows, logins and reports
+# live in their project folder (`stepper init`, stepper/bootstrap/project.py).
 where = ["."]
-include = ["poms*", "stepper*"]
-exclude = ["stepper.tests*"]
+include = ["poms", "poms.shared*", "stepper*"]
+exclude = ["stepper.tests*", "stepper.sites.*"]
 
 [tool.setuptools.package-data]
 # Workflows and site config are data, not code — without this a wheel ships the

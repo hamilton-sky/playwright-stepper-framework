@@ -7,11 +7,19 @@ stepper/agent_api.py — the functions an agent builds a flow with.
     validate_flow(flow)            every problem in a whole flow
     save_flow(flow, name, ...)     validate, then write it into workflows/
 
+    list_flows(site, domain)       every saved flow: valid, ready here, last run
+    read_flow(name)                one flow's JSON, issues and recent runs
+    run_flow(name, variables, ...) run it in its own process; answers its report
+    list_runs(flow, status)        past runs from reports/, newest first
+    read_run(run_id)               one run: failures, steps, screenshots, log tail
+    screenshot(run_id, name)       one screenshot's file
+
 The MCP server (stepper/mcp_server.py) and the CLI (`stepper book`, `stepper
 blocks`, `stepper validate --json`) are thin wrappers over these, and the unit
 suite calls them directly. Every answer is plain JSON-able data.
 
-Nothing here launches a browser or imports Playwright.
+Nothing here launches a browser or imports Playwright: run_flow starts
+`stepper run` as a child process, and that process does.
 """
 
 from __future__ import annotations
@@ -309,7 +317,17 @@ def save_flow(flow, name: str, component: str | None = None, *,
         return {"saved": False, "error": f"no component '{component}'",
                 "components": sorted({c.name for c in discovery.components(root)})}
 
-    target = Path(folder) / "workflows" / f"{name}.json"
+    # A new flow belongs to the user: it goes to their project folder, beside
+    # the component it uses (bootstrap/project.py), never into the package.
+    from stepper.bootstrap import project
+    if project.uses_package_root(root):
+        try:
+            kind = next(c.root for c in discovery.components(root) if c.name == component)
+            target = project.flows_dir(kind, component) / f"{name}.json"
+        except project.NoProject as exc:
+            return {"saved": False, "error": str(exc)}
+    else:
+        target = Path(folder) / "workflows" / f"{name}.json"
     others = [p for p in discovery.workflow_files(root, name) if p.resolve() != target.resolve()]
     if others:
         return {"saved": False,
@@ -330,4 +348,517 @@ def save_flow(flow, name: str, component: str | None = None, *,
     target.write_text(json.dumps(ordered, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return {"saved": True, "path": str(target), "component": component,
             "domains": result["domains"], "warnings": result["warnings"],
-            "run": f"python stepper/main.py run {name}"}
+            "run": f"stepper run {name}  (or run_flow)"}
+
+
+# ── flows on disk ─────────────────────────────────────────────────────────────
+#
+# What exists, what one flow holds, and whether this machine can run it. An
+# agent that cannot see the shipped flows saves a duplicate of one; an agent
+# that cannot read a flow cannot change it.
+
+def _quiet():
+    """Keep anything a loader prints off stdout, which the MCP server speaks on."""
+    import contextlib
+    import sys
+    return contextlib.redirect_stdout(sys.stderr)
+
+
+def _component_of(path: Path, root: Path) -> str:
+    from stepper.bootstrap import discovery
+    for component in discovery.components(root):
+        if path.resolve().is_relative_to(component.path.resolve()):
+            return component.name
+    return discovery.SHARED
+
+
+def _find_flow(name: str, root: Path) -> tuple[Path | None, dict | None]:
+    """The one workflow file called `name`, or an error answer naming close ones."""
+    import difflib
+    from stepper.bootstrap import discovery
+
+    if not isinstance(name, str) or not _NAME.match(name):
+        return None, {"error": "name must be a workflow name such as 'sd_happy_path'"}
+    matches = discovery.workflow_files(root, name)
+    if len(matches) == 1:
+        return matches[0], None
+    if len(matches) > 1:
+        return None, {"error": f"'{name}' names {len(matches)} workflows",
+                      "paths": [str(m) for m in matches]}
+    known = [p.stem for p in discovery.workflow_files(root)]
+    return None, {"error": f"no workflow named '{name}'",
+                  "did_you_mean": difflib.get_close_matches(name, known, n=3, cutoff=0.5)}
+
+
+def _readiness(paths: list[Path]) -> dict[Path, dict]:
+    """
+    {path: {"ready", "not_ready"}} — what `validate` marks `OK ?`: a valid flow
+    whose domain this machine cannot open (no browser, no base URL, ...).
+    """
+    from stepper.bootstrap import pipeline
+
+    out: dict[Path, dict] = {}
+    if not paths:
+        return out
+    with _quiet():
+        try:
+            base = pipeline.build_settings(pipeline.RunConfig(workflow_path=str(paths[0])))
+        except Exception as exc:                          # noqa: BLE001 — reported, not raised
+            return {p: {"ready": None, "not_ready": {"settings": [str(exc)]}} for p in paths}
+        for path in paths:
+            cfg = pipeline.RunConfig(workflow_path=str(path))
+            try:
+                report = pipeline.plan_report(
+                    cfg, base._replace(storage_state_path=cfg.storage_state_path))
+            except Exception:                             # noqa: BLE001 — invalid: validate_flow says why
+                out[path] = {"ready": None, "not_ready": {}}
+                continue
+            out[path] = {"ready": not report.missing, "not_ready": dict(report.missing)}
+    return out
+
+
+def list_flows(site: str | None = None, domain: str | None = None, *,
+               check_ready: bool = True, stepper_root: Path | None = None) -> dict:
+    """
+    Every saved workflow: name, component, title, step count, domains, whether
+    it is valid, whether this machine can run it, and its last run. Narrow with
+    `site` (a component name or prefix: 'saucedemo', 'sd', 'db') or `domain`.
+    """
+    from stepper.bootstrap import discovery
+
+    root = stepper_root or _STEPPER_ROOT
+    paths = discovery.workflow_files(root)
+    if site:
+        term = site.lower()
+        paths = [p for p in paths if _component_of(p, root).startswith(term)
+                 or p.stem.startswith(f"{term}_")]
+
+    last = {}
+    for run in _run_dirs(root):
+        last.setdefault(_RUN_ID.match(run.name)["label"], run)
+
+    rows = []
+    for path in paths:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            rows.append({"name": path.stem, "component": _component_of(path, root),
+                         "valid": False, "error": f"unreadable: {exc}", "_path": path})
+            continue
+        steps = data if isinstance(data, list) else data.get("steps", [])
+        check = validate_flow(data)
+        rows.append({
+            "name": path.stem,
+            "component": _component_of(path, root),
+            "title": data.get("name", "") if isinstance(data, dict) else "",
+            "steps": len(steps) if isinstance(steps, list) else 0,
+            "domains": check["domains"],
+            "valid": check["ok"],
+            **({"issues": len(check["errors"]) + len(check["warnings"])}
+               if check["errors"] or check["warnings"] else {}),
+            "last_run": _last_run(last.get(path.stem)),
+            "_path": path,
+        })
+    if domain:
+        rows = [r for r in rows if domain in r.get("domains", [])]
+    answer: dict = {"flows": rows, "total": len(rows)}
+    if check_ready:
+        # Each domain's reason once, not once per flow: the same missing
+        # browser was repeated on every web flow.
+        ready = _readiness([r["_path"] for r in rows if r.get("valid")])
+        missing: dict[str, list[str]] = {}
+        for r in rows:
+            got = ready.get(r["_path"], {"ready": None, "not_ready": {}})
+            r["ready"] = got["ready"]
+            if got["not_ready"]:
+                r["missing"] = sorted(got["not_ready"])
+                for d, reasons in got["not_ready"].items():
+                    missing.setdefault(d, list(reasons))
+        if missing:
+            answer["not_ready_here"] = missing
+            answer["note"] = ("ready false: the flow is valid, but a domain it uses cannot "
+                              "open on this machine as configured (not_ready_here says "
+                              "why). run_flow's env can supply what is missing, e.g. "
+                              "BROWSER_EXECUTABLE_PATH or a base URL.")
+    for r in rows:
+        r.pop("_path")
+    return answer
+
+
+def _last_run(run: Path | None) -> dict | None:
+    if run is None:
+        return None
+    row = _run_row(run)
+    return {k: row[k] for k in ("run_id", "status", "started_at")}
+
+
+def read_flow(name: str, *, stepper_root: Path | None = None) -> dict:
+    """One saved workflow: its JSON, every issue in it, and its last runs."""
+    root = stepper_root or _STEPPER_ROOT
+    path, err = _find_flow(name, root)
+    if err:
+        return err
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"error": f"unreadable: {exc}", "path": str(path)}
+    check = validate_flow(data)
+    return {"name": name, "component": _component_of(path, root), "path": str(path),
+            "flow": data, **check,
+            "recent_runs": list_runs(flow=name, limit=3, stepper_root=root)["runs"],
+            "save_with": f"save_flow(flow, '{name}', replace=true)"}
+
+
+# ── runs ──────────────────────────────────────────────────────────────────────
+#
+# A run writes reports/<run_id>/: summary.json, results.json, step_timings.json,
+# metadata.json, screenshots/, logs/run.log. These read that folder back, so an
+# agent can build a flow, run it, read why it failed, and fix it — all through
+# the same tools.
+
+#: <date>_<time>_<label>_<nnn>, as RunReportManager names a run's folder.
+_RUN_ID = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2})_(?P<time>\d{2}-\d{2}-\d{2})_"
+                     r"(?P<label>[a-z0-9_.-]+)_(?P<num>\d{3})$")
+
+#: Environment keys run_flow refuses to set: they change what runs, not where.
+_ENV_DENIED = re.compile(r"^(PATH|HOME|PYTHON\w*|LD_\w*|DYLD_\w*|VIRTUAL_ENV)$")
+_ENV_KEY = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+
+
+def _reports(root: Path) -> Path:
+    from stepper.bootstrap.project import reports_dir
+    return reports_dir(root)
+
+
+def _run_dirs(root: Path) -> list[Path]:
+    """Every run folder, newest first (the names sort by time). None without a project."""
+    from stepper.bootstrap.project import NoProject
+    try:
+        base = _reports(root)
+    except NoProject:
+        return []
+    if not base.is_dir():
+        return []
+    return sorted((p for p in base.iterdir() if p.is_dir() and _RUN_ID.match(p.name)),
+                  key=lambda p: p.name, reverse=True)
+
+
+def _load(path: Path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _status(summary: dict | None, steps: list) -> str:
+    if summary is None:
+        return "incomplete"
+    statuses = [s.get("status") for s in steps]
+    if summary.get("failed") or "failed" in statuses:
+        return "failed"
+    if "healed" in statuses:
+        return "healed"
+    if not steps:
+        return "empty"
+    return "passed"
+
+
+def _run_row(run: Path) -> dict:
+    m = _RUN_ID.match(run.name)
+    summary = _load(run / "summary.json")
+    results = _load(run / "results.json") or {}
+    steps = results.get("steps", []) if isinstance(results, dict) else []
+    shots = run / "screenshots"
+    count = lambda s: sum(1 for x in steps if x.get("status") == s)      # noqa: E731
+    return {
+        "run_id": run.name,
+        "flow": m["label"],
+        "started_at": (summary or {}).get("started_at")
+                      or f"{m['date']}T{m['time'].replace('-', ':')}",
+        "status": _status(summary, steps),
+        "total_steps": len(steps), "passed": count("passed"), "failed": count("failed"),
+        "healed": count("healed"), "skipped": count("skipped"),
+        "duration_ms": (summary or {}).get("total_duration_ms"),
+        "screenshot_count": sum(1 for _ in shots.glob("*.png")) if shots.is_dir() else 0,
+    }
+
+
+def list_runs(flow: str | None = None, status: str | None = None, limit: int = 20, *,
+              stepper_root: Path | None = None) -> dict:
+    """
+    Past runs, newest first: run_id, flow, start time, status (passed, failed,
+    healed, incomplete), step counts, duration, screenshot count. Narrow with
+    `flow` (a workflow name) or `status`.
+    """
+    from stepper.bootstrap.project import NoProject
+    root = stepper_root or _STEPPER_ROOT
+    try:
+        reports = _reports(root)
+    except NoProject as exc:
+        return {"runs": [], "error": str(exc)}
+    limit = max(1, min(int(limit or 20), 200))
+    rows = []
+    for run in _run_dirs(root):
+        if flow and _RUN_ID.match(run.name)["label"] != flow:
+            continue
+        row = _run_row(run)
+        if status and row["status"] != status:
+            continue
+        rows.append(row)
+        if len(rows) >= limit:
+            break
+    return {"runs": rows, "reports_dir": str(reports)}
+
+
+def _run_dir(run_id: str, root: Path) -> tuple[Path | None, dict | None]:
+    from stepper.bootstrap.project import NoProject
+    if not isinstance(run_id, str) or not _RUN_ID.match(run_id):
+        return None, {"error": "run_id must be a run folder name such as "
+                               "'2026-12-14_15-28-03_sd_happy_path_001' (list_runs gives them)"}
+    try:
+        path = _reports(root) / run_id
+    except NoProject as exc:
+        return None, {"error": str(exc)}
+    if not path.is_dir():
+        return None, {"error": f"no run '{run_id}'"}
+    return path, None
+
+
+def _tail(path: Path, lines: int) -> list[str]:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    return text.splitlines()[-lines:] if lines else []
+
+
+def read_run(run_id: str, log_lines: int = 40, *, stepper_root: Path | None = None) -> dict:
+    """
+    One run's report: summary, every step (status, error, output, screenshots),
+    the failed steps first in `failures`, the screenshots with their paths, the
+    end of run.log, and heal suggestions when the healer wrote any.
+    """
+    root = stepper_root or _STEPPER_ROOT
+    run, err = _run_dir(run_id, root)
+    if err:
+        return err
+    results = _load(run / "results.json") or {}
+    steps = results.get("steps", []) if isinstance(results, dict) else []
+    shots_dir = run / "screenshots"
+
+    screenshots, named = [], set()
+    for step in steps:
+        for name in step.get("screenshots") or []:
+            named.add(name)
+            screenshots.append({"name": name, "step": step.get("num"),
+                                "path": str(shots_dir / name),
+                                "exists": (shots_dir / name).is_file()})
+    if shots_dir.is_dir():
+        for png in sorted(shots_dir.glob("*.png")):
+            if png.name not in named:
+                screenshots.append({"name": png.name, "step": None,
+                                    "path": str(png), "exists": True})
+
+    failures = [_compact_step(s) for s in steps if s.get("status") == "failed"]
+    log = run / "logs" / "run.log"
+    heal = _load(run / "heal_suggestions.json")
+    meta = _load(run / "metadata.json") or {}
+    return {
+        **_run_row(run),
+        "failures": failures,
+        "steps": [_compact_step(s) for s in steps],
+        "screenshots": [{"name": x["name"], "step": x["step"]} for x in screenshots
+                        if x["exists"]],
+        "log_tail": _tail(log, max(0, min(int(log_lines), 500))),
+        **({"heal_suggestions": heal} if heal else {}),
+        "browser": {k: meta[k] for k in ("browser", "headless") if k in meta},
+        "report_dir": str(run),
+        "next": ("view_screenshot(run_id, name) shows a screenshot; read_flow(flow) "
+                 "then save_flow(..., replace=true) fixes the flow"
+                 if failures else None),
+    }
+
+
+def _compact_step(step: dict) -> dict:
+    """A step row without the fields that say nothing: empty errors, zero confidence."""
+    keep = {k: v for k, v in step.items() if v not in ("", None, [], {})}
+    if not keep.get("confidence"):
+        keep.pop("confidence", None)
+    return keep
+
+
+def screenshot(run_id: str, name: str, *, stepper_root: Path | None = None) -> dict:
+    """The file of one screenshot a run saved: {"path", "bytes"} or an error."""
+    root = stepper_root or _STEPPER_ROOT
+    run, err = _run_dir(run_id, root)
+    if err:
+        return err
+    if not isinstance(name, str) or Path(name).name != name or not name.endswith(".png"):
+        return {"error": "name must be a screenshot file name such as 'cart.png' "
+                         "(read_run lists them)"}
+    path = run / "screenshots" / name
+    if not path.is_file():
+        found = sorted(p.name for p in (run / "screenshots").glob("*.png"))
+        return {"error": f"run '{run_id}' has no screenshot '{name}'", "screenshots": found}
+    return {"path": str(path), "bytes": path.stat().st_size}
+
+
+def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int = 0,
+             viewport: str | None = None, show: bool = False, heal_cache: bool = True,
+             env: dict | None = None, timeout_s: int = 600,
+             allow_domains: list[str] | tuple[str, ...] | None = None,
+             bundle: bool = False, stepper_root: Path | None = None) -> dict:
+    """
+    Run a saved workflow and wait for it; answers with what read_run gives for
+    the new run, plus the exit code. The run is a separate process (`stepper
+    run`), so a browser crash or a hung page cannot take the caller down, and
+    its console output never mixes with the MCP stream.
+
+    `variables` are the flow's {{name}} values; `env` sets environment
+    variables the domains read (STEPPER_HTTP_BASE_URL, SAUCEDEMO_BASE_URL, ...).
+    A flow whose domain is not ready here is refused before anything opens,
+    and the answer says what is missing.
+
+    `flow` runs a flow that is not saved: its JSON is validated, written to a
+    temporary `<name>.json` and run from there, and the report is filed under
+    `name` like any other run. Nothing is added to workflows/.
+
+    `allow_domains` refuses a flow that opens any other domain, before
+    anything starts — how a job server keeps the mac domain (scripts on the
+    machine) out of reach. `bundle` zips the report folder to report.zip and
+    adds `artifacts`: that zip and every screenshot, by absolute path, for a
+    caller that uploads files.
+    """
+    import os
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+
+    root = stepper_root or _STEPPER_ROOT
+    scratch = None
+    if flow is not None:
+        if not isinstance(name, str) or not _NAME.match(name):
+            return {"ran": False, "error": "name must be lower_snake_case, 2-64 characters, "
+                                           "starting with a letter; the run is filed under it"}
+        data, bad = _parse(flow)
+        if bad:
+            return {"ran": False, "error": bad}
+        if isinstance(data, list):
+            data = {"steps": data}
+        check = validate_flow(data)
+        if not check["ok"]:
+            return {"ran": False, "error": "the flow has errors; fix them and run again",
+                    "errors": check["errors"], "warnings": check["warnings"]}
+        domains = check["domains"]
+        scratch = Path(tempfile.mkdtemp(prefix="stepper-flow-"))
+        path = scratch / f"{name}.json"
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    else:
+        path, err = _find_flow(name, root)
+        if err:
+            return {"ran": False, **err}
+        domains = _domains(_load(path) or {}) if allow_domains is not None else []
+
+    try:
+        if allow_domains is not None:
+            refused = [d for d in domains if d not in allow_domains]
+            if refused:
+                return {"ran": False,
+                        "error": f"this server does not run the {', '.join(refused)} "
+                                 f"domain{'s' if len(refused) > 1 else ''}; it allows "
+                                 f"{', '.join(allow_domains) or 'none'}",
+                        "domains": domains}
+        report = _run_flow_process(name, str(path) if scratch else name, root,
+                                   variables=variables, heal=heal, viewport=viewport,
+                                   show=show, heal_cache=heal_cache, env=env,
+                                   timeout_s=timeout_s)
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
+    if bundle and report.get("ran"):
+        report["artifacts"] = _bundle(Path(report["report_dir"]))
+    return report
+
+
+def _bundle(run: Path) -> list[dict]:
+    """Zip a run's report folder to report.zip; that zip and each screenshot."""
+    import zipfile
+
+    archive = run / "report.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+        for item in sorted(run.rglob("*")):
+            if item.is_file() and item != archive and not item.is_symlink():
+                zf.write(item, item.relative_to(run).as_posix())
+    files = [archive] + sorted((run / "screenshots").glob("*.png"))
+    return [{"path": str(f), "name": f.name,
+             "content_type": "application/zip" if f.suffix == ".zip" else "image/png",
+             "bytes": f.stat().st_size} for f in files if f.is_file()]
+
+
+def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, viewport,
+                      show, heal_cache, env, timeout_s) -> dict:
+    """Start `stepper run <target>` and answer with the report filed under `name`."""
+    import os
+    import subprocess
+    import sys
+
+    cmd = [sys.executable, "-m", "stepper", "run", target]
+    if variables:
+        if not isinstance(variables, dict):
+            return {"ran": False, "error": "variables must be an object, e.g. {\"query\": \"Dune\"}"}
+        cmd += ["--vars", json.dumps(variables)]
+    if heal:
+        if not isinstance(heal, int) or not 0 <= heal <= 5:
+            return {"ran": False, "error": "heal must be a whole number from 0 to 5"}
+        cmd += ["--heal", str(heal)]
+    if not heal_cache:
+        cmd.append("--no-heal-cache")
+    if viewport:
+        cmd += ["--viewport", str(viewport)]
+    if show:
+        cmd.append("--show")
+
+    from stepper.bootstrap import project
+    child_env = dict(os.environ)
+    home = project.find_project() if project.uses_package_root(root) else None
+    if home is not None:
+        child_env[project.ENV_VAR] = str(home)        # the child writes where we read
+    if project.is_source_checkout():
+        # The child starts in the project folder; a checkout that was never
+        # pip-installed is importable only from its own root.
+        child_env["PYTHONPATH"] = os.pathsep.join(
+            p for p in (str(project.PACKAGE_ROOT.parent), child_env.get("PYTHONPATH")) if p)
+    for key, value in (env or {}).items():
+        if not _ENV_KEY.match(str(key)) or _ENV_DENIED.match(str(key)):
+            return {"ran": False, "error": f"env may not set '{key}'"}
+        child_env[str(key)] = str(value)
+    child_env["PYTHONIOENCODING"] = "utf-8"
+
+    timeout_s = max(5, min(int(timeout_s or 600), 3600))
+    before = {p.name for p in _run_dirs(root)}
+    try:
+        proc = subprocess.run(cmd, cwd=str(home or root.parent), env=child_env,
+                              capture_output=True,
+                              text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout_s)
+        code, output, timed_out = proc.returncode, proc.stdout + proc.stderr, False
+    except subprocess.TimeoutExpired as exc:
+        code, timed_out = None, True
+        output = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "")
+                         for x in (exc.stdout, exc.stderr))
+
+    new = [p for p in _run_dirs(root)
+           if p.name not in before and _RUN_ID.match(p.name)["label"] == name]
+    tail = output.splitlines()[-30:]
+    if not new:
+        return {"ran": False, "exit_code": code, "timed_out": timed_out,
+                "error": "the run did not start; output_tail says why "
+                         "(an unready domain, a bad variable, an invalid flow)",
+                "output_tail": tail}
+    report = read_run(new[0].name, stepper_root=root)
+    report.update(ran=True, exit_code=code, timed_out=timed_out)
+    if timed_out:
+        report["error"] = f"stopped after {timeout_s}s; the report holds the steps that ran"
+        report["output_tail"] = tail
+    return report

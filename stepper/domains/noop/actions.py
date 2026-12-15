@@ -40,7 +40,7 @@ class NoopActions(PageModule):
         action_name = "noop_set"
         params = (
             Param("key", "context_key", required=True, doc="Where the value is stored."),
-            Param("value", "json", default=0, doc="The value."),
+            Param("value", "int", default=0, doc="The whole number to store."),
         )
         example = {"action": "noop_set", "description": "Set a value",
                    "extra": {"key": "n", "value": 1}}
