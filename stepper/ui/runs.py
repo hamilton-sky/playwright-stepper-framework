@@ -33,7 +33,7 @@ class QueueFull(Exception):
 
 class _Job:
     __slots__ = ("job_id", "flow", "state", "run_id", "error", "tag", "process", "output_path",
-                 "ended_at")
+                 "ended_at", "started_wall", "ended_wall")
 
     def __init__(self, flow: str):
         self.job_id = secrets.token_hex(8)
@@ -45,10 +45,13 @@ class _Job:
         self.process = None
         self.output_path: str | None = None
         self.ended_at: float | None = None     # time.monotonic() when it left queued/running
+        self.started_wall: float | None = None  # time.time() at launch, for "Started 14:51"
+        self.ended_wall: float | None = None
 
     def row(self) -> dict:
         return {"job_id": self.job_id, "flow": self.flow, "state": self.state,
-                "run_id": self.run_id, "error": self.error}
+                "run_id": self.run_id, "error": self.error,
+                "started_at": self.started_wall, "ended_at": self.ended_wall}
 
     def on_live(self, now: float) -> bool:
         """Queued, running, or finished less than LINGER_S ago."""
@@ -185,6 +188,7 @@ class RunQueue:
             job.error = got.get("error") or "the run could not be started"
             return
         job.state = "running"
+        job.started_wall = time.time()
         job.tag, job.process, job.output_path = got["tag"], got["process"], got["output_path"]
 
     def _follow(self, job: _Job) -> None:
@@ -212,7 +216,7 @@ class RunQueue:
         finished = [j for j in self._jobs if j.state not in _LIVE]
         for job in finished:
             if job.ended_at is None:
-                job.ended_at = now
+                job.ended_at, job.ended_wall = now, time.time()
         drop = {id(j) for j in finished[:-KEEP_FINISHED]} if len(finished) > KEEP_FINISHED else set()
         if drop:
             self._jobs = [j for j in self._jobs if id(j) not in drop]
@@ -230,7 +234,17 @@ class RunQueue:
         from minutes before on top of the one actually running."""
         now = time.monotonic()
         with self._lock:
-            return [j.row() for j in self._jobs if j.on_live(now)]
+            rows, waiting = [], 0
+            for j in self._jobs:
+                if j.state == "queued":
+                    waiting += 1
+                if j.on_live(now):
+                    rows.append({**j.row(), "queue_pos": waiting if j.state == "queued" else None})
+            return rows
+
+    @property
+    def max_parallel(self) -> int:
+        return self._max_parallel
 
     def active(self) -> bool:
         with self._lock:

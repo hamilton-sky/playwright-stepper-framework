@@ -13,6 +13,7 @@ stepper/agent_api.py — the functions an agent builds a flow with.
     start_run(name, variables, ...) start it the same way and return at once
     find_run(name, tag)            the run folder a started run opened, by its tag
     list_runs(flow, status)        past runs from reports/, newest first
+    run_summary(since, flow)       counts and pass rate for the Reports banner
     read_run(run_id)               one run: failures, steps, screenshots, log tail
     screenshot(run_id, name)       one screenshot's file
 
@@ -610,34 +611,112 @@ def _run_row(run: Path) -> dict:
         "healed": count("healed"), "skipped": count("skipped"),
         "duration_ms": (summary or {}).get("total_duration_ms"),
         "screenshot_count": sum(1 for _ in shots.glob("*.png")) if shots.is_dir() else 0,
+        "thumbnail": _thumbnail(steps, shots),
     }
 
 
+def _thumbnail(steps: list, shots: Path) -> dict | None:
+    """The screenshot a run's card shows: the first failed step's, else the last one taken.
+
+    {"name", "step"}, or None when the run saved none. A failed run is pictured where it
+    failed, which is the one picture that explains it."""
+    def exists(name):
+        return isinstance(name, str) and (shots / name).is_file()
+
+    for step in steps:
+        if step.get("status") == "failed":
+            names = [n for n in step.get("screenshots") or [] if exists(n)]
+            if names:
+                return {"name": names[-1], "step": step.get("num")}
+    for step in reversed(steps):
+        names = [n for n in step.get("screenshots") or [] if exists(n)]
+        if names:
+            return {"name": names[-1], "step": step.get("num")}
+    if shots.is_dir():
+        pngs = sorted(shots.glob("*.png"))
+        if pngs:
+            return {"name": pngs[-1].name, "step": None}
+    return None
+
+
+def _run_date(run: Path) -> str:
+    """The run's start date, YYYY-MM-DD, read off its folder name."""
+    return _RUN_ID.match(run.name)["date"]
+
+
 def list_runs(flow: str | None = None, status: str | None = None, limit: int = 20, *,
+              offset: int = 0, since: str | None = None,
               stepper_root: Path | None = None) -> dict:
     """
     Past runs, newest first: run_id, flow, start time, status (passed, failed,
-    healed, incomplete), step counts, duration, screenshot count. Narrow with
-    `flow` (a workflow name) or `status`.
+    healed, incomplete), step counts, duration, screenshot count and `thumbnail`,
+    the screenshot that pictures the run. Narrow with `flow` (a workflow name),
+    `status`, or `since` (a date, YYYY-MM-DD: runs started that day or later).
+    `offset` skips that many matches, for paging; `total` counts every match.
     """
     from stepper.bootstrap.project import NoProject
     root = stepper_root or _STEPPER_ROOT
     try:
         reports = _reports(root)
     except NoProject as exc:
-        return {"runs": [], "error": str(exc)}
+        return {"runs": [], "total": 0, "error": str(exc)}
     limit = max(1, min(int(limit or 20), 200))
-    rows = []
+    offset = max(0, int(offset or 0))
+    if since is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(since)):
+        return {"runs": [], "total": 0, "error": "since must be a date such as '2026-12-08'"}
+    rows, total = [], 0
     for run in _run_dirs(root):
+        if since and _run_date(run) < since:
+            break                       # newest first: every later folder is older still
         if flow and _RUN_ID.match(run.name)["label"] != flow:
             continue
-        row = _run_row(run)
-        if status and row["status"] != status:
-            continue
-        rows.append(row)
-        if len(rows) >= limit:
+        if status:
+            row = _run_row(run)
+            if row["status"] != status:
+                continue
+        else:
+            row = None
+        total += 1
+        if offset < total <= offset + limit:
+            rows.append(row or _run_row(run))
+    return {"runs": rows, "total": total, "offset": offset, "reports_dir": str(reports)}
+
+
+def run_summary(since: str, flow: str | None = None, *, cap: int = 500,
+                stepper_root: Path | None = None) -> dict:
+    """
+    What the Reports banner says about runs started on or after `since` (YYYY-MM-DD):
+    how many, how many passed / healed / failed / incomplete, the pass rate over
+    finished runs ((passed + healed) / (passed + healed + failed)), the flows whose
+    newest run failed, and the newest run. Reads at most `cap` runs (`capped` says so).
+    """
+    got = list_runs(flow=flow, since=since, limit=1, stepper_root=stepper_root)
+    if "error" in got:
+        return {"error": got["error"]}
+    root = stepper_root or _STEPPER_ROOT
+    counts = {"passed": 0, "healed": 0, "failed": 0, "incomplete": 0, "empty": 0}
+    latest_by_flow: dict[str, str] = {}
+    newest, seen, capped = None, 0, False
+    for run in _run_dirs(root):
+        if _run_date(run) < since:
             break
-    return {"runs": rows, "reports_dir": str(reports)}
+        if flow and _RUN_ID.match(run.name)["label"] != flow:
+            continue
+        if seen >= cap:
+            capped = True
+            break
+        row = _run_row(run)
+        seen += 1
+        newest = newest or row
+        counts[row["status"] if row["status"] in counts else "incomplete"] += 1
+        latest_by_flow.setdefault(row["flow"], row["status"])
+    finished = counts["passed"] + counts["healed"] + counts["failed"]
+    return {
+        "since": since, "runs": seen, **counts, "finished": finished,
+        "pass_rate": round((counts["passed"] + counts["healed"]) / finished, 4) if finished else None,
+        "failing_now": sorted(f for f, st in latest_by_flow.items() if st == "failed"),
+        "last_run": newest, "capped": capped,
+    }
 
 
 def _run_dir(run_id: str, root: Path) -> tuple[Path | None, dict | None]:
