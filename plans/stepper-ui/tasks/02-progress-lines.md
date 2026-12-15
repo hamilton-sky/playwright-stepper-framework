@@ -1,7 +1,7 @@
 # Write each finished step to progress.jsonl and let read_run fall back to it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -104,6 +104,13 @@ prints 0 new
 **Shortcuts taken**: none.
 
 **For later tickets**: `progress.jsonl` rows are bare step rows (no `test_id` wrapper). Run `pyrepnix check` after any edit in `agent_api.py`: line moves make baselined findings new.
+
+**Review fixes** (round 1):
+1. major, `record_step` TypeError on a non-JSON output value: now `json.dumps(..., default=str)` like `save_step_results`, and the except catches `(OSError, TypeError, ValueError)`. New test `test_a_non_json_output_value_is_stringified_like_results_json` (failed first at the test-only commit, passes now; compares the progress line with the results.json row).
+2. minor, no size cap on progress.jsonl in `_run_steps`: not changed; the ticket does not ask for a cap and it is out of the finding's "major" bar. Upgrade if listings get slow.
+3. minor, no change needed.
+
+Proof after fixes: test_run_progress + test_run_tools + test_run_report_reporter + test_job_mode: 91 passed; `pyrepnix --no-color check`: 0 new, exit 0.
 
 ## Review findings (round 1, pair review)
 

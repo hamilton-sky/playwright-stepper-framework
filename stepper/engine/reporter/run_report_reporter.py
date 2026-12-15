@@ -144,9 +144,9 @@ class RunReportReporter(ReporterStrategy):
             return
         try:
             with open(run_dir / "progress.jsonl", "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(step_row(self._step_num, result)) + "\n")
+                fh.write(json.dumps(step_row(self._step_num, result), default=str) + "\n")
                 fh.flush()
-        except OSError as exc:
+        except (OSError, TypeError, ValueError) as exc:
             logger.warning("could not write progress.jsonl: %s", exc)
 
     def finish_suite(self) -> str:
