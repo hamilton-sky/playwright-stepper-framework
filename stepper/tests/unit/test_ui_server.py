@@ -12,9 +12,6 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("starlette")
-pytest.importorskip("uvicorn")
-
 from stepper import cli
 from stepper.engine.transport import UrllibTransport
 from stepper.ui import server
@@ -65,10 +62,10 @@ def running(home, opened):
         thread.join(20)
 
 
-@pytest.mark.skipif(os.name != "posix", reason="file modes are POSIX")
 def test_a_served_instance_writes_a_private_state_file(home, running):
     state, _, _ = running
-    assert stat.S_IMODE((home / "ui.json").stat().st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE((home / "ui.json").stat().st_mode) == 0o600
     assert set(state) >= {"pid", "port", "token", "project", "started_at"}
     assert state["pid"] == os.getpid()
 

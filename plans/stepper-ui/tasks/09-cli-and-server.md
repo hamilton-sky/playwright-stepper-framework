@@ -1,7 +1,7 @@
 # Add `stepper ui`: serve on 127.0.0.1, state file, --open, --stop and Quit
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 08
 Test first: yes
 Level: 3
@@ -136,3 +136,9 @@ skip: stepper/tests/unit/test_ui_server.py: pytest.importorskip("starlette")
 skip: stepper/tests/unit/test_ui_server.py: pytest.importorskip("uvicorn")
 skip: stepper/tests/unit/test_ui_server.py: @pytest.mark.skipif(os.name != "posix", reason="file modes are POSIX")
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+## Review fixes (round 1)
+
+- `importorskip("starlette")` / `importorskip("uvicorn")`: removed. The `ui` extra is installed for this suite, so the imports of `stepper.ui.server` run unguarded and a missing dependency now fails loudly.
+- `skipif(os.name != "posix")` on the state-file test: removed. The test now always runs; the 0600 mode assertion is made only when `os.name == "posix"` (the Done when says "on POSIX"), the keys and pid assertions run everywhere.
+- Re-proved: `pytest test_ui_server.py test_cli.py -q` printed `63 passed`; `pyrepnix --no-color check` printed `0 new`.
