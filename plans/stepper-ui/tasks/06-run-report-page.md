@@ -1,7 +1,7 @@
 # Build the run report page, the screenshot route and the lightbox
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -82,6 +82,10 @@ Shortcuts taken: the `%2F` case is also 404 at routing (Starlette decodes it bef
 
 For later tickets: ticket 08 must add `/live` (the nav links to it, and one Story 2 acceptance test needs it) and the `POST /runs` the Run again form uses.
 
+
+Review fixes (round 1, acceptance): no code change, on the product owner's answer under `## Consulted (po)`. The Story 2 file gives 20 passed, 1 failed, and the one failure is `test_every_page_has_the_theme_and_sidebar_toggles_and_assets` on its `/live` path only: `/live` is ticket 08's page, and the same test passes for `/flows`, `/reports` and the run page. Ticket 06 is done because every other Story 2 test passes. Reproduced fresh: `33 passed` in test_ui_pages.py, acceptance `1 failed, 20 passed`, `pyrepnix --no-color check` `0 new`.
+
+For ticket 08: `GET /live` must render the shared shell (`#theme-toggle`, `#sidebar-toggle` with `aria-expanded="true"`, `/static/app.css`, `/static/shell.js`); the Story 2 test above checks it and turns green then.
 
 ## Review findings (round 1, acceptance tests)
 
