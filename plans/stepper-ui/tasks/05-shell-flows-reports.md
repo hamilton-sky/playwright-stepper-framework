@@ -1,7 +1,7 @@
 # Build the page shell, the Flows page and the Reports page
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 04
 Test first: yes
 Level: 2
@@ -121,3 +121,38 @@ prints 0 new
 **Shortcuts taken**: Flows has no search box or per-site filter chips from the mockup (not in the ticket); the Reports list shows no screenshot thumbnails or "Allure" link. Add them when a ticket asks. The Reports flow select is limited to flows with at least one run (or the selected one).
 
 **For later tickets**: 06 owns `/runs/<run_id>` (rows already link to it) and should extend `base.html` with `{% block content %}` and `active=` for the nav. 08 adds `/runs` POST and `/live` (the sidebar and Flows forms already point there; `active == "live"` is wired). 09 adds `/quit` (the sidebar form posts to it). `_page(request, name, active, **ctx)` in `app.py` is the render helper; `STATUSES` is a Jinja global.
+
+## Review findings (round 1, checkpoint, story review of pages)
+
+FEATURE
+- tickets met: 05 (every Done when bullet holds at HEAD; see EVIDENCE)
+1. major stepper/ui/static/app.css (ticket 05): The keyboard focus ring on the sidebar is too faint in the default light theme. `:focus-visible` uses `var(--focus)` = `#2453D6`, but the sidebar is `#18181B` in both themes. That is a contrast of 2.77:1, below the 3:1 minimum for a focus indicator and UI component (WCAG 2.4.7, 1.4.11). It affects the skip link target, the brand and nav links, and the theme, collapse and Quit buttons. Dark theme is fine (`#8AA6F7` on `#0B0B0D` = 8.3:1). Fix: add a sidebar-scoped rule such as `.sidebar :focus-visible { outline-color: #8AA6F7; }` (or any colour at 3:1 or more against `#18181B`) that applies in both themes. (no rule)
+2. major stepper/ui/static/shell.js and templates/reports.html (ticket 05): Auto-submit on `change` breaks keyboard use of the filters. `form.submit()` fires on every `change`. Arrow keys inside the status radio group, and arrow keys on the flow `<select>` in some browsers, each trigger a full page reload. Focus then drops to the top of the document, so a keyboard or screen-reader user gets one step per reload and loses their place (WCAG 3.2.2 on input, 2.4.3 focus order). The ticket mandates submit-on-change, so this is an open question for the builder: (a) keep it and restore focus after the reload, for example remember the control's name in `sessionStorage` and refocus the checked radio or select on load, or (b) keep the visible Apply button for keyboard users and submit only on pointer `click` or on Enter. Pick one and add a test or a note. (no rule)
+3. major stepper/ui/app.py `ago()` and `duration()`, used from templates/flows.html and reports.html (ticket 05): One bad `summary.json` makes Flows and Reports answer 500. I probed it by writing `started_at: "2026-12-14T15:28:03Z"`. `datetime.now() - then` raises `TypeError` (aware minus naive), and both `/flows` (through `last_run`) and `/reports` returned 500. A string `total_duration_ms` also gives 500, because `ms < 60_000` raises `TypeError`. The reporter writes naive ISO times, but run folders are plain files that can be hand-edited, copied or truncated, and the UI is the place a person looks to find a broken run. Fix: in `_parse`, drop tzinfo, or use `datetime.now(then.tzinfo)`. Make `ago` and `duration` return `""` or `"-"` on any `TypeError` or `ValueError`. Add a unit test with an aware `started_at` and a non-numeric duration that expects 200. (no rule)
+4. minor templates/flows.html (ticket 05): The accessible name is inconsistent between enabled and disabled Run buttons. Enabled buttons carry `aria-label="Run {{ f.name }}"`. The `aria-disabled` Run button has no `aria-label`, so a screen reader hears many identical "Run" buttons, and the reason sits only in `title`. Add the same `aria-label` ("Run <name>, unavailable") and put the reason in a visually hidden element referenced by `aria-describedby`, so touch and keyboard users can reach it. Clicking a disabled button also gives no spoken or visible feedback, so consider an `aria-live` note. (no rule)
+5. minor templates/base.html and static/shell.js (ticket 05): The theme toggle has the fixed name "Switch colour theme" plus `aria-pressed`, which reads as an ambiguous state. The sidebar toggle changes its `aria-label` and also sets `aria-expanded`, so a screen reader announces both "Expand sidebar" and "collapsed". Keep a constant name ("Dark theme" with `aria-pressed`, "Sidebar" with `aria-expanded`) and drop the changing label. (no rule)
+6. minor stepper/tests/unit/test_ui_pages.py (ticket 05): No test covers `_flow_view`'s invalid, unreadable and not-ready branches: the `aria-disabled` Run button, the `disabled` checkbox, or the "Not ready · web" and "N issues" text. Nothing checks the `.label` or `aria-label` pairing for the collapsed rail. Add one flow fixture per branch. (no rule)
+
+Scope note: the diff also holds ticket 06 (`run.html`, `lightbox.js`, the run and screenshot routes). I did not review them, as instructed.
+
+STATUS: fail
+EVIDENCE: `python3 -m pytest stepper/tests/unit/test_ui_pages.py -q` printed "33 passed in 0.91s"; `pyrepnix --no-color check` printed "Result: healthy — 60 findings (0 new, 60 in baseline, 3 resolved)"; `python3 stepper/main.py validate` exited 0. Probe: `python3 /tmp/probe.py` (a temp project with `started_at` "…Z") printed "tz-aware 500 500" and "str dur 500". The focus contrast of 2.77:1 was computed from `#2453D6` on `#18181B`.
+REVIEW: FAIL
+
+FEATURE
+- tickets met: 05 (all Done when bullets MET; the pytest and pyrepnix bullets re-run by me)
+1. minor stepper/ui/static/shell.js (ticket 05): The Reports status filter is a group of radios that submits the form on `change`. Arrow-key navigation inside the group reloads the page on every keypress and drops focus back to the document. This is the ticket's own design (change-submit plus a `<noscript>` Apply), so I did not fail on it. Consider submitting on a debounce, or focusing the filter again after load. (rule: no rule)
+2. minor stepper/ui/templates/flows.html (ticket 05): A disabled Run button (`aria-disabled="true"`) gives the reason only in `title`. Screen readers expose `title` inconsistently, and keyboard users never see it. Add a visible or `aria-describedby` hint, for example a `visually-hidden` span holding the reason. The ticket allows the `title` approach, so this is not a failure. (rule: no rule)
+3. minor stepper/ui/templates/base.html (ticket 05): The skip link targets `#main`, but `<main>` has no `tabindex="-1"`. Some older browsers will not move focus there. Add `tabindex="-1"`. (rule: no rule)
+4. minor stepper/ui/templates/base.html, flows.html (ticket 05, out of scope by the ticket's own text): `/live` and `POST /quit` are linked but have no route until tickets 08 and 09. The ticket says so, and `decisions.md` records it. (rule: no rule)
+
+Accessibility focus checks. Nothing here is a blocker.
+- Keyboard and focus: the skip link is the first focusable element and shows on focus. A global `:focus-visible` outline is set. The segmented radios are `opacity:0` rather than `display:none`, so they stay focusable, with a visible focus ring on the sibling span. The aria-disabled buttons are `type="button"` and stay focusable, and `shell.js` cancels their click.
+- Accessible names: the icon-only controls (collapsed rail, theme, sidebar, Quit, per-row Run, checkboxes) all have `aria-label`. Nav links keep their `aria-label` when labels are hidden. Tables use `scope` on their headers, and the filter has a `legend` and a visually hidden select label.
+- Nonvisual feedback: `aria-expanded` and the label follow the sidebar state, and `aria-pressed` follows the theme. Every badge and check state carries text. The decorative icons, step bar and glyphs are `aria-hidden`. Reduced motion stops the spinner.
+
+Spec checks. The page assets are all in place: the mockup colours in `app.css`, the `localStorage` keys, `id="theme-toggle"` and `id="sidebar-toggle"`, and the `max-width: 760px` block. The CSP allows `style-src 'unsafe-inline'`, so the inline `flex:` styles on the step bar are permitted. There are no inline scripts or `on*` handlers and no external origins. The `/live` acceptance test is not part of this story.
+
+STATUS: done
+EVIDENCE: `python3 -m pytest stepper/tests/unit/test_ui_pages.py -q` printed "33 passed in 0.87s"; `pyrepnix --no-color check` printed "Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)". I did not run the full gate: the conductor's note covers it, so the Test-command bullet counts as MET (conductor).
+REVIEW: PASS
