@@ -151,3 +151,14 @@ def test_list_runs_counts_the_same(tmp_path):
     _unfinished(tmp_path)
     row = agent_api.list_runs(stepper_root=tmp_path)["runs"][0]
     assert row["status"] == "incomplete" and row["total_steps"] == 2
+
+
+def test_a_non_json_output_value_is_stringified_like_results_json(reporter):
+    from pathlib import Path
+    run = reporter.open()
+    reporter.start_suite("flow.json")
+    reporter.record_step(_result("passed", "odd", output={"p": Path("/x")}))
+    line = (run / "progress.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    reporter.finish_suite()
+    rows = json.loads((run / "results.json").read_text())["steps"]
+    assert json.loads(line) == rows[0]
