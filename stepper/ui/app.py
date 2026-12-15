@@ -6,6 +6,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -27,6 +28,11 @@ _MESSAGES = {
 MAX_FLOWS = 20
 MAX_FORM_BYTES = 64 * 1024
 MAX_DELETE_RUNS = 200
+_SCHEDULE_ID = re.compile(r"[0-9a-f]{8}")
+_RUN_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_[a-z0-9_.-]+_\d{3}")
+_DAYS = (("mon", "Mon"), ("tue", "Tue"), ("wed", "Wed"), ("thu", "Thu"), ("fri", "Fri"),
+         ("sat", "Sat"), ("sun", "Sun"))
+_EVERY_HOURS = (1, 2, 3, 4, 6, 8, 12)
 _REFUSAL_STATUS = {"invalid": 400, "not_found": 404, "running": 409, "in_use": 409,
                    "shipped": 403}
 TICK_S = 0.25
@@ -75,6 +81,24 @@ def ago(started_at, now=None):
     return then.strftime("%b %d %Y")
 
 
+def until(when, now=None):
+    """'in 5 min', 'in 9 h', 'in 2 days': the relative time of a future run; '' when not future."""
+    then = _parse(when) if when else None
+    if then is None:
+        return ""
+    seconds = (then - (now or datetime.now())).total_seconds()
+    if seconds <= 0:
+        return ""
+    if seconds < 60:
+        return "in under a minute"
+    if seconds < 3600:
+        return f"in {int(seconds // 60)} min"
+    if seconds < 86400:
+        return f"in {int(seconds // 3600)} h"
+    days = int(seconds // 86400)
+    return f"in {days} day{'' if days == 1 else 's'}"
+
+
 def absolute(started_at):
     then = _parse(started_at)
     return then.strftime("%Y-%m-%d %H:%M:%S") if then else str(started_at or "")
@@ -109,6 +133,42 @@ def _flow_view(answer):
             disabled = ""
         groups.setdefault(f["component"], []).append({**f, "check": check, "disabled": disabled})
     return [{"name": k, "flows": v} for k, v in sorted(groups.items())]
+
+
+def _schedule_view(row):
+    """One schedule row plus what the page says about it: its words, and the run to link."""
+    from stepper.schedules import store
+
+    last = row.get("last") if isinstance(row.get("last"), dict) else None
+    runs = [r for r in (last or {}).get("runs") or [] if isinstance(r, dict)
+            and isinstance(r.get("run_id"), str) and _RUN_FOLDER.fullmatch(r["run_id"])]
+    pick = next((r for r in runs if r.get("status") != "passed"), runs[0] if runs else None)
+    status = (last or {}).get("status")
+    return {**row, "words": store.describe(row), "name": row.get("label") or row["id"],
+            "last_status": status if status in _STATUSES else "failed",
+            "last_run_id": pick["run_id"] if pick else None}
+
+
+def _schedule_fields(fields):
+    """What the Schedules form posted, as the form shows it again after a refusal."""
+    one = {}
+    for k, v in fields:
+        one.setdefault(k, v)
+    return {"label": one.get("label", "").strip(), "flows": [v for k, v in fields if k == "flow"],
+            "kind": one.get("kind", "daily"), "at": one.get("at", "").strip(),
+            "days": [v for k, v in fields if k == "day"],
+            "every_hours": one.get("every_hours", "6").strip()}
+
+
+def _schedule_args(form):
+    """The agent_api arguments for a posted form: only what its kind uses."""
+    args = {"label": form["label"] or None, "at": form["at"] or None}
+    if form["kind"] == "weekly":
+        args["days"] = form["days"] or None
+    elif form["kind"] == "every":
+        every = form["every_hours"]
+        args["every_hours"] = int(every) if re.fullmatch(r"[0-9]{1,3}", every) else every
+    return args
 
 
 def _page(request, name, active, status_code=200, **context):
@@ -240,7 +300,8 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         queue = RunQueue(stepper_root=stepper_root)
     codes = codes if codes is not None else CodeBook()
     templates = Jinja2Templates(directory=str(HERE / "templates"))
-    templates.env.filters.update(ago=ago, absolute=absolute, duration=duration)
+    templates.env.filters.update(ago=ago, absolute=absolute, duration=duration,
+                            until=until)
     templates.env.globals["STATUSES"] = _STATUSES
     templates.env.globals["STATES"] = {**_STATUSES, **_STATE_LABELS}
 
@@ -501,6 +562,148 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             return _refusal(request, answer)
         return RedirectResponse("/flows", status_code=303)
 
+    def _bad_form(request):
+        return error_page(request, 400, "That request could not be used.")
+
+    def _schedule_form_page(request, form, error=None, schedule_id=None, status_code=200):
+        from stepper import agent_api
+
+        known = [f["name"] for f in agent_api.list_flows(
+            check_ready=False, stepper_root=request.app.state.stepper_root).get("flows", [])]
+        names = known + [n for n in dict.fromkeys(form["flows"]) if n not in known]
+        return _page(request, "schedule_form.html", "schedules", status_code=status_code,
+                     form=form, error=error, flow_names=names, days=_DAYS,
+                     every_hours=_EVERY_HOURS, schedule_id=schedule_id,
+                     action=f"/schedules/{schedule_id}" if schedule_id else "/schedules")
+
+    def _no_such_schedule(request, schedule_id):
+        """None when `schedule_id` is a known schedule, else the 404 (or the file's error)."""
+        from stepper import agent_api
+
+        if not _SCHEDULE_ID.fullmatch(schedule_id):
+            return error_page(request, 404)
+        got = agent_api.list_schedules(stepper_root=request.app.state.stepper_root)
+        if "error" in got:
+            return error_page(request, 400, str(got["error"]))
+        if not any(r["id"] == schedule_id for r in got["schedules"]):
+            return error_page(request, 404)
+        return None
+
+    async def schedules_page(request):
+        from stepper import agent_api
+
+        root = request.app.state.stepper_root
+
+        def read():
+            if "error" in agent_api.list_runs(limit=1, stepper_root=root):
+                return None, None
+            got = agent_api.list_schedules(stepper_root=root)
+            return got, [_schedule_view(r) for r in got["schedules"]]
+
+        got, views = await asyncio.to_thread(read)
+        return _page(request, "schedules.html", "schedules", no_project=got is None,
+                     error=(got or {}).get("error"), schedules=views or [])
+
+    async def new_schedule_page(request):
+        from stepper import agent_api
+
+        if "error" in await asyncio.to_thread(
+                agent_api.list_runs, limit=1, stepper_root=request.app.state.stepper_root):
+            return _page(request, "schedules.html", "schedules", no_project=True, error=None,
+                         schedules=[])
+        form = {"label": "", "flows": [], "kind": "daily", "at": "09:00", "days": [],
+                "every_hours": "6"}
+        return await asyncio.to_thread(_schedule_form_page, request, form)
+
+    async def edit_schedule_page(request):
+        from stepper import agent_api
+
+        schedule_id = request.path_params["schedule_id"]
+        missing = await asyncio.to_thread(_no_such_schedule, request, schedule_id)
+        if missing:
+            return missing
+        row = next(r for r in (await asyncio.to_thread(
+            agent_api.list_schedules, stepper_root=request.app.state.stepper_root))["schedules"]
+            if r["id"] == schedule_id)
+        form = {"label": row.get("label") or "", "flows": list(row["flows"]), "kind": row["kind"],
+                "at": row.get("at") or "", "days": list(row.get("days") or []),
+                "every_hours": str(row.get("every_hours") or 6)}
+        return await asyncio.to_thread(_schedule_form_page, request, form, None, schedule_id)
+
+    async def save_schedule(request):
+        from stepper import agent_api
+
+        schedule_id = request.path_params.get("schedule_id")
+        root = request.app.state.stepper_root
+        if schedule_id is not None:
+            missing = await asyncio.to_thread(_no_such_schedule, request, schedule_id)
+            if missing:
+                return missing
+        fields = await _read_fields(request)
+        if fields is None:
+            return _bad_form(request)
+        form = _schedule_fields(fields)
+        args = _schedule_args(form)
+        if schedule_id is None:
+            answer = await asyncio.to_thread(agent_api.add_schedule, form["flows"], form["kind"],
+                                             stepper_root=root, **args)
+            done = answer.get("added")
+        else:
+            answer = await asyncio.to_thread(agent_api.update_schedule, schedule_id, form["flows"],
+                                             form["kind"], stepper_root=root, **args)
+            done = answer.get("updated")
+        if not done:
+            return await asyncio.to_thread(_schedule_form_page, request, form,
+                                           str(answer.get("error") or "That could not be saved."),
+                                           schedule_id, 400)
+        return RedirectResponse("/schedules", status_code=303)
+
+    async def _schedule_switch(request, call):
+        schedule_id = request.path_params["schedule_id"]
+        missing = await asyncio.to_thread(_no_such_schedule, request, schedule_id)
+        if missing:
+            return missing
+        if await _read_fields(request) is None:
+            return _bad_form(request)
+        answer = await asyncio.to_thread(call, schedule_id,
+                                         stepper_root=request.app.state.stepper_root)
+        if answer.get("error"):
+            return error_page(request, 400, str(answer["error"]))
+        return RedirectResponse("/schedules", status_code=303)
+
+    async def pause_schedule_route(request):
+        from stepper import agent_api
+
+        return await _schedule_switch(request, agent_api.pause_schedule)
+
+    async def resume_schedule_route(request):
+        from stepper import agent_api
+
+        return await _schedule_switch(request, agent_api.resume_schedule)
+
+    async def delete_schedule_route(request):
+        from stepper import agent_api
+
+        schedule_id = request.path_params["schedule_id"]
+        missing = await asyncio.to_thread(_no_such_schedule, request, schedule_id)
+        if missing:
+            return missing
+        fields = await _read_fields(request)
+        if fields is None:
+            return _bad_form(request)
+        root = request.app.state.stepper_root
+        if ("confirm", "yes") not in fields:
+            row = next(r for r in (await asyncio.to_thread(
+                agent_api.list_schedules, stepper_root=root))["schedules"] if r["id"] == schedule_id)
+            view = _schedule_view(row)
+            return _confirm_page(request, f"Delete schedule {view['name']}?",
+                                 [f"{view['name']}: {view['words']}, {', '.join(row['flows'])}"],
+                                 [], "/schedules", active="schedules")
+        answer = await asyncio.to_thread(agent_api.remove_schedule, schedule_id, stepper_root=root)
+        if not answer.get("removed"):
+            return error_page(request, 400, str(answer.get("error") or _MESSAGES[400]))
+        return RedirectResponse("/schedules", status_code=303)
+
     async def quit_server(request):
         from starlette.background import BackgroundTask
 
@@ -526,6 +729,14 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/", to_flows, methods=["GET"]),
             Route("/flows", flows_page, methods=["GET"]),
             Route("/reports", reports_page, methods=["GET"]),
+            Route("/schedules", schedules_page, methods=["GET"]),
+            Route("/schedules", save_schedule, methods=["POST"]),
+            Route("/schedules/new", new_schedule_page, methods=["GET"]),
+            Route("/schedules/{schedule_id}/edit", edit_schedule_page, methods=["GET"]),
+            Route("/schedules/{schedule_id}/pause", pause_schedule_route, methods=["POST"]),
+            Route("/schedules/{schedule_id}/resume", resume_schedule_route, methods=["POST"]),
+            Route("/schedules/{schedule_id}/delete", delete_schedule_route, methods=["POST"]),
+            Route("/schedules/{schedule_id}", save_schedule, methods=["POST"]),
             Route("/live", live_page, methods=["GET"]),
             Route("/live/stream", live_stream, methods=["GET"]),
             Route("/runs", start_runs, methods=["POST"]),

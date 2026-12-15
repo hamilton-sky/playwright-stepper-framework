@@ -11,3 +11,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 (05) Cron line quoting is CronBackend._sq (always single quotes); shlex.quote only for the python path. Fake-tool echo in dash mangles \<digit> in ids.
 (06) `_NAME`/`_RUN_ID` use `match` + `$`, so a trailing newline passes; use fullmatch for anything that deletes. A held run.lock can be tested in-process with run_lock.hold (no subprocess needed).
 (07) Acceptance story 3's gate test also posts to /schedules/<id>/delete, so it fails until the Schedules routes exist; confirm.html takes heading/items/fields/back/action.
+(08) Schedule answers carry no "code", so the UI maps refusals to 400 itself; agent_api pause/resume ignore stepper_root, so UI tests set STEPPER_HOME. Send only the fields a kind uses (days for weekly, every_hours for every) or the store refuses.

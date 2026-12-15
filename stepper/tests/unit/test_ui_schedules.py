@@ -196,7 +196,7 @@ def test_until_describes_the_future():
     assert f(minutes=5, seconds=10) == "in 5 min"
     assert f(hours=9, minutes=10) == "in 9 h"
     assert f(days=2, hours=3) == "in 2 days"
-    assert f(days=1, hours=1) == "tomorrow"
+    assert f(days=1, hours=1) == "in 1 day"
     assert ui_app.until("nonsense", now) == ""
     assert ui_app.until(None, now) == ""
     assert ui_app.until((now - timedelta(minutes=3)).isoformat(), now) == ""
