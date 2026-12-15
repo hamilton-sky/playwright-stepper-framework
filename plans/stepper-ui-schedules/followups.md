@@ -1,0 +1,10 @@
+# Follow-ups: stepper-ui-schedules
+
+What the run left for later: minor findings of passing reviews, the findings a level 2 ticket passed with after 2 review rounds, and Done when checks this host could not pass. Each is a candidate for a cleanup ticket.
+
+## 02-run-lock (left for later)
+
+- 1. minor stepper/bootstrap/pipeline.py (run ~line 849, run_data_rows ~line 1020) and stepper/brightsky/executor.py (~line 390): `build_session_set(prepared)` is called after `prepare_run` has taken the lock but outside the `try/finally` that calls `close_run`. If a domain's session constructor raises, the lock is never released in a long-lived process and the folder reads as running. Move the call inside the `try`, or release on that path. (rule: CLAUDE.md run pipeline / ticket text: "Every caller of prepare_run must release that lock") (pair review)
+- 2. minor stepper/engine/reporter/run_lock.py `is_held`: the probe briefly takes the exclusive lock when the file is free. A `hold()` that lands in that window gets OSError, and the reporter then logs a warning and runs with no lock. The window is tiny and the run folder is brand new at that point, so this is unlikely. Worth a comment so ticket 06 does not probe a folder that is still being created. (no rule) (pair review)
+- 3. minor stepper/engine/reporter/run_lock.py `hold`: `open(path, "a+b")` follows a symlink at `run.lock`. The run folder is created by the same process just before, so exploitation is unrealistic, but `is_held` and `discard` both refuse symlinks and `hold` does not. Consider `os.open` with `O_NOFOLLOW` on POSIX. (no rule) (pair review)
+- 4. minor docs: neither docs/ui.md nor ARCHITECTURE.md mentions `run.lock`. It is a new file in every run folder that other readers of a run folder may see. Document it with ticket 06, which is where it becomes visible to users. (rule: docs/ui.md: no specific rule, just where run folders are described) (pair review)
