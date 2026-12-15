@@ -1,7 +1,7 @@
 # Start runs from the page and stream their steps live
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 06, 07
 Test first: yes
 Level: 3
@@ -270,3 +270,7 @@ Ruled by spec.md 347: "`POST /runs` (form, `flow` repeated) | 303 to `/live`; 40
 The spec asks for a form body with the `flow` field repeated. It does not say how the client builds that body. The failing calls never reach the app: the pinned TestClient rejects `data=[(...), (...)]` before it sends anything. `data={"flow": [...]}` sends exactly the body the spec describes (`flow=a&flow=b`). The code must not change. The tester should rewrite the calls at story 4 lines 41 and 252 as `data={"flow": ["db_smoke", "noop_smoke"]}`. The tester should fix the same tuple-list form in `test_interfaces.py` at lines 126-127, 139, 150 and 153 in the same change, or those tests will fail the same way next. Keep each test's intent: the empty list at line 126 should become `{}` or `{"flow": []}`, which sends no `flow` field, so the 400 case still runs. The builder changes nothing.
 
 The product owner ruled the test wrong: leave it failing and finish the rest. The tester changes it once this ticket is resolved.
+
+## Answer (round 3)
+
+No code changed. The po ruled the two acceptance calls TEST WRONG (`## Consulted (po)`), so `test_post_runs_queues_one_run_per_flow_and_redirects_to_live` and `test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass` stay failing until the tester changes their `data=[(...)]` calls to `data={"flow": [...]}`. Re-run now: the Acceptance line gives 2 failed, 17 passed; `test_ui_live.py` 17 passed; `pyrepnix --no-color check` 0 new.
