@@ -192,3 +192,41 @@ Options:
 2. Cookie wins: keep the app, and change the spec sentence to "with no valid cookie" and the acceptance test to use a fresh client. I cannot edit either.
 
 I did not change code: the fix is outside Touches and the intent is the po's. All of ticket 09's own Done when bullets are unaffected (Answer above).
+
+## Consulted (po)
+
+**Question:**
+
+Acceptance test `test_a_code_works_once_only` (plans/stepper-ui/acceptance/test_story_3_only_the_person_who_launched_it_gets_in.py:150) fails. Round 2 of review findings: it is the only remaining failure there (37 passed). The subprocess tests now pass.
+
+Spec lines (spec.md Story 3, lines 110-112): "`GET /?code=<one-time code>` sets the cookie ... and redirects (303) ...; the same code a second time, an expired code (older than 120 s) or a made-up one is refused with 403."
+
+Repro (the test):
+```
+client, _, codes = _guarded()          # one TestClient, which keeps cookies
+code = codes.mint()
+client.get(f"/?code={code}").status_code   # 303, sets stepper_ui
+client.get(f"/?code={code}").status_code   # 200 here, test wants 403
+```
+
+Cause: the TestClient keeps the cookie the 303 set, so the second request carries a valid cookie. `LocalOnly.__call__` (stepper/ui/security.py lines 91-120) tries the code, finds it spent, falls through to the cookie check, which passes, so the request is served (200). With no cookie (a fresh client, which is what `test_ui_security.py::test_code_redeems_to_a_cookie_once` and learnings (04) use) the same request is 403. A real browser behaves like the shared client: after the first visit it holds the cookie.
+
+Is the app or the test wrong? The spec sentence is unconditional ("the same code a second time ... is refused with 403"), so read literally the app is wrong: a spent code in the URL should be refused even when a valid cookie is present. The counter-reading is that a request with a valid cookie is authorised whatever the query holds, and a reloaded or bookmarked `?code=` URL should just work. Both readings are defensible, so this is a behaviour decision, not mine.
+
+Options:
+1. Spec literal: in `LocalOnly`, when a GET carries a `code` parameter that does not redeem, answer 403 before the cookie check (cookie or not). The acceptance test passes. The fix is in `stepper/ui/security.py` (ticket 04's file, outside this ticket's Touches), so the plan needs a ticket or a widened Touches.
+2. Cookie wins: keep the app, and change the spec sentence to "with no valid cookie" and the acceptance test to use a fresh client. I cannot edit either.
+
+I did not change code: the fix is outside Touches and the intent is the po's. All of ticket 09's own Done when bullets are unaffected (Answer above).
+
+**Answer:**
+
+The app is wrong. A GET that carries a `code` parameter which does not redeem (spent, expired or made up) is refused with 403, whether or not it also carries a valid `stepper_ui` cookie. Leave the acceptance test as it is.
+
+Ruled by spec.md line 111-112 (Story 3): "the same code a second time, an expired code (older than 120 s) or a made-up one is refused with 403." That sentence has no cookie exception. The cookie exception is not written into the "no `stepper_ui` cookie" bullet (line 104) either, which only says what happens without a cookie.
+
+The fix: in `LocalOnly.__call__` (stepper/ui/security.py, lines 93-106), when `codes` is non-empty and none of them redeems, refuse with 403 (reason "spent or unknown code", no Set-Cookie) before the cookie check. A GET with no `code` parameter keeps today's behaviour, and so does every non-GET.
+
+What to do now: the fix is in ticket 04's file, which is outside ticket 09's Touches, so do not make it under ticket 09. Report back that the ruling is CODE WRONG and the change belongs in `stepper/ui/security.py`. The orchestrator or planner then either widens ticket 09's Touches to include `stepper/ui/security.py` (and `stepper/tests/unit/test_ui_security.py`, which should get a cookie-plus-spent-code case) or adds a small follow-up ticket for it. Which of those to use is a planning choice and does not change scope, because the spec already promises this behaviour. The rest of ticket 09's Done-when bullets stand as they are.
+
+Cost to users: almost none. The 303 strips `code` from the redirect, so reloading the page after landing carries no code and keeps working on the cookie. Only re-opening the original code URL (history or bookmark) gets a 403. That fits the spec's own reason for one-time codes (line 268: "a used code is worthless"), and the 403 page already points to `stepper ui --open`.
