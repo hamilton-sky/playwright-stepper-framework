@@ -301,7 +301,7 @@ def test_toggles_keep_a_constant_accessible_name(client):
 
 def test_collapsed_rail_nav_links_keep_a_name_and_a_label(client):
     text = client.get("/flows").text
-    for name in ("Flows", "Reports", "Live"):
+    for name in ("Flows", "Reports", "Schedules", "Live"):
         assert re.search(
             rf'<a href="/[a-z]+" aria-label="{name}"[^>]*>.*?<span class="label">{name}</span>',
             text)
