@@ -572,3 +572,219 @@ a.step-tag:hover { text-decoration: none; filter: brightness(1.08); }
 #pane-flow > h2 { margin-top: 24px; }
 .callout-main p { margin: 8px 0 0; }
 .toast[hidden] { display: none; }
+/* ==========================================================================
+   Banners + run cards (Reports and Live): additions to stepper/ui/static/app.css.
+   Everything here is new and uses app.css tokens only; paste it at the end of
+   app.css as-is. No new colours. One new token block: none needed.
+   ========================================================================== */
+
+/* ---- head row: title left, view switch right ---- */
+.head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* Cards | List: two real links, ?view=card / ?view=list. aria-current marks the one shown. */
+.view-switch { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); }
+.view-switch a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border-radius: 7px; color: var(--text-2); font-size: 13px; font-weight: 500;
+}
+.view-switch a:hover { color: var(--text); background: var(--chip); text-decoration: none; }
+.view-switch a[aria-current="page"] { background: var(--text); color: var(--bg); font-weight: 600; }
+.view-switch .icon { width: 16px; height: 16px; }
+
+/* ---- banner: one row of tiles that answers "is anything wrong?" ---- */
+.banner { display: flex; flex-direction: column; gap: 8px; }
+.banner-cap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+.banner-cap .subtle { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.banner-tiles {
+  display: grid; gap: 12px;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.5fr) minmax(0, 1.5fr);
+}
+.banner .tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 16px; }
+.banner .tile-num { line-height: 1.2; }
+.banner .tile .subtle { font-size: 12px; overflow-wrap: anywhere; }
+/* a tile whose number implies a list is a link to that list */
+a.tile { color: inherit; position: relative; }
+a.tile:hover { text-decoration: none; border-color: var(--text-3); }
+a.tile .tile-more { margin-top: auto; font-size: 12px; color: var(--link); }
+.tile--alert { border-color: var(--failed-fg); background: var(--failed-bg); }
+.tile--alert .tile-label { color: var(--failed-fg); }
+.tile-flows { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; min-width: 0; }
+.tile-flows li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tile-flows a { font-family: var(--font-mono); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-flows .glyph { color: var(--failed-fg); flex: none; }
+.tile-last { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; min-width: 0; }
+.tile-last a { font-family: var(--font-mono); font-size: 13px; }
+.banner-empty { padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; color: var(--text-2); }
+
+/* ---- the run list's tools row: Delete selected · Showing 1–24 of 312 ---- */
+.list-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.list-bar .subtle { font-size: 13px; }
+
+/* ---- day groups ---- */
+.day { display: flex; flex-direction: column; gap: 12px; }
+.day-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+.day-head .n { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text-3); }
+.day-head::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--border); align-self: center; }
+
+/* ---- the grid ---- */
+.card-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
+.card-grid--live { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card-grid > li { display: flex; min-width: 0; }
+/* Live cards are wider (3 across at 1440): a 2:1 crop keeps a row of them on one screen */
+.card-grid--live .run-card__thumb { aspect-ratio: 2 / 1; }
+.card-grid > li > .run-card { flex: 1 1 auto; }
+
+/* ---- the run card: one component, Reports and Live ----
+   One link (the flow name in the heading) is stretched over the card with ::after.
+   The checkbox and Stop sit above that overlay (z-index 2), so they keep their own
+   clicks and are reached by Tab on their own. */
+.run-card {
+  --card-accent: var(--skipped-solid);
+  position: relative; min-width: 0; display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+  box-shadow: inset 0 3px 0 var(--card-accent);
+  transition: border-color .12s, box-shadow .12s, transform .12s;
+}
+.run-card[data-status="passed"]     { --card-accent: var(--passed-solid); }
+.run-card[data-status="failed"],
+.run-card[data-status="stopped"],
+.run-card[data-status="not_started"] { --card-accent: var(--failed-solid); }
+.run-card[data-status="healed"],
+.run-card[data-status="running"]    { --card-accent: var(--healed-solid); }
+.run-card[data-status="incomplete"] { --card-accent: var(--warn-fg); }
+.run-card[data-status="queued"]     { --card-accent: var(--border-strong); }
+.run-card[data-status="failed"] { border-color: color-mix(in srgb, var(--failed-solid) 45%, var(--border)); }
+.run-card:hover { border-color: var(--text-3); transform: translateY(-1px); box-shadow: inset 0 3px 0 var(--card-accent), 0 8px 22px -12px rgba(0, 0, 0, .45); }
+.run-card:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* the checkbox / Stop has focus: the ring goes on that control, not the whole card */
+.run-card:has(.run-card__check:focus-visible, .run-card__stop :focus-visible) { outline: 0; }
+
+.run-card__thumb { position: relative; margin: 3px 0 0; aspect-ratio: 16 / 10; background: var(--surface-sub); border-bottom: 1px solid var(--border); overflow: hidden; }
+.run-card__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.run-card__noshot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; color: var(--text-3); font-size: 12.5px; }
+.run-card__noshot .glyph { font-size: 28px; line-height: 1; }
+.run-card[data-status="failed"] .run-card__noshot .glyph { color: var(--failed-fg); }
+.run-card[data-status="incomplete"] .run-card__noshot .glyph { color: var(--warn-fg); }
+
+/* pills laid over the thumbnail: duration, step of the screenshot, LIVE */
+.thumb-pill {
+  position: absolute; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+  background: rgba(11, 11, 13, .78); color: #F4F4F5; font-size: 11.5px; font-weight: 600; line-height: 18px;
+}
+.thumb-pill--br { right: 8px; bottom: 8px; }
+.thumb-pill--bl { left: 8px; bottom: 8px; }
+.thumb-pill--failed { background: var(--failed-solid); color: #fff; }
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: #FF8F85; animation: live-pulse 1.6s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: .35; } }
+
+.run-card__check {
+  position: absolute; z-index: 2; top: 11px; left: 8px; width: 36px; height: 36px; margin: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--border-strong); cursor: pointer;
+}
+.run-card__check input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.run-card__check:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.run-card__body { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; min-width: 0; }
+.run-card__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.run-card__title { margin: 0; min-width: 0; flex: 1 1 auto; font-size: 14px; font-weight: 600; }
+.run-card__title a {
+  display: block; color: var(--text); font-family: var(--font-mono); font-size: 13.5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.run-card__title a::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: 12px; }
+.run-card__title a:hover { text-decoration: none; }
+.run-card__title a:focus-visible { outline: 0; }   /* the card's :focus-within ring shows it */
+.run-card__meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-3); min-width: 0; }
+.run-card__meta > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-card__meta .mono { font-size: 12.5px; color: var(--text-2); flex: none; }
+.run-card__steps { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--text-2); }
+.run-card__steps .bad { color: var(--failed-fg); font-weight: 600; }
+.run-card__err {
+  margin: 0; padding: 0 8px; border: solid var(--failed-bg); border-width: 6px 0; border-radius: 6px; background: var(--failed-bg); color: var(--failed-fg);
+  /* vertical padding as borders: line-clamp would otherwise show a sliver of line 3 */
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+
+/* ---- live variant ---- */
+.run-card__progress { display: flex; flex-direction: column; gap: 4px; }
+.run-card__progress-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; }
+.run-card__progress-row b { font-weight: 600; color: var(--text); }
+.run-card__progress-row .mono { font-size: 12.5px; color: var(--text-2); }
+.meter--live i { background: var(--accent); transition: width .4s ease-out; }
+.meter--passed i { background: var(--passed-solid); }
+.meter--failed i { background: var(--failed-solid); }
+.run-card__now { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--text-2); }
+.run-card__now .lbl { flex: none; font-size: 11.5px; font-weight: 600; color: var(--healed-fg); text-transform: uppercase; letter-spacing: .04em; }
+.run-card__now .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.run-card__foot .subtle { font-size: 12.5px; }
+.run-card__stop { position: relative; z-index: 2; margin: 0; }
+.fail-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--failed-bg); color: var(--failed-fg); font-size: 12px; font-weight: 600; border: 1px solid var(--failed-fg); }
+
+/* queued: compact, no thumbnail, no meter */
+.run-card--queued { box-shadow: inset 3px 0 0 var(--card-accent); border-style: dashed; border-color: var(--border-strong); }
+.run-card--queued:hover { box-shadow: inset 3px 0 0 var(--card-accent), 0 8px 22px -12px rgba(0, 0, 0, .45); }
+.run-card--queued .run-card__body { padding: 12px 14px 12px 16px; }
+.queue-pos { font-size: 13px; color: var(--text-2); }
+.queue-pos b { color: var(--text); font-weight: 600; }
+.more-queued { grid-column: 1 / -1; }
+.more-queued summary { min-height: 36px; display: inline-flex; align-items: center; cursor: pointer; color: var(--link); font-size: 13px; }
+
+/* ---- live banner ---- */
+.live-banner {
+  display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 12px 24px;
+  padding: 14px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+}
+.live-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; font-size: 15px; }
+.live-counts b { font-weight: 700; }
+.live-counts .sep { color: var(--text-3); }
+.live-counts .is-running b { color: var(--healed-fg); }
+.live-counts a.is-failed { color: var(--failed-fg); font-weight: 600; }
+.live-overall { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.live-overall .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-2); }
+.live-overall .meter { height: 8px; border-radius: 4px; margin: 2px 0 0; }
+.live-cap { font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
+
+/* ---- /live/<job_id>: the back link ---- */
+.back-link { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; font-size: 13px; font-weight: 500; }
+.back-link .icon { width: 16px; height: 16px; transform: rotate(180deg); }
+
+/* ---- paging ---- */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
+.pager .links { display: flex; gap: 8px; }
+
+/* ---- breakpoints ---- */
+@media (max-width: 1180px) {
+  .banner-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .banner-tiles .tile--wide { grid-column: span 1; }
+}
+@media (max-width: 900px) {
+  .live-banner { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .banner-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .banner-tiles .tile--wide { grid-column: 1 / -1; }
+  .card-grid, .card-grid--live { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .head-row { align-items: flex-start; }
+}
+
+/* Pre-existing: at 390 px the top bar's four labelled links overflow and Live is cut off.
+   Icons only below 480 px; each link already carries aria-label. */
+@media (max-width: 480px) {
+  .nav a { padding: 0 10px; }
+  .nav .label { display: none; }
+  .sidebar-foot .label { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-card, .run-card:hover { transition: none; transform: none; }
+  .meter--live i { transition: none; }
+  .live-dot { animation: none; }
+}
+
+/* Pre-existing on today's Live: h3 kept the browser's margins (app.css resets h1, h2, p only),
+   so "Latest screenshot" / "Live log" sat in ~20 px of extra space. */
+h3 { margin: 0; }
+.panel h3 { font-size: 15px; }

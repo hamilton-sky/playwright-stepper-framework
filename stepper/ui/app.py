@@ -9,9 +9,9 @@ import os
 import re
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
-from urllib.parse import parse_qsl, quote
+from urllib.parse import parse_qsl, quote, urlencode
 
 HERE = Path(__file__).parent
 log = logging.getLogger("stepper.ui.app")
@@ -102,6 +102,41 @@ def until(when, now=None):
 def absolute(started_at):
     then = _parse(started_at)
     return then.strftime("%Y-%m-%d %H:%M:%S") if then else str(started_at or "")
+
+
+def clock(started_at):
+    """'14:32': the time of day a card shows."""
+    then = _parse(started_at)
+    return then.strftime("%H:%M") if then else ""
+
+
+def day_label(day, today=None):
+    """'Today', 'Yesterday' or 'Sat 12 Dec' for a YYYY-MM-DD date."""
+    try:
+        d = date.fromisoformat(day)
+    except (TypeError, ValueError):
+        return str(day or "")
+    today = today or date.today()
+    if d == today:
+        return "Today"
+    if d == today - timedelta(days=1):
+        return "Yesterday"
+    return f"{d:%a} {d.day} {d:%b}" + ("" if d.year == today.year else f" {d.year}")
+
+
+def _by_day(runs, today=None):
+    """Runs grouped under day headings, newest first: [{"label", "id", "runs"}]."""
+    groups: list[dict] = []
+    for r in runs:
+        day = r["run_id"][:10]
+        if not groups or groups[-1]["day"] != day:
+            groups.append({"day": day, "id": f"d-{day}", "label": day_label(day, today), "runs": []})
+        groups[-1]["runs"].append(r)
+    return groups
+
+
+REPORT_WINDOW_DAYS = 7
+PER_PAGE = {"cards": 24, "list": 100}
 
 
 def duration(ms):
@@ -383,7 +418,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
     codes = codes if codes is not None else CodeBook()
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     templates.env.filters.update(ago=ago, absolute=absolute, duration=duration,
-                            until=until)
+                            until=until, clock=clock)
     templates.env.globals["STATUSES"] = _STATUSES
     templates.env.globals["STATES"] = {**_STATUSES, **_STATE_LABELS}
 
@@ -415,18 +450,45 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         from stepper import agent_api
 
         root = request.app.state.stepper_root
-        flow = request.query_params.get("flow", "").strip()
-        status = request.query_params.get("status", "").strip()
-        got = agent_api.list_runs(flow=flow or None, status=status or None, limit=200,
-                                  stepper_root=root)
-        names = {r["flow"] for r in got["runs"]}
-        if flow or status:
-            names |= {r["flow"] for r in agent_api.list_runs(limit=200, stepper_root=root)["runs"]}
+        q = request.query_params
+        flow = q.get("flow", "").strip()
+        status = q.get("status", "").strip()
+        view = "list" if q.get("view") == "list" else "cards"
+        try:
+            page = max(1, int(q.get("page", "1")))
+        except ValueError:
+            page = 1
+        per = PER_PAGE[view]
+        got = agent_api.list_runs(flow=flow or None, status=status or None, limit=per,
+                                  offset=(page - 1) * per, stepper_root=root)
+        names = {r["flow"] for r in agent_api.list_runs(limit=200, stepper_root=root)["runs"]}
         if flow:
             names.add(flow)
-        return _page(request, "reports.html", "reports", runs=got["runs"],
-                     no_project="error" in got, flow=flow, status=status,
-                     flow_names=sorted(names), filters=_FILTERS)
+        since = date.today() - timedelta(days=REPORT_WINDOW_DAYS - 1)
+        summary = None if "error" in got else agent_api.run_summary(
+            since.isoformat(), flow=flow or None, stepper_root=root)
+        total = got.get("total", len(got["runs"]))
+        if not got["runs"] and total and page > 1:          # past the end: show the last page
+            page = (total - 1) // per + 1
+            got = agent_api.list_runs(flow=flow or None, status=status or None, limit=per,
+                                      offset=(page - 1) * per, stepper_root=root)
+        first = (page - 1) * per + 1 if got["runs"] else 0
+
+        def link(**changes):
+            params = {"status": status, "flow": flow, "view": view if view == "list" else "",
+                      "page": "", **changes}
+            query = urlencode({k: v for k, v in params.items() if v not in ("", None, 1)})
+            return "/reports" + (f"?{query}" if query else "")
+
+        return _page(request, "reports.html", "reports", runs=got["runs"], days=_by_day(got["runs"]),
+                     no_project="error" in got, flow=flow, status=status, view=view,
+                     flow_names=sorted(names), filters=_FILTERS, summary=summary,
+                     since_label=day_label(since.isoformat()), total=total, first=first,
+                     last=first + len(got["runs"]) - 1, page=page,
+                     newer=link(page=page - 1) if page > 1 else None,
+                     older=link(page=page + 1) if page * per < total else None,
+                     cards_href=link(view=""), list_href=link(view="list"),
+                     failed_href=link(status="failed"))
 
     def run_page(request):
         from stepper import agent_api

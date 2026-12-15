@@ -98,7 +98,8 @@ def test_reports_filters_narrow_the_list(client):
     assert r.status_code == 200
     assert RUN_ID not in r.text
     assert RUN_ID in client.get("/reports?status=passed&flow=db_smoke").text
-    assert RUN_ID not in client.get("/reports?status=failed").text
+    # the banner follows the flow filter, not the status one, so it may still name the run
+    assert f'value="{RUN_ID}"' not in client.get("/reports?status=failed").text
 
 
 def test_flows_has_a_run_form_and_checkboxes(client):
@@ -360,3 +361,17 @@ def test_the_logo_is_the_sidebar_toggle_with_a_tooltip(client):
     assert '<a class="brand"' not in text and "i-collapse" not in text
     js = client.get("/static/shell.js").text
     assert "data-tip-closed" in js and '"title"' in js
+
+
+def test_reports_shows_cards_by_default_and_a_list_on_request(client):
+    cards = client.get("/reports").text
+    assert 'class="run-card"' in cards and 'class="banner"' in cards
+    assert 'aria-current="page"' in cards and "Showing 1" in cards
+    listed = client.get("/reports?view=list").text
+    assert 'class="run-card"' not in listed and 'class="runs"' in listed
+
+
+def test_reports_pages_past_the_first(client):
+    r = client.get("/reports?page=99")
+    assert r.status_code == 200 and "run-card" in r.text
+    assert client.get("/reports?page=nope").status_code == 200

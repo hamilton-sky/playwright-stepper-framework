@@ -290,9 +290,12 @@ def test_reports_page_buttons(env, ui):
     assert "Delete selected" in t and 'action="/reports/delete"' in t
     boxes = [b for b in re.findall(r'<input[^>]*type="checkbox"[^>]*>', t) if 'name="run"' in b]
     assert {re.search(r'value="([^"]+)"', b).group(1) for b in boxes} == {RUN_A, RUN_B}
+    # cards keep the select box; the per-run Delete button lives in the list view
+    lt = ui.get("/reports?view=list").text
     for rid in (RUN_A, RUN_B):
-        assert f'action="/runs/{rid}/delete"' in t
-        assert f'aria-label="Delete report {rid}"' in t
+        assert f'action="/runs/{rid}/delete"' not in t
+        assert f'action="/runs/{rid}/delete"' in lt
+        assert f'aria-label="Delete report {rid}"' in lt
 
 
 def test_run_page_buttons_sit_outside_the_screenshot_links(env, ui):
