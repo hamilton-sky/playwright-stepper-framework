@@ -8,3 +8,9 @@ What the run left for later: minor findings of passing reviews, the findings a l
 - 2. minor stepper/engine/reporter/run_lock.py `is_held`: the probe briefly takes the exclusive lock when the file is free. A `hold()` that lands in that window gets OSError, and the reporter then logs a warning and runs with no lock. The window is tiny and the run folder is brand new at that point, so this is unlikely. Worth a comment so ticket 06 does not probe a folder that is still being created. (no rule) (pair review)
 - 3. minor stepper/engine/reporter/run_lock.py `hold`: `open(path, "a+b")` follows a symlink at `run.lock`. The run folder is created by the same process just before, so exploitation is unrealistic, but `is_held` and `discard` both refuse symlinks and `hold` does not. Consider `os.open` with `O_NOFOLLOW` on POSIX. (no rule) (pair review)
 - 4. minor docs: neither docs/ui.md nor ARCHITECTURE.md mentions `run.lock`. It is a new file in every run folder that other readers of a run folder may see. Document it with ticket 06, which is where it becomes visible to users. (rule: docs/ui.md: no specific rule, just where run folders are described) (pair review)
+
+## 03-schedule-store (left for later)
+
+- 1. minor stepper/schedules/store.py (edit): hold_waiting retries any OSError and then raises TimeoutError, which edit reports as "held by another process" - reword or pre-check writability. (no rule) (pair review)
+- 2. minor stepper/schedules/store.py (_write_atomic): no directory fsync after os.replace. (no rule) (pair review)
+- 3. minor stepper/schedules/store.py (write_last): result dict not validated. (no rule) (pair review)
