@@ -1,7 +1,7 @@
 # Add the run queue: at most N runs at once, the rest wait, Stop ends one
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 03, 04
 Test first: yes
 Level: 3
@@ -113,3 +113,45 @@ prints 0 new
 floor guard: the diff weakens the bar instead of meeting it
 skip: stepper/tests/unit/test_ui_runs.py: @pytest.mark.skipif(os.name != "posix", reason="process groups")
 if a finding is intended, the ticket needs a line like: Floor: allow <category>
+
+## Review findings (round 2, pair review)
+
+Range reviewed: 0d3021a..ce85f70 (END is HEAD; no later commits). The Answer section was not read. Probed as a hostile caller (level 3): each name in submit(), max_parallel, max_queued, job_id in stop(), the child's output file, and the run folder files that read_run and find_run parse.
+
+QUALITY
+1. major stepper/ui/runs.py (_follow, called from tick): nothing guards find() or agent_api.read_run() in tick(), while _launch does guard start(). read_run reads files the child wrote, and _status calls summary.get(...) on whatever summary.json holds. A summary.json that is valid JSON but not an object (a list, say) raises AttributeError out of tick(). _follow runs first in tick(), so the exception repeats on every tick. The job never gets discarded or finished, no queued job ever starts, and the worker thread that ticket 08 adds dies or loops on the error. One malformed run folder stalls the whole queue - wrap the find/read_run work in try/except Exception inside _follow. On error, end that job as "incomplete", or "not_started" when no run was found, with the exception text as error, and still run _discard, so the queue goes on. Add a test with a read_run that raises. (rule: CLAUDE.md "Run Commands": a run's report is read back with `runs`/read_run, and one run's bad folder must not hide the others' status; otherwise no rule)
+2. minor stepper/ui/runs.py (submit): the guard uses agent_api._NAME.match with a `$` pattern, so "flow_a\n" passes (checked: True). It is then handed to start_run and find_run, which compare it as a label. start_run's flow lookup will most likely refuse it, but the queue's own boundary check is weaker than the ticket says - use _NAME.fullmatch(name). (no rule)
+3. minor stepper/ui/runs.py (tick/_launch/_follow): start() (a Popen plus a flow lookup) and the find/read_run directory scans all run while self._lock is held. submit, snapshot and active from request threads wait behind that disk work on every tick. Correct, but slow with many running jobs - do the slow calls outside the lock, as stop() does with the kill. (no rule)
+4. minor stepper/ui/runs.py (stop): a job whose process has already exited but has not yet been ticked is marked "stopped", and _kill_tree returns at once. A finished run is then reported as stopped, and the status read_run would have given is lost. Poll first, and leave the job to the next tick if it has ended. Also, run_id is looked up once right after the kill, so it is None when the child had not opened its folder - the page cannot link the partial report then. (rule: docs/statuses-and-exit-codes.md: a run's real status must not be replaced by a different one)
+5. minor stepper/ui/runs.py (_prune): it runs only in tick(), so finished jobs that stop() makes (queued jobs stopped, never ticked) can grow past 50 until the next tick. Bounded by max_queued, so harmless. (no rule)
+
+Checked and fine: the kill never runs under the lock; the POSIX path uses killpg(pid) on the child's own group with SIGKILL after 5 s; the taskkill calls carry `# nosec` with a reason; the child's output file is deleted on every end path; snapshot() hides the process and the output path; the job_id comes from secrets.token_hex(8); max_queued counts only queued jobs and nothing is queued on a failed submit; max_parallel is range-checked.
+
+STATUS: fail
+EVIDENCE: python3 -m pytest stepper/tests/unit/test_ui_runs.py -q printed "17 passed in 0.93s"; pyrepnix --no-color check printed "Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)"; python3 -c "agent_api._NAME.match('flow_a\n')" printed True
+REVIEW: FAIL
+
+SPEC
+- `python3 -m pytest stepper/tests/unit/test_ui_runs.py -q` passes, with the fakes showing 3 of 5 jobs start and the fourth starts after one ends, a refused start ends `not_started` with its error, and a process that ends with no run folder is `not_started` with the output tail: MET. It printed `17 passed in 0.94s`. The conductor's gate also ran the whole Test command at ce85f70 and passed.
+- `stop()` on a queued job never starts it; on a running job it kills a real `sleep` child started in its own session and marks it `stopped`; on an unknown id it answers False: MET. `test_stop_on_a_queued_job...`, `test_stop_on_an_unknown_id...` and `test_stop_on_a_running_job...` are among the 17 passed. The running-job test asserts the child is gone, the state is `stopped`, `run_id` is kept and the output file is deleted.
+- `submit(["../x"])` raises `ValueError` and queues nothing; 51 jobs with `max_queued=50` raises `QueueFull` and queues nothing; `max_parallel` 0 and 9 raise `ValueError`; a real `noop_smoke` ends `passed` with a `run_id`: MET. All of these are in the 17 passed (`test_a_malformed_name...`, `test_past_max_queued...`, `test_max_parallel_outside_one_to_eight...[0,9,-1]`, `test_a_real_noop_smoke...`). The queue-full test submits 40, then 11 more, which raises `QueueFull` with 40 left in the queue.
+- `pyrepnix check` exits 0 and prints `0 new`: MET (conductor). I also ran `pyrepnix --no-color check`. It printed `Result: healthy — 60 findings (0 new, 60 in baseline, 3 resolved)` and exited 0. The `import subprocess`, `taskkill` and test `sleep` lines carry `# nosec <id> - <reason>`.
+- scope: OK. I reviewed `0d3021a..ce85f70`, which is the newest commit touching the ticket, so no later commits were left out. The changed files are `stepper/ui/runs.py`, `stepper/tests/unit/test_ui_runs.py`, and the plan bookkeeping lines in `plans/stepper-ui/learnings.md` and `plans/stepper-ui/map.md`. No routes, stream or CLI flag were added, so nothing the ticket's `Not in this ticket` section rules out is touched.
+- test first: OK. Commit `5c7c938` ("07 failing test") came before the implementation, and the new test file fails without `stepper/ui/runs.py` because the import is missing.
+
+Behaviours I checked in the code against the ticket:
+- All state sits behind one lock, and the kill in `stop()` runs outside it.
+- `stop()` uses SIGTERM to the process group, then SIGKILL after 5 s on POSIX.
+- On Windows it uses `taskkill /t /f` with a `terminate()` fallback.
+- Only the five public fields are exposed.
+- At most 50 finished jobs are kept.
+- `max_queued` counts queued jobs only.
+- `not_started` carries the last 30 output lines.
+
+Acceptance tests: the failing ones I looked at are `test_interfaces.py` cases `test_post_runs_answers_400...`, `test_twenty_names...`, `test_post_runs_answers_429...` and `test_quit_stops_the_runs_then_exits`. They 404 on the `/runs` and `/quit` HTTP routes, and `test_state_dir...` / `test_read_state...` also fail. Those routes are ticket 08 and the state-file and CLI parts are ticket 09, so they are out of scope here. I found no failing test that covers `RunQueue` itself.
+
+I created no files, and `git status` shows a clean tree.
+
+STATUS: done
+EVIDENCE: `python3 -m pytest stepper/tests/unit/test_ui_runs.py -q` printed `17 passed in 0.94s`; `pyrepnix --no-color check` printed `Result: healthy — 60 findings (0 new, 60 in baseline, 3 resolved)` and exited 0.
+REVIEW: PASS
