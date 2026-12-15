@@ -232,3 +232,17 @@ Make the same change everywhere the tuple-list form appears in `test_interfaces.
 These test_interfaces edits fall outside ticket 08's Acceptance line. Ticket 07/08's interface tests still depend on them, so one tester edit should fix them all.
 
 If the tester wants to keep the spelling "a list of pairs", there is another way that also works on the pins. Pre-encode the body with `content=urllib.parse.urlencode(pairs)` and `headers={"content-type": "application/x-www-form-urlencoded", "Origin": S.ORIGIN}`. It sends the same bytes, but it is noisier and has to merge with the `POST` headers dict. I recommend the dict-of-list form.
+
+## Ask: po
+
+Re-run now: the Acceptance line gives 2 failed, 17 passed. The only failures are the test-side calls, and the tester has answered (`## Consulted (tester)`): the fix is a change to the acceptance calls, which a builder may not make. Ruling needed: TEST WRONG or CODE WRONG.
+
+Tests: `plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py::test_post_runs_queues_one_run_per_flow_and_redirects_to_live` (line 41) and `::test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass` (line 252). Both post `data=[("flow", "db_smoke"), ("flow", "noop_smoke")]`.
+
+Spec lines: spec.md 119 ("`POST /runs` with one or more `flow` fields queues one run per flow and redirects to ...") and spec.md 347 (`POST /runs` (form, `flow` repeated) | 303 to `/live`; 400 bad name; 429 queue full). Both ask for a repeated `flow` form field. Neither says the client must send it as a list of tuples.
+
+Evidence: the pinned client (starlette 1.7.0 TestClient over httpx2 2.13.1) raises `TypeError: sequence item 0: expected a bytes-like object, tuple found` in `httpx2/_models.py` `read()` before any app code runs. `data={"flow": ["a", "b"]}` sends the same bytes (`flow=a&flow=b`) and works; the app's own 17 tests use it, and the other 17 acceptance tests pass.
+
+Tester's answer: change the calls to the dict-of-list form `data={"flow": ["db_smoke", "noop_smoke"]}` at story 4 lines 41 and 252. The same tuple-list form also appears in `test_interfaces.py` (lines 126-127, 139, 150, 153), outside this ticket's Acceptance line. No app change and no pin change is needed. Alternative: pre-encode with `content=urllib.parse.urlencode(pairs)` plus the form content-type header.
+
+My view: TEST WRONG. The code follows the spec; a TEST WRONG ruling sends the fix to the tester. No code changed this round.
