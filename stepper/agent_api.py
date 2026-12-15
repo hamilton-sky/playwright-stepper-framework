@@ -664,9 +664,10 @@ def _tail(path: Path, lines: int) -> list[str]:
 
 def read_run(run_id: str, log_lines: int = 40, *, stepper_root: Path | None = None) -> dict:
     """
-    One run's report: summary, every step (status, error, output, screenshots),
-    the failed steps first in `failures`, the screenshots with their paths, the
-    end of run.log, and heal suggestions when the healer wrote any.
+    One run's report: summary, every step (status, error, output, screenshots,
+    healed_element), the failed steps first in `failures`, the screenshots with
+    their paths, the end of run.log, heal suggestions when the healer wrote any,
+    and `flow_snapshot`, the flow as it ran (None for older runs).
     """
     root = stepper_root or _STEPPER_ROOT
     run, err = _run_dir(run_id, root)
@@ -692,8 +693,13 @@ def read_run(run_id: str, log_lines: int = 40, *, stepper_root: Path | None = No
     log = run / "logs" / "run.log"
     heal = _load(run / "heal_suggestions.json")
     meta = _load(run / "metadata.json") or {}
+    flow = _load(run / "flow.json")
     return {
         **_run_row(run),
+        # The flow as this run ran it (variables filled in, includes expanded,
+        # secrets masked); None for a run from before runs saved it.
+        "flow_snapshot": flow if isinstance(flow, dict) and isinstance(flow.get("steps"), list)
+        else None,
         "failures": failures,
         "steps": [_compact_step(s) for s in steps],
         "screenshots": [{"name": x["name"], "step": x["step"]} for x in screenshots

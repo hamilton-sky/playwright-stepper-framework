@@ -550,6 +550,10 @@ def prepare_run(cfg: RunConfig, resolver=None) -> PreparedRun:
             test_reporter.discard()
         raise
 
+    # After every refusal above, so a refused run leaves no folder behind.
+    if test_reporter is not None and hasattr(test_reporter, "save_flow"):
+        test_reporter.save_flow(cfg.run_label, steps)
+
     return PreparedRun(
         cfg=cfg, steps=steps, settings=settings, resolver=resolver,
         reporter=reporter, test_reporter=test_reporter, registry=registry,

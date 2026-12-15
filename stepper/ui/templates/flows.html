@@ -22,7 +22,7 @@
     {% for f in group.flows %}
     <tr>
       <td class="check-col"><input type="checkbox" name="flow" value="{{ f.name }}" form="run-selected" aria-label="Select {{ f.name }}"{% if f.disabled %} disabled{% endif %}></td>
-      <th scope="row"><a class="mono" href="/reports?flow={{ f.name | urlencode }}">{{ f.name }}</a>{% if f.title %}<div class="sub">{{ f.title }}</div>{% endif %}</th>
+      <th scope="row"><a class="mono" href="/flows/{{ f.name | urlencode }}">{{ f.name }}</a>{% if f.title %}<div class="sub">{{ f.title }}</div>{% endif %}</th>
       <td>{% for d in f.domains or [] %}<span class="chip mono">{{ d }}</span> {% endfor %}</td>
       <td><span class="check check--{{ f.check.kind }}">{{ f.check.text }}</span></td>
       <td>{% if f.last_run %}{% set st = STATUSES.get(f.last_run.status, (f.last_run.status, "")) %}<a class="badge badge--{{ f.last_run.status }}" href="/runs/{{ f.last_run.run_id }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</a> <span class="subtle" title="{{ f.last_run.started_at | absolute }}">{{ f.last_run.started_at | ago }}</span>{% else %}<span class="subtle">Never run</span>{% endif %}</td>
