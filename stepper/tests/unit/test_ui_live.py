@@ -25,12 +25,14 @@ class FakeQueue:
         self.jobs = list(jobs or [])
         self._active = active
         self.submitted = []
+        self.options = []
         self.stopped = []
         self.ticks = 0
         self.shutdowns = 0
 
-    def submit(self, names):
+    def submit(self, names, options=None):
         self.submitted.append(list(names))
+        self.options.append(options)
         return []
 
     def live_snapshot(self):

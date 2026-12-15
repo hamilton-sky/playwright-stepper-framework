@@ -107,7 +107,8 @@ def write_last(env, sid, run_id=RUN_A, status="passed"):
 def test_sidebar_link_sits_between_reports_and_live(env, ui):
     text = ui.get("/schedules").text
     nav = re.search(r'<nav class="nav".*?</nav>', text, re.S).group(0)
-    assert re.findall(r'<a href="(/[a-z]+)"', nav) == ["/flows", "/reports", "/schedules", "/live"]
+    assert re.findall(r'<a href="(/[a-z]+)"', nav) == ["/flows", "/reports", "/schedules", "/live",
+                                                        "/settings"]
     link = re.search(r'<a href="/schedules".*?</a>', nav, re.S).group(0)
     assert 'aria-label="Schedules"' in link and 'aria-current="page"' in link
     assert '<span class="label">Schedules</span>' in link

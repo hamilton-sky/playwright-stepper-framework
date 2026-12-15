@@ -116,6 +116,52 @@ Two files in a run folder make this work:
   it (`STEPPER_RUN_TAG`). It is how the queue finds which folder belongs to
   which job.
 
+## Run settings
+
+How a flow runs from the UI is set in three layers; the later one wins, key
+by key:
+
+1. **Global** (the Settings page): defaults for every flow.
+2. **This flow**: a flow's own settings, saved from its Run settings dialog
+   with "Save as this flow's defaults". A flow with its own settings shows a
+   chip on the Flows page; the Settings page lists them all, each with Clear.
+3. **This run**: the Run settings dialog (the sliders button next to Run, or
+   "Run selected with settings…"). Every field starts on "Keep: <value>" and
+   says which layer that value comes from; only a field you change applies, to
+   this run only. For several flows, a field where they differ says "Per flow"
+   and each keeps its own unless you pick a value.
+
+Plain Run uses Global and This flow. The settings are:
+
+| Setting | Values | Built-in default |
+|---|---|---|
+| Browser | hidden (headless) / shown | hidden |
+| Viewport | Desktop 1280×800, presets, or any `WxH[@mobile]` | 1280×800 |
+| Healing | off, 1–3 attempts; use or ignore the heal cache | off, use cache |
+| Screenshots | every step / failures only (failed or healed steps) | every step |
+| Record video | off / on | off |
+| Slow motion | 0–5000 ms between browser actions | the site's own |
+| Variables | a JSON object of `{{name}}` values | none |
+
+"Failures only" keeps a screenshot a step takes itself (`screenshot`,
+`web_screenshot`) and the healer's annotated shots; only the automatic
+after-every-step picture is skipped for a passed step. A green run then has
+no picture on Live or on its Reports card.
+
+They are saved in `run_settings.json` in the project folder (written only by
+Stepper, under `run_settings.lock`). A file that cannot be read stops every UI
+run with the reason and offers Reset on the Settings page; it never falls back
+silently. The UI turns the merged settings into `stepper run` flags
+(`--show`, `--viewport`, `--heal`, `--no-heal-cache`, `--video`, `--slow-mo`,
+`--screenshots`, `--vars`), so the child never reads the file, and the run's
+`metadata.json` records what it ran with as `run_options` (shown on the Run
+page). Schedules use Global and This flow too, always with the browser hidden.
+`stepper run` and the MCP tools do not read the file: they take their own
+options, so CI and agents stay reproducible.
+
+Variables are plain text in the file, on the child's command line and in the
+report: no passwords or tokens. Logins belong in the project's `.env`.
+
 ## Live and Reports views
 
 **Live** shows queued and running runs; a finished run stays two minutes, then

@@ -33,11 +33,14 @@ class QueueFull(Exception):
 
 class _Job:
     __slots__ = ("job_id", "flow", "state", "run_id", "error", "tag", "process", "output_path",
-                 "ended_at", "started_wall", "ended_wall")
+                 "ended_at", "started_wall", "ended_wall", "options")
 
-    def __init__(self, flow: str):
+    def __init__(self, flow: str, options: dict | None = None):
         self.job_id = secrets.token_hex(8)
         self.flow = flow
+        #: start_run keyword arguments (run_settings.run_kwargs), fixed at
+        #: submit: what the user saw when they pressed Run is what runs.
+        self.options: dict = dict(options or {})
         self.state = "queued"
         self.run_id: str | None = None
         self.error: str | None = None
@@ -121,15 +124,21 @@ class RunQueue:
 
     # ── submit / stop ────────────────────────────────────────────────────────
 
-    def submit(self, names: list[str]) -> list[dict]:
+    def submit(self, names: list[str], options: dict | None = None) -> list[dict]:
+        """
+        Queue each flow. `options` maps a flow name to its start_run keyword
+        arguments (show, viewport, heal, ...); a flow it does not name runs
+        with start_run's defaults.
+        """
         for name in names:
             if not isinstance(name, str) or not agent_api._NAME.fullmatch(name):
                 raise ValueError(f"not a flow name: {name!r}")
+        options = options or {}
         with self._lock:
             queued = sum(1 for j in self._jobs if j.state == "queued")
             if queued + len(names) > self._max_queued:
                 raise QueueFull(f"{queued} runs already wait; at most {self._max_queued} may")
-            jobs = [_Job(name) for name in names]
+            jobs = [_Job(name, options.get(name)) for name in names]
             self._jobs.extend(jobs)
             return [j.row() for j in jobs]
 
@@ -179,7 +188,7 @@ class RunQueue:
 
     def _launch(self, job: _Job) -> None:
         try:
-            got = self._start(job.flow, stepper_root=self._root)
+            got = self._start(job.flow, stepper_root=self._root, **job.options)
         except Exception as exc:    # the job reports it; the queue goes on
             job.state, job.error = "not_started", f"the run could not be started: {exc}"
             return

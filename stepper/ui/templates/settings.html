@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_run_settings.html" import fields %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Settings</h1>
+<p class="lede">How flows run from this UI and from schedules. <code>stepper run</code> and the MCP tools take their own options.</p></div></header>
+{% if error %}<div class="callout callout--bad" role="alert"><div class="callout-main"><p class="errtext">{{ error }}</p>
+{% if file_error %}<form method="post" action="/settings/reset"><button class="btn btn--danger" type="submit">Reset to defaults</button></form>{% endif %}</div></div>{% endif %}
+{% if saved %}<p class="callout callout--ok" role="status">{{ saved }}</p>{% endif %}
+{% if f %}
+<section class="panel" aria-labelledby="global-h">
+  <h2 id="global-h">Global run defaults</h2>
+  <p class="subtle">Every flow uses these unless it has its own settings. Schedules use them too, but always with the browser hidden.</p>
+  <form method="post" action="/settings">
+    {{ fields(f, "global", viewports) }}
+    <div class="confirm-actions"><button class="btn btn--primary" type="submit">Save defaults</button></div>
+  </form>
+  <p class="subtle">Saved in <code>{{ path }}</code></p>
+</section>
+<section class="panel" aria-labelledby="flows-h">
+  <h2 id="flows-h">Flows with their own settings</h2>
+  {% if overrides %}
+  <ul class="rs-overrides">
+  {% for flow, items in overrides.items() %}
+    <li id="ovr-{{ flow }}"><a class="mono" href="/flows/{{ flow | urlencode }}">{{ flow }}</a>{% if flow in orphans %} <span class="chip">no such flow</span>{% endif %}
+      <span class="rs-chips">{% for it in items %}<span class="rs-src rs-src--flow">{{ it.key }}: {{ it.text }}</span> {% endfor %}</span>
+      <span class="rs-ovr-actions">{% if flow not in orphans %}<a class="btn btn--sm" href="/run-settings?flow={{ flow | urlencode }}">Edit</a>{% endif %}
+      <form class="inline-form" method="post" action="/settings/flows/{{ flow | urlencode }}/delete"><button class="btn btn--sm" type="submit" aria-label="Clear {{ flow }}'s own settings">Clear</button></form></span></li>
+  {% endfor %}
+  </ul>
+  {% else %}<p class="subtle">None yet. Open Run settings on a flow and press "Save as this flow's defaults".</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

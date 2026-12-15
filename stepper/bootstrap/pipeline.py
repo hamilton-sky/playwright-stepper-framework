@@ -125,6 +125,10 @@ class RunConfig:
     shadow: bool = False
     ci: bool = False
     ci_output: str | None = None
+    #: `run --screenshots`: "every" step, or only "failures" (failed or healed).
+    screenshots: str = "every"
+    #: `run --slow-mo MS`: overrides the site's slow_mo for this run; None keeps it.
+    slow_mo_ms: int | None = None
     #: Which domain opens this run's session. Every shipped site is a browser
     #: site; a non-web workflow names its own. See engine/domain.py.
     domain: str = "web"
@@ -526,6 +530,7 @@ def prepare_run(cfg: RunConfig, resolver=None) -> PreparedRun:
     reporter, test_reporter = build_reporters(
         cfg.run_label, settings.browser, cfg.headless, _stepper_root
     )
+    test_reporter.run_options = run_options(cfg, settings)
 
     # The report directory is made here (resolve_screenshots_dir), so a run
     # refused below must not leave an empty one behind for list_runs to show.
@@ -671,7 +676,7 @@ async def build_pipeline(prepared: PreparedRun, session, observers=None) -> Pipe
         # Every domain's hooks, keyed by domain. A step runs its own domain's
         # and no others, so the browser's screenshot hook never reaches a
         # session that is not a page.
-        hooks={name: get_domain(name).hooks(prepared.screenshots_dir)
+        hooks={name: _domain_hooks(name, prepared.screenshots_dir, cfg.screenshots)
                for name in domain_names()},
         conditions=(prepared.conditions
                     if prepared.conditions is not None
@@ -818,6 +823,8 @@ async def run(
     ci_output: str | None = None,
     observers=None,
     use_heal_cache: bool = True,
+    screenshots: str = "every",
+    slow_mo_ms: int | None = None,
 ):
     """
     Plan, assemble and execute one run — the whole pipeline end to end.
@@ -849,6 +856,8 @@ async def run(
         shadow=shadow,
         ci=ci,
         ci_output=ci_output,
+        screenshots=screenshots,
+        slow_mo_ms=slow_mo_ms,
     )
 
     # Plan and validate before anything expensive is opened.
@@ -869,6 +878,37 @@ async def run(
         serve_allure(_stepper_root)
 
     return results
+
+
+def _domain_hooks(name: str, screenshots_dir, screenshots: str) -> list:
+    """
+    One domain's hooks. The screenshot policy is passed only when it is not
+    the default, so a domain registered with the older one-argument hooks
+    function keeps working for every run that does not ask for it.
+    """
+    hooks = get_domain(name).hooks
+    if screenshots == "every":
+        return hooks(screenshots_dir)
+    return hooks(screenshots_dir, screenshots=screenshots)
+
+
+def run_options(cfg: RunConfig, settings) -> dict:
+    """
+    The settings this run took effect with, as the Run page shows them:
+    metadata.json's `run_options`. Viewport is what the session reads
+    (STEPPER_VIEWPORT, which `run --viewport` sets), "" when it is the default.
+    """
+    import os
+    return {
+        "show": not cfg.headless,
+        "viewport": os.environ.get("STEPPER_VIEWPORT", ""),
+        "heal": cfg.max_heal_attempts,
+        "heal_cache": cfg.use_heal_cache,
+        "video": cfg.record_video,
+        "slow_mo_ms": cfg.slow_mo_ms if cfg.slow_mo_ms is not None
+                      else getattr(settings, "slow_mo", 0),
+        "screenshots": cfg.screenshots,
+    }
 
 
 #: A run's report directory: <date>_<time>_<run label>_<run number>.
