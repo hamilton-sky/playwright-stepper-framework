@@ -2,8 +2,9 @@
 stepper — the automation engine.
 
 Everything the engine ships lives under this namespace: ``stepper.engine``,
-``stepper.sites``, ``stepper.bootstrap``, plus the ``stepper.main`` pipeline and
-the ``stepper.cli`` front end.
+``stepper.sites``, ``stepper.bootstrap`` (with the run pipeline in
+``stepper.bootstrap.pipeline``), the ``stepper.cli`` front end and the
+``stepper.main`` entry point.
 
 The page objects are deliberately *not* here. ``poms`` stays a top-level package
 because it is a peer of the engine, not a child of it: the dependency runs

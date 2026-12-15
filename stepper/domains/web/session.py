@@ -5,7 +5,6 @@ Importing this module registers the "web" domain. The domain contract itself
 (Domain, register_domain, get_domain, no_hooks, …) lives in
 ``stepper/engine/domain.py`` and is re-exported here, because this module was
 ``bootstrap/session.py`` and every domain used to import the contract from it.
-That old path is still this module, for one release.
 
 Until now main.run() opened the browser itself: start Playwright, launch a
 browser, build a context, build a page — all before a StepRunner existed to use

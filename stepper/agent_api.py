@@ -397,7 +397,7 @@ def _readiness(paths: list[Path]) -> dict[Path, dict]:
     {path: {"ready", "not_ready"}} — what `validate` marks `OK ?`: a valid flow
     whose domain this machine cannot open (no browser, no base URL, ...).
     """
-    from stepper import main as pipeline
+    from stepper.bootstrap import pipeline
 
     out: dict[Path, dict] = {}
     if not paths:

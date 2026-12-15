@@ -2,12 +2,16 @@
 download_models.py — Pre-cache all ML models used by the Stepper healer.
 
 Run once before using the framework offline or in CI:
-    python stepper/download_models.py
+    python scripts/download_models.py
+
+The models land in stepper/models/, where the semantic resolver looks first
+(stepper/engine/resolvers/strategies.py). That folder is a cache: gitignored,
+and both loaders fall back to the hub id when it is absent.
 """
 
 import pathlib
 
-MODELS_DIR = pathlib.Path(__file__).parent / "models"
+MODELS_DIR = pathlib.Path(__file__).resolve().parents[1] / "stepper" / "models"
 MODELS_DIR.mkdir(exist_ok=True)
 
 

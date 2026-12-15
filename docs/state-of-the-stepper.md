@@ -288,7 +288,8 @@ only as good as the app's accessibility tree): [mac-domain.md](mac-domain.md).
     shared/                    Locator, BasePage, driver, interfaces, config
     openlibrary/ saucedemo/ phptravels/ ti/ pathly/
   stepper/
-    main.py · cli.py           composition root — plan, preflight, open, run
+    main.py · cli.py           entry point and command line
+    bootstrap/pipeline.py      composition root — plan, preflight, open, run
     agent_api.py · mcp_server.py   the flow and run tools, and the same over MCP
     book/                      the manual agents read; mostly generated
     bootstrap/                 discovery, settings, infra, reporting

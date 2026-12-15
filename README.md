@@ -57,7 +57,7 @@ playwright install chromium
 #    Optional: pre-cache the ML models used by the semantic resolver and the
 #    healer. Both fall back to downloading on first use, so this is only needed
 #    to warm the cache ahead of time or to run offline.
-python stepper/download_models.py
+python scripts/download_models.py
 
 # 2. Verify the install — no browser, no network, no credentials
 pytest stepper/tests/unit/

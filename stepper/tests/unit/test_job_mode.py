@@ -155,7 +155,8 @@ def test_job_mode_leaves_mac_out_by_default():
     (["mcp", "--job", "--allow-domains", "web,webb"], "no domain 'webb'"),
 ])
 def test_the_cli_refuses_a_bad_allowlist(argv, words, capsys):
-    from stepper import cli, main as pipeline
+    from stepper import cli
+    from stepper.bootstrap import pipeline
     code = cli.run_cli(pipeline, argv)
     assert code != 0
     out = capsys.readouterr()

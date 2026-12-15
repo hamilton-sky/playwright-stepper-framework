@@ -144,7 +144,7 @@ async def test_the_ci_false_positive_cannot_recur():
 
 def test_the_heal_cache_is_on_by_default():
     """It is a real optimisation; the flag exists to opt out, not to opt in."""
-    from stepper.main import RunConfig
+    from stepper.bootstrap.pipeline import RunConfig
 
     assert RunConfig(task="x").use_heal_cache is True
 

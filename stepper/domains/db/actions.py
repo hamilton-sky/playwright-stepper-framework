@@ -244,7 +244,3 @@ class DbActions(PageModule):
     def register(cls, registry) -> None:
         cls.register_actions(registry, cls.DbExecuteAction(),
                              cls.DbQueryAction(), cls.DbAssertCountAction())
-
-
-#: Deprecated name, for one release: this was `stepper.sites.db.pages.db_page.DbPage`.
-DbPage = DbActions

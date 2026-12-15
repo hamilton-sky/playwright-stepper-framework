@@ -13,9 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from stepper import main
+from stepper.bootstrap import pipeline as main
 from stepper.engine.actions.factory import build_default_registry
-from stepper.main import RunConfig, resolve_screenshots_dir
+from stepper.bootstrap.pipeline import RunConfig, resolve_screenshots_dir
 
 
 # ── Construction ──────────────────────────────────────────────────────────────

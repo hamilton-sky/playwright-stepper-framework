@@ -236,7 +236,7 @@ def test_every_workflow_directory_is_covered(config):
 def test_no_model_weights_are_tracked():
     """
     An 87MB all-MiniLM-L6-v2/model.safetensors was committed once, which made
-    `git clone` cost 85MB of history for a file `stepper/download_models.py`
+    `git clone` cost 85MB of history for a file `scripts/download_models.py`
     fetches on demand. Both loaders fall back to the hub id when the directory
     is absent, so nothing under stepper/models/ needs to be in the repo.
     """

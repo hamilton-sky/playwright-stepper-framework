@@ -119,7 +119,7 @@ def test_a_tests_own_root_is_left_alone(home, tmp_path):
 
 
 def test_the_run_settings_place_saved_logins_in_the_project(home):
-    from stepper.main import RunConfig
+    from stepper.bootstrap.pipeline import RunConfig
     cfg = RunConfig(workflow_path=str(project.PACKAGE_ROOT / "sites/saucedemo/workflows/x.json"))
     assert cfg.artifact_path("storage_state.json") == \
         home / "artifacts" / "saucedemo" / "storage_state.json"

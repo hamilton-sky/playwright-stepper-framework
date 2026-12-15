@@ -18,8 +18,8 @@ from pathlib import Path
 
 import pytest
 
-from stepper import main
-from stepper.main import RunConfig
+from stepper.bootstrap import pipeline as main
+from stepper.bootstrap.pipeline import RunConfig
 
 REPO = Path(__file__).resolve().parents[3]
 

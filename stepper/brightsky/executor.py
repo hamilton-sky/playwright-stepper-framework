@@ -18,7 +18,7 @@ A passed report auto-verifies a version, so "passed" is decided here:
 
 - `EngineExecutor` runs a mapped workflow on a real StepRunner over a page it
   is given, launching nothing; `PipelineExecutor` runs it headless through
-  `stepper.main`'s pipeline. Both heal in the strict order with no heal cache,
+  `stepper.bootstrap.pipeline`'s pipeline. Both heal in the strict order with no heal cache,
   and both accept only a heal that changes the failed step's element: any
   other replacement (another action, a new URL, extra steps) is rejected, so
   a heal reply cannot take a run off the mapped pages.
@@ -347,7 +347,7 @@ class EngineExecutor:
 
 class PipelineExecutor:
     """
-    Runs mapped steps through `stepper.main`'s pipeline, in a real browser.
+    Runs mapped steps through `stepper.bootstrap.pipeline`'s pipeline, in a real browser.
 
     The steps are written to a temporary workflow file, removed afterwards.
     A DomainNotReadyError (no browser here) propagates before anything opens.
@@ -356,7 +356,7 @@ class PipelineExecutor:
     async def execute(self, mapped: MappedWorkflow, *,
                       headless: bool) -> list[ExecutedStep]:
         # Imported here so that importing this module launches and loads nothing.
-        from stepper import main as pipeline
+        from stepper.bootstrap import pipeline
         from stepper.bootstrap.discovery import SHARED, site_of
 
         with tempfile.TemporaryDirectory(prefix="brightsky-verify-") as tmp:
@@ -383,7 +383,7 @@ class PipelineExecutor:
                 pipeline.build_resolver(pipeline.build_settings(cfg).use_visual_ai))
             prepared = pipeline.prepare_run(cfg, resolver=resolver)
 
-            # The same order as `stepper.main.run()`: closing the sessions is
+            # The same order as `pipeline.run()`: closing the sessions is
             # what shuts the browser, so it happens even when the run raised.
             sessions = pipeline.build_session_set(prepared)
             try:

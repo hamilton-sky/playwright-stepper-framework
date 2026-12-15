@@ -94,10 +94,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: stepper/models
-          key: models-${{ hashFiles('stepper/download_models.py') }}
+          key: models-${{ hashFiles('scripts/download_models.py') }}
 
       - name: Download ML models
-        run: python stepper/download_models.py
+        run: python scripts/download_models.py
 
       # Reads the values from the job env rather than interpolating ${{ secrets.* }}
       # into the shell, so nothing secret is ever expanded into a command line.
