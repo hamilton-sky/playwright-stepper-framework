@@ -1,7 +1,7 @@
 # Build the run report page, the screenshot route and the lightbox
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 05
 Test first: yes
 Level: 3
@@ -187,3 +187,48 @@ Take option 1. Ticket 06 does not build `/live`, not even a stub: its "Not in th
 For the orchestrator: ticket 08's gate runs only the Story 4 file. Tell ticket 08's builder that `GET /live` must render the shared shell: `#theme-toggle`, `#sidebar-toggle` with `aria-expanded="true"`, `/static/app.css` and `/static/shell.js`. `test_every_page_has_the_theme_and_sidebar_toggles_and_assets` in the Story 2 file checks it. The conductor's acceptance run after every ticket resolves is the final gate, as ticket 12 says.
 
 Quoted spec.md line (Story 2): "every page has `<button id="theme-toggle">` and `<button id="sidebar-toggle" aria-expanded="true">` in the sidebar, and loads `/static/app.css` and `/static/shell.js`". The Goal line says: "`stepper ui` serves a local web page (Flows, Reports, Run report, Live run)". The code that must change is the Live page, and it belongs to ticket 08.
+
+## Review findings (round 2, acceptance tests)
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m pytest plans/stepper-ui/acceptance/test_story_2_browse_flows_and_reports.py -q`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+
+/home/claude/playwright-stepper-framework/plans/stepper-ui/acceptance/test_story_2_browse_flows_and_reports.py:173: AssertionError
+------------------------------ Captured log call -------------------------------
+INFO     stepper.main:main.py:247 Planned 6 steps
+INFO     stepper.main:main.py:247 Planned 8 steps
+INFO     stepper.main:main.py:247 Planned 16 steps
+INFO     stepper.main:main.py:247 Planned 3 steps
+INFO     stepper.main:main.py:247 Planned 1 steps
+INFO     stepper.main:main.py:247 Planned 4 steps
+INFO     stepper.main:main.py:247 Planned 2 steps
+INFO     stepper.main:main.py:247 Planned 5 steps
+INFO     stepper.main:main.py:247 Planned 8 steps
+INFO     stepper.main:main.py:247 Planned 7 steps
+INFO     stepper.main:main.py:247 Planned 2 steps
+INFO     stepper.main:main.py:247 Planned 8 steps
+INFO     stepper.main:main.py:247 Planned 7 steps
+INFO     stepper.main:main.py:247 Planned 6 steps
+INFO     stepper.main:main.py:247 Planned 3 steps
+INFO     stepper.main:main.py:247 Planned 8 steps
+INFO     stepper.main:main.py:247 Planned 10 steps
+INFO     stepper.main:main.py:247 Planned 7 steps
+INFO     stepper.main:main.py:247 Planned 10 steps
+INFO     stepper.main:main.py:247 Planned 6 steps
+INFO     stepper.main:main.py:247 Planned 6 steps
+INFO     stepper.main:main.py:247 Planned 9 steps
+INFO     stepper.main:main.py:247 Planned 5 steps
+INFO     stepper.main:main.py:247 Planned 1 steps
+INFO     stepper.main:main.py:247 Planned 1 steps
+INFO     stepper.main:main.py:247 Planned 1 steps
+INFO     stepper.main:main.py:247 Planned 2 steps
+INFO     stepper.main:main.py:247 Planned 2 steps
+INFO     stepper.main:main.py:247 Planned 1 steps
+INFO     stepper.main:main.py:247 Planned 1 steps
+INFO     stepper.main:main.py:247 Planned 1 steps
+INFO     httpx2:_client.py:1085 HTTP Request: GET http://127.0.0.1:8765/flows "HTTP/1.1 200 OK"
+INFO     httpx2:_client.py:1085 HTTP Request: GET http://127.0.0.1:8765/reports "HTTP/1.1 200 OK"
+INFO     httpx2:_client.py:1085 HTTP Request: GET http://127.0.0.1:8765/live "HTTP/1.1 404 Not Found"
+=========================== short test summary info ============================
+FAILED plans/stepper-ui/acceptance/test_story_2_browse_flows_and_reports.py::test_every_page_has_the_theme_and_sidebar_toggles_and_assets
+1 failed, 20 passed in 1.59s
