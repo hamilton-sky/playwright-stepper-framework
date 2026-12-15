@@ -1,0 +1,116 @@
+# Map: stepper-ui-schedules
+
+## Destination
+
+Flows run on their own at set times — daily, weekly on chosen days, or every N hours —
+started by the computer's own scheduler (a launchd LaunchAgent on macOS, a line in the
+user's crontab on Linux, a Task Scheduler task on Windows), which runs
+`python -m stepper schedule fire <id>` with `STEPPER_HOME` set, so they run with the UI
+closed and land in Reports like any run. Schedules live in the project's
+`schedules.json` and are managed from a new Schedules page in the UI and from
+`stepper schedule list|add|remove|pause|resume|run-now`. The UI, `stepper delete` and the
+agent API delete a run report, one screenshot, a flow the user saved, or a schedule, each
+after a confirmation, refusing a running run, a shipped flow, a flow a schedule uses, and
+any path outside the project's reports and flows.
+
+**The bar.** spec.md § Goal and the bar, run by ticket 10: with temp `HOME` and
+`STEPPER_HOME` and a fake `crontab` on `PATH`, `python3 -m stepper schedule add --flow
+db_smoke --daily 09:00` writes the schedules.json entry and a crontab line starting
+`0 9 * * *` (and, with `Darwin` patched in and a fake `launchctl`, the plist
+`~/Library/LaunchAgents/com.stepper.schedule.<id>.plist`); `schedule run-now
+<id>` makes a `reports/*_db_smoke_*` folder; `GET /schedules` lists the schedule and its
+next run; a confirmed `POST /reports/delete` removes the folder and it leaves `/reports`;
+`python3 -m pytest stepper/tests/unit/ -q` (with the commands.md deselect) and
+`python3 -m pytest plans/stepper-ui-schedules/acceptance -q` pass; `pyrepnix check`
+prints `0 new`.
+
+## How to work this
+
+- See what is ready: `python3 scripts/flow-status.py stepper-ui-schedules`. Take the lowest numbered READY ticket.
+- Claim: set `Status: claimed` in the ticket and save before starting.
+- Resolve: write the result under `## Answer`, set `Status: resolved`, then add one line to
+  Decisions so far below.
+- See the graph: `python3 scripts/flow-status.py stepper-ui-schedules --mermaid` (coloured by status, drawn on demand).
+- Commands live in `commands.md` (frozen). Lessons live in `learnings.md` (append only).
+- Status lives only in the ticket files. This map never repeats it.
+
+## Decisions so far
+
+The user's decisions (brief, Decided, 2026-12-15):
+
+- "Every N hours" takes only 1, 2, 3, 4, 6, 8, 12 (the divisors of 24). Recorded in
+  ticket 01, resolved in the plan; spec.md § Decisions carries it.
+- MCP tools for schedules and deletes come in a later round, not this plan.
+
+Planning facts from outside the repository, with their sources:
+
+- launchd `StartCalendarInterval` takes a dict or an array of dicts (Minute, Hour,
+  Weekday; 0 and 7 are Sunday; a missing key is a wildcard). Unlike cron, launchd starts
+  a job missed while the computer slept when it wakes, coalescing missed intervals into
+  one. `EnvironmentVariables`, `ProgramArguments`, `StandardOutPath`,
+  `StandardErrorPath`, `WorkingDirectory` are plist keys. docs:
+  https://opensource.apple.com/source/launchd/launchd-258.1/launchd/src/launchd.plist.5.auto.html
+  (an older launchd; current behaviour unverified on a real Mac).
+- `launchctl load`/`unload` are listed under "LEGACY SUBCOMMANDS" with "Recommended
+  alternative subcommands: bootstrap | bootout | enable | disable"; `gui/<uid>` targets
+  the user's login domain. docs: https://keith.github.io/xcode-man-pages/launchctl.1.html
+  and https://opensource.apple.com/source/launchd/launchd-442.21/man/launchctl.1.auto.html
+- crontab: fields minute hour day-of-month month day-of-week; day-of-week 0–7 with 0 and
+  7 Sunday, names like `mon` accepted; a step `*/N` is evaluated within its own field, so
+  `0 */5 * * *` is not every 5 hours across midnight; `%` in a command must be escaped as
+  `\%`. docs: https://man7.org/linux/man-pages/man5/crontab.5.html
+- `crontab -l` writes the user's table to stdout; with no file operand `crontab` reads the
+  new table from stdin; exit status 0 on success, >0 on error. docs:
+  https://man7.org/linux/man-pages/man1/crontab.1p.html
+- With no table, `crontab -l` prints `no crontab for <user>` on stderr and exits with
+  its error status (cronie's `list_cmd`: `fprintf(stderr, "no crontab for %s\n",
+  User); exit(ERROR_EXIT);` when the spool file is `ENOENT`; any other open error goes
+  through `perror`). docs:
+  https://github.com/cronie-crond/cronie/blob/master/src/crontab.c (read 2026-12-15).
+  Other cron implementations were not checked; one that words it differently makes
+  ticket 04 refuse with a `JobError` and write nothing, the safe side.
+- `schtasks /create /XML <file> /tn <name>` registers a task from an XML definition;
+  `CalendarTrigger` with `ScheduleByDay`, `ScheduleByWeek`/`DaysOfWeek` and a
+  `StartBoundary`. docs:
+  https://learn.microsoft.com/en-us/Windows/Win32/taskschd/weekly-trigger-example--xml-
+- `schtasks /delete /tn <taskname> [/f]` deletes a task; `/f` "suppresses the
+  confirmation message". docs:
+  https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/schtasks-delete
+- A trigger's `Repetition` element holds `Interval` ("the amount of time between each
+  restart of the task", `PT1M` to `P31D`, e.g. `PT1H`) and `Duration` ("how long the
+  pattern is repeated"); the docs' example of a 1-minute interval over 4 minutes launches
+  five times, the last at the end of the duration, so `PT<N>H` over `PT<24-N>H` gives
+  exactly 24/N runs a day. docs:
+  https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-repetition-triggerbasetype-element,
+  https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-interval-repetitiontype-element,
+  https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-duration-repetitiontype-element
+- `msvcrt.locking(fd, mode, nbytes)` locks `nbytes` from the file's current position;
+  with `LK_NBLCK`, "If the bytes cannot be locked, OSError is raised" (no retry, unlike
+  `LK_LOCK`, which retries for 10 seconds); `LK_UNLCK` unlocks. So ticket 02 seeks to 0
+  and locks 1 byte. docs: https://docs.python.org/3.13/library/msvcrt.html
+- `schtasks /Create`: `/TR` is limited to 262 characters; `/TN` to 238; `/F` replaces an
+  existing task; HOURLY `/MO` 1–23. docs:
+  https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/schtasks-create
+- `StartWhenAvailable` (task settings): the Task Scheduler can start the task any time
+  after its scheduled time has passed; default false; queued with a delay (default 10
+  minutes). docs:
+  https://learn.microsoft.com/en-US/windows/win32/taskschd/tasksettings-startwhenavailable
+- Unverified, carried as a risk: whether `schtasks /XML` needs a UTF-16 file. The builder
+  writes UTF-16 with a BOM and an `encoding="UTF-16"` declaration.
+
+Facts from the code that the plan rests on (checked while planning):
+
+- `LocalOnly` wraps the whole Starlette app (`create_app` passes it in `middleware=`), so
+  every new route gets the Host, cookie and Origin checks.
+- `discovery.Component.in_project` tells a project flow from a shipped one; a project
+  flow's component has `base == "stepper_project"`.
+- `agent_api._run_dir` already refuses a run id that is not a run folder name; deletes
+  build on it. `agent_api._run_command` holds the child environment logic (STEPPER_HOME,
+  PYTHONPATH for a checkout) the OS job command needs too.
+- A run's video is written to `reports/<run>/videos/` when the browser context closes,
+  after `finish_suite`, so the run lock is released only after `sessions.close_all()`.
+
+## Open questions
+
+None. Both earlier questions (the "every N hours" values and MCP) were answered by the
+user in the brief.
