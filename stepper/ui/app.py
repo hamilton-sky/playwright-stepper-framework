@@ -48,7 +48,7 @@ _STATE_LABELS = {
 _STATUSES = {
     "passed": ("Passed", "\u2713"), "failed": ("Failed", "\u2715"),
     "healed": ("Healed", "\u21bb"), "incomplete": ("Incomplete", "\u25d0"),
-    "skipped": ("Skipped", "\u2192"),
+    "skipped": ("Skipped", "\u2192"), "notrun": ("Not run", "\u2013"),
 }
 _FILTERS = ("passed", "failed", "healed", "incomplete")
 
@@ -133,6 +133,88 @@ def _flow_view(answer):
             disabled = ""
         groups.setdefault(f["component"], []).append({**f, "check": check, "disabled": disabled})
     return [{"name": k, "flows": v} for k, v in sorted(groups.items())]
+
+
+def _shown_path(path: str) -> str:
+    """A flow's path as the page shows it: relative to the checkout or project when inside one."""
+    from stepper.bootstrap.project import NoProject, find_project
+
+    bases = [HERE.parent.parent]            # the checkout the shipped flows live in
+    try:
+        home = find_project()
+        if home:
+            bases.insert(0, Path(home))
+    except (NoProject, OSError, TypeError):
+        pass
+    for base in bases:
+        try:
+            return str(Path(path).resolve().relative_to(Path(base).resolve()))
+        except (ValueError, OSError, TypeError):
+            continue
+    return path
+
+
+def _run_flow_view(run, root):
+    """
+    What the run page needs to tie steps, screenshots and the flow together:
+    (flow, steps, flow_html, snapshot).
+
+    `steps` is every recorded row with its `step_json` (the step as it ran) and
+    `shots`, plus a "notrun" row for each step the run never reached. Row N is
+    flow step N: the reporter records one row per top-level step. `flow` is the
+    saved snapshot, or for an older run the flow file as it is now
+    (`snapshot` False), or None.
+    """
+    from markupsafe import Markup
+
+    from stepper import agent_api
+    from stepper.ui.jsonview import code_html, json_lines
+
+    flow, snapshot = run.get("flow_snapshot"), True
+    if flow is None:
+        snapshot = False
+        got = agent_api.read_flow(run["flow"], stepper_root=root)
+        flow = got.get("flow") if isinstance(got.get("flow"), dict) else None
+    planned = flow.get("steps") if flow and isinstance(flow.get("steps"), list) else []
+    shots = {}
+    for x in run["screenshots"]:
+        if x.get("step"):
+            shots.setdefault(x["step"], []).append(x["name"])
+    steps = []
+    for s in run["steps"]:
+        n = s.get("num")
+        sj = planned[n - 1] if snapshot and isinstance(n, int) and 0 < n <= len(planned) else None
+        steps.append({**s, "step_json": sj, "shots": shots.get(n, [])})
+    if snapshot and run.get("status") in ("failed", "incomplete"):
+        for n in range(len(run["steps"]) + 1, len(planned) + 1):
+            sj = planned[n - 1] if isinstance(planned[n - 1], dict) else {}
+            steps.append({"num": n, "status": "notrun", "action": sj.get("action", ""),
+                          "description": sj.get("description", ""), "step_json": sj,
+                          "shots": []})
+    for s in steps:
+        if s["step_json"] is not None:
+            s["step_html"] = code_html(json_lines(s["step_json"]), small=True,
+                                       label=f"Step {s['num']} as it ran")
+        if s.get("output") not in (None, "", [], {}):
+            s["output_html"] = code_html(json_lines(s["output"]), small=True,
+                                         label=f"Output of step {s['num']}")
+    if not flow:
+        return None, steps, None, snapshot
+    status = {s["num"]: s["status"] for s in steps}
+
+    def tag(n):
+        st = status.get(n, "notrun")
+        word, mark = _STATUSES.get(st, ("Not run", "\u2013"))
+        if not snapshot:
+            return Markup('<span class="step-tag">step %d</span>') % n
+        return (Markup('<a class="step-tag step-tag--%s" href="#step-%d" data-open-step="%d" '
+                       'aria-label="Step %d, %s, open its row">step %d <span aria-hidden="true">'
+                       '%s</span></a>') % (st, n, n, n, word, n, mark))
+
+    lines = json_lines(flow, steps_at=True)
+    html = code_html(lines, label=f"Flow JSON of {run['flow']}" + (" as it ran" if snapshot else ""),
+                     anchor_prefix="flow-step-", tag=tag)
+    return flow, steps, {"html": html, "lines": len(lines)}, snapshot
 
 
 def _schedule_view(row):
@@ -358,8 +440,38 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         shot = next((n for n in (first or {}).get("screenshots", []) if n in listed), None)
         done = run["passed"] + run["failed"]
         rate = round(100 * run["passed"] / done) if done else None
+        flow, steps, flow_html, snapshot = _run_flow_view(run, request.app.state.stepper_root)
         return _page(request, "run.html", "reports", run=run, first=first, fail_shot=shot,
-                     rate=rate)
+                     rate=rate, steps=steps, flow=flow, flow_html=flow_html, snapshot=snapshot,
+                     shot_count=sum(1 for x in run["screenshots"]))
+
+    def flow_page(request):
+        from markupsafe import Markup
+
+        from stepper import agent_api
+        from stepper.ui.jsonview import code_html, json_lines
+
+        root = request.app.state.stepper_root
+        name = request.path_params["name"]
+        got = agent_api.read_flow(name, stepper_root=root)
+        if "error" in got or not isinstance(got.get("flow"), dict):
+            return error_page(request, 404)
+        row = next((f for g in _flow_view(agent_api.list_flows(stepper_root=root))
+                    for f in g["flows"] if f["name"] == name), {})
+        flow = got["flow"]
+        steps = flow.get("steps") if isinstance(flow.get("steps"), list) else []
+
+        def tag(n):
+            return Markup('<a class="step-tag" href="#flow-step-%d" aria-label="Link to step %d">'
+                          'step %d</a>') % (n, n, n)
+
+        lines = json_lines(flow, steps_at=True)
+        return _page(request, "flow.html", "flows", flow_name=name, flow=flow, row=row,
+                     steps=[s if isinstance(s, dict) else {} for s in steps],
+                     path=_shown_path(got.get("path", "")), line_count=len(lines),
+                     recent=got.get("recent_runs") or [],
+                     code=code_html(lines, label=f"{name}.json", anchor_prefix="flow-step-",
+                                    tag=tag))
 
     def screenshot_file(request):
         from stepper import agent_api
@@ -774,6 +886,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/runs/{run_id}/screenshots/{name}/delete", delete_screenshot_route,
                   methods=["POST"]),
             Route("/flows/{name}/delete", delete_flow_route, methods=["POST"]),
+            Route("/flows/{name}", flow_page, methods=["GET"]),
             Route("/runs/{run_id}/screenshots/{name}", screenshot_file, methods=["GET"]),
             Route("/quit", quit_server, methods=["POST"]),
             Route("/api/health", health, methods=["GET"]),

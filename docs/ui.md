@@ -159,6 +159,32 @@ schedule is and how the computer starts it: [schedules.md](schedules.md).
 An id that is not a schedule is a 404. A form the schedule store refuses
 (a bad time, an unknown flow) is shown again with the reason, as a 400.
 
+## Flow JSON and step detail
+
+A flow's name on the Flows page opens `/flows/<name>`: the flow file as JSON,
+read-only, with a step outline beside it, Fold steps and Copy. `#flow-step-N`
+links to one step.
+
+On a run's page each step row opens in place (`#step-N` links to it). An open
+row shows the result, the error or the healed selector (was and now), the
+output, the step's JSON as it ran and its screenshots; the same screenshots
+glow in the rail beside the steps, and hovering either one points at the other.
+The Flow JSON tab shows the whole flow as it ran, each step tagged with its
+status. Steps a failed run never reached are listed as Not run.
+
+The flow as it ran comes from `reports/<run>/flow.json`, which every run now
+writes: `--vars` and `{{variables}}` filled in, `include` steps expanded, so
+row N is step N. A run from before shows the flow file as it is now, with a
+note. `results.json` rows also carry `healed_element` when a step healed.
+
+**Secrets.** A string under a key like `password`, `token`, `api_key`,
+`cookie` or `secret`, or an `input_value` on a step that mentions a password,
+is masked (`stepper/engine/reporter/redact.py`). In `flow.json` it is masked on
+disk, so a run's page has nothing to reveal. On the Flow page the file is
+yours anyway: the value shows as dots with a Show button, and Copy keeps it
+masked until shown. A bare `{{variable}}` is never masked. The mask is for
+shared screens and screenshots, not access control.
+
 ## Deleting
 
 Reports, screenshots, saved flows and schedules each have a Delete button.

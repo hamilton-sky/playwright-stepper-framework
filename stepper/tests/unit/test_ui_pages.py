@@ -106,7 +106,7 @@ def test_flows_has_a_run_form_and_checkboxes(client):
     assert 'action="/runs"' in text
     assert 'name="flow"' in text
     assert "Run selected" in text
-    assert "/reports?flow=db_smoke" in text
+    assert "/flows/db_smoke" in text
 
 
 @pytest.mark.parametrize("path", PAGES)

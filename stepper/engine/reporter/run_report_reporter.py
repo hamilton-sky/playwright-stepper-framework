@@ -41,7 +41,37 @@ def step_row(num: int, r: StepResult) -> dict:
         "skip_reason": r.skip_reason if r.status == "skipped" else "",
         "output": r.output or None,
         **({"heal_attempts": r.heal_attempts} if r.heal_attempts > 0 else {}),
+        **({"healed_element": _healed(r.healed_element)} if r.healed_element else {}),
     }
+
+
+def _healed(he: dict) -> dict:
+    """The selector the step named and the one that worked, without the bookkeeping."""
+    return {k: he[k] for k in ("original", "healed", "tier") if he.get(k) not in (None, "")}
+
+
+def step_snapshot(step) -> dict:
+    """
+    One planned step as JSON: the fields it sets, in StepConfig order.
+
+    Fields left at their default are dropped, so the snapshot reads like the
+    flow file it came from, with variables filled in and includes expanded.
+    """
+    import dataclasses
+
+    out = {}
+    for f in dataclasses.fields(step):
+        v = getattr(step, f.name)
+        if f.default is not dataclasses.MISSING:
+            default = f.default
+        elif f.default_factory is not dataclasses.MISSING:
+            default = f.default_factory()
+        else:
+            out[f.name] = v
+            continue
+        if v != default:
+            out[f.name] = v
+    return out
 
 
 class RunReportReporter(ReporterStrategy):
@@ -106,6 +136,29 @@ class RunReportReporter(ReporterStrategy):
                 except OSError as exc:
                     logger.warning("could not write launch.json: %s", exc)
         return self.manager.current_test_dir
+
+    def save_flow(self, name: str, steps) -> None:
+        """
+        Write the flow as this run will run it to flow.json, secrets masked.
+
+        The file on disk is not enough to explain a run afterwards: `--vars`
+        and `{{variables}}` were filled in, `include` steps were expanded (so
+        step N of the run need not be steps[N-1] of the file), and the file may
+        have changed or gone since. A failure here is logged, never raised: a
+        run is not refused for want of its own record.
+        """
+        from stepper.engine.reporter.redact import masked
+
+        run_dir = self.manager.current_test_dir
+        if run_dir is None:
+            return
+        try:
+            data = masked({"name": name, "steps": [step_snapshot(s) for s in steps]})
+            (run_dir / "flow.json").write_text(
+                json.dumps(data, indent=2, ensure_ascii=False, default=str) + "\n",
+                encoding="utf-8")
+        except (OSError, TypeError, ValueError) as exc:
+            logger.warning("could not write flow.json: %s", exc)
 
     def release(self) -> None:
         """Free the run folder's lock. Safe to call twice."""

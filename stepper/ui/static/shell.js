@@ -1,6 +1,9 @@
 (function () {
   "use strict";
   var root = document.documentElement;
+  // Scripts run: pages can start in their scripted state (closed step rows,
+  // tabs) with no flash. Without script they show everything, open.
+  root.classList.add("js");
   var THEME = "stepper.theme";
   var SIDEBAR = "stepper.sidebar";
   var FOCUS = "stepper.focus";
