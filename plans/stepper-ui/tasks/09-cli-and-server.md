@@ -1,7 +1,7 @@
 # Add `stepper ui`: serve on 127.0.0.1, state file, --open, --stop and Quit
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 08
 Test first: yes
 Level: 3
@@ -128,3 +128,11 @@ prints 0 new
 **For later tickets**
 - Ticket 10: replace the two stub lines at the top of `cmd_ui` in `stepper/cli.py`.
 - Acceptance tests that start `python -m stepper` set `HOME` to a temp folder, so on a host where Jinja2 and uvicorn live in the user site (`/root/.local` here) the child cannot import them; export `PYTHONUSERBASE=/root/.local` to run them.
+
+## Review findings (round 1, floor guard)
+
+floor guard: the diff weakens the bar instead of meeting it
+skip: stepper/tests/unit/test_ui_server.py: pytest.importorskip("starlette")
+skip: stepper/tests/unit/test_ui_server.py: pytest.importorskip("uvicorn")
+skip: stepper/tests/unit/test_ui_server.py: @pytest.mark.skipif(os.name != "posix", reason="file modes are POSIX")
+if a finding is intended, the ticket needs a line like: Floor: allow <category>
