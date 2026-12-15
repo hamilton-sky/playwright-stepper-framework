@@ -99,6 +99,17 @@ def test_code_redeems_to_a_cookie_once(bare, client, secret):
     assert "set-cookie" not in again.headers
 
 
+def test_spent_code_is_403_even_with_a_valid_cookie(bare, client):
+    url = client.post("/api/open-code", headers={"Origin": ORIGIN}).json()["url"]
+    code = url.split("code=")[1]
+    assert bare.get(f"/?code={code}").status_code == 303  # bare now keeps the cookie
+    again = bare.get(f"/?code={code}")
+    assert again.status_code == 403
+    assert "set-cookie" not in again.headers
+    assert bare.get("/api/health").status_code == 200
+    assert bare.get("/").status_code == 200
+
+
 def test_unknown_code_is_403(bare):
     assert bare.get(f"/?code={secrets.token_urlsafe(16)}").status_code == 403
 
