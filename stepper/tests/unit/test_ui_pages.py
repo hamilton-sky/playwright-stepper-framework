@@ -346,3 +346,17 @@ def test_flow_rows_say_why_a_run_is_unavailable(client, monkeypatch):
     assert len(set(re.findall(r'id="(why-[^"]+)"', text))) == 3
     assert text.count(" disabled>") == 3
     assert 'aria-label="Select ok_flow">' in text
+
+
+def test_the_logo_is_the_sidebar_toggle_with_a_tooltip(client):
+    text = client.get("/flows").text
+    toggles = re.findall(r'<button[^>]*id="sidebar-toggle"[^>]*>.*?</button>', text, re.S)
+    assert len(toggles) == 1
+    logo = toggles[0]
+    assert 'class="brand"' in logo and "/static/icon.svg" in logo
+    assert 'title="Collapse sidebar"' in logo
+    assert 'data-tip-open="Collapse sidebar"' in logo and 'data-tip-closed="Expand sidebar"' in logo
+    # The old Collapse button at the bottom is gone, and the logo no longer links to Flows.
+    assert '<a class="brand"' not in text and "i-collapse" not in text
+    js = client.get("/static/shell.js").text
+    assert "data-tip-closed" in js and '"title"' in js

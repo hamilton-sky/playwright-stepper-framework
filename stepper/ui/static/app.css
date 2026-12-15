@@ -121,6 +121,9 @@ code, .mono { font-family: var(--font-mono); font-size: 13px; }
 }
 .sidebar a { color: var(--sidebar-text); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 20px; font-weight: 700; font-size: 16px; color: #FFFFFF !important; }
+/* The logo is the sidebar toggle: a button that looks like the brand. */
+button.brand { width: 100%; margin: 0 0 16px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
+button.brand:hover { background: var(--sidebar-active); }
 .nav { display: flex; flex-direction: column; gap: 4px; }
 .nav a {
   display: flex; align-items: center; gap: 10px; min-height: 44px;
@@ -236,6 +239,7 @@ code, .mono { font-family: var(--font-mono); font-size: 13px; }
   .app { flex-direction: column; }
   .sidebar { position: static; width: 100%; height: auto; flex-basis: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 8px 12px; }
   .brand { padding: 0 8px; }
+  button.brand { width: auto; margin: 0; }
   .nav { flex-direction: row; }
   .sidebar-foot { margin-top: 0; margin-left: auto; flex-direction: row; align-items: center; padding-top: 0; }
   .server { display: none; }

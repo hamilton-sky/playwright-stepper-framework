@@ -39,6 +39,9 @@
       var sync = function () {
         var collapsed = root.classList.contains("sidebar-collapsed");
         sidebarButton.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        // The tooltip says what a click does next; the accessible name stays "Sidebar".
+        var tip = sidebarButton.getAttribute(collapsed ? "data-tip-closed" : "data-tip-open");
+        if (tip) { sidebarButton.setAttribute("title", tip); }
       };
       sync();
       sidebarButton.addEventListener("click", function () {
