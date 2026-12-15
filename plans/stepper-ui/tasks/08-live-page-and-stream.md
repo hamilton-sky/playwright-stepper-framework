@@ -177,3 +177,23 @@ FAILED plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them
 ## Attempt note (round 2)
 
 Reproduced: the two acceptance failures (`test_post_runs_queues_one_run_per_flow_and_redirects_to_live`, `test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass`) both call `client.post("/runs", data=[("flow", ...), ("flow", ...)])`. On this host (starlette 1.7.0 TestClient over httpx2 2.13.1) any handler that reads the request body fails when `data` is a list of tuples: a minimal Starlette app with `await request.body()` raises `TypeError: sequence item 0: expected a bytes-like object, tuple found` in `httpx2/_models.py` `read()`, before any app code sees a byte. `data={"flow": [...]}` works. The app cannot receive the flows through that client, so no change under `stepper/ui/` can make these two tests pass; the other 17 acceptance tests in the mapped set pass, and `test_ui_live.py` passes (17). The acceptance files cannot be changed by a builder. No code changed this round. A human decides: fix or pin the httpx2/starlette test-client pair, or let the tester change those two calls to `data={"flow": [...]}`.
+
+## Ask: tester
+
+Two acceptance tests cannot run on the pinned client, whatever the app does:
+`test_story_4_run_several_flows_and_watch_them_live.py::test_post_runs_queues_one_run_per_flow_and_redirects_to_live` (line 41) and
+`::test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass` (line 252) post
+`data=[("flow", "db_smoke"), ("flow", "noop_smoke")]`. The same form appears in
+`test_interfaces.py` lines 139 and 153 (not in this ticket's Acceptance line).
+
+Repro, no app code involved (starlette 1.7.0 TestClient over httpx2 2.13.1, the pins in commands.md Setup):
+
+    app = Starlette(routes=[Route("/", h, methods=["POST"])])   # h awaits request.body()
+    TestClient(app).post("/", data={"flow": ["a", "b"]})            # works: body "flow=a&flow=b"
+    TestClient(app).post("/", data=[("flow","a"),("flow","b")])     # TypeError: sequence item 0: expected a bytes-like object, tuple found
+
+The TypeError is raised in `httpx2/_models.py` `read()` before the app sees a byte. spec.md asks for a repeated
+`flow` form field, which `data={"flow": [...]}` sends identically on the wire (`flow=a&flow=b`), and the app's
+own 17 tests use that form. Question: change those calls (and the two in test_interfaces.py) to
+`data={"flow": ["db_smoke", "noop_smoke"]}`, or give another way the pinned client can send a repeated field.
+Dependency pins are outside this ticket. Everything else in the Acceptance line passes (16 of 18 in the story 4 file; the story 2 toggle test passes).
