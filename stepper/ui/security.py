@@ -18,7 +18,11 @@ SECURITY_HEADERS = {
         "script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     ),
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    # same-origin, not no-referrer: under no-referrer a browser sends
+    # `Origin: null` on every form POST, and the origin check below then
+    # refuses each Run, Stop and Quit. same-origin still sends nothing to
+    # another site.
+    "Referrer-Policy": "same-origin",
 }
 
 log = logging.getLogger("stepper.ui.security")
