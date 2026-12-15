@@ -10,6 +10,7 @@
       <span class="chip" title="{{ run.started_at | absolute }}">{{ run.started_at | absolute }}</span>
       <span class="chip">{{ run.duration_ms | duration }}</span>
       {% if run.browser and run.browser.browser %}<span class="chip">{{ run.browser.browser }}{% if run.browser.headless %} &middot; headless{% endif %}</span>{% endif %}
+      {% if options_line %}<span class="chip" title="The run settings this run used">{{ options_line }}</span>{% endif %}
     </div>
   </div>
   <div class="head-actions">

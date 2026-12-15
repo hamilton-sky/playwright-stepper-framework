@@ -788,3 +788,43 @@ a.tile .tile-more { margin-top: auto; font-size: 12px; color: var(--link); }
    so "Latest screenshot" / "Live log" sat in ~20 px of extra space. */
 h3 { margin: 0; }
 .panel h3 { font-size: 15px; }
+
+/* ── Run settings (dialog, /run-settings, /settings) ───────────────────────── */
+.rs-src { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 999px; white-space: nowrap; text-decoration: none; background: var(--chip); color: var(--text-2); }
+.rs-src--flow { background: var(--healed-bg); color: var(--healed-fg); }
+.rs-src--run { background: var(--warn-bg); color: var(--warn-fg); }
+.rs-src--mixed { background: transparent; border: 1px solid var(--border); }
+a.rs-src:hover { text-decoration: underline; }
+.rs-legend { color: var(--text-2); font-size: 13px; margin: 0; }
+.rs-fields { display: flex; flex-direction: column; gap: 10px; }
+.rs-row { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; align-items: center; }
+.rs-row--wide { align-items: start; }
+.rs-label { font-weight: 600; }
+.rs-row--wide .rs-label { padding-top: 6px; }
+.rs-control { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.rs-control .input { max-width: 100%; }
+.rs-control select.input { min-width: 220px; }
+.rs-custom { width: 230px; }
+.rs-num { width: 110px; }
+.rs-control textarea.input { width: 100%; min-height: 64px; }
+.rs-control .subtle { margin: 0; }
+.rs-vars { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; width: 100%; }
+.rs-actions { margin-top: 6px; }
+.rs-overrides { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rs-overrides li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.rs-overrides li:first-child { border-top: 0; }
+.rs-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; flex: 1 1 240px; }
+.rs-ovr-actions { display: inline-flex; gap: 6px; }
+.callout--ok { background: var(--passed-bg, var(--chip)); color: var(--passed-fg, inherit); border-color: var(--passed-fg, var(--border)); }
+.btn--icon { padding-left: 8px; padding-right: 8px; }
+.rs-dialog { width: min(760px, calc(100vw - 32px)); max-height: min(880px, calc(100vh - 32px)); padding: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--bg, var(--surface)); color: inherit; overflow: auto; }
+.rs-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.rs-dialog .rs-sheet { padding: 18px 20px; }
+.rs-dialog .rs-head { margin-bottom: 10px; }
+@media (max-width: 640px) {
+  .rs-row { grid-template-columns: 1fr; gap: 4px; }
+  .rs-label { padding-top: 0; }
+  .rs-control select.input, .rs-custom { min-width: 0; width: 100%; }
+  .rs-dialog { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
+  .rs-actions .btn { flex: 1 1 100%; }
+}

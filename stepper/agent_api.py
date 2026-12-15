@@ -786,6 +786,8 @@ def read_run(run_id: str, log_lines: int = 40, *, stepper_root: Path | None = No
         "log_tail": _tail(log, max(0, min(int(log_lines), 500))),
         **({"heal_suggestions": heal} if heal else {}),
         "browser": {k: meta[k] for k in ("browser", "headless") if k in meta},
+        "run_options": meta.get("run_options") if isinstance(meta.get("run_options"), dict)
+                       else None,
         "report_dir": str(run),
         "next": ("view_screenshot(run_id, name) shows a screenshot; read_flow(flow) "
                  "then save_flow(..., replace=true) fixes the flow"
@@ -949,12 +951,18 @@ def delete_flow(name, *, stepper_root: Path | None = None, dry_run: bool = False
         path.unlink()
     except OSError as exc:
         return _refused("invalid", f"'{name}' could not be deleted: {exc}")
+    try:        # its run settings go with it; an unreadable settings file is not this call's
+        from stepper import run_settings
+        run_settings.clear_flow(name, stepper_root=root)
+    except run_settings.RunSettingsError:
+        pass
     return {"deleted": True, "name": name, "path": str(path)}
 
 
 def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int = 0,
              viewport: str | None = None, show: bool = False, heal_cache: bool = True,
-             env: dict | None = None, timeout_s: int = 600,
+             env: dict | None = None, timeout_s: int = 600, video: bool = False,
+             slow_mo_ms: int | None = None, screenshots: str = "every",
              allow_domains: list[str] | tuple[str, ...] | None = None,
              bundle: bool = False, stepper_root: Path | None = None) -> dict:
     """
@@ -1018,7 +1026,8 @@ def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int =
         report = _run_flow_process(name, str(path) if scratch else name, root,
                                    variables=variables, heal=heal, viewport=viewport,
                                    show=show, heal_cache=heal_cache, env=env,
-                                   timeout_s=timeout_s)
+                                   timeout_s=timeout_s, video=video, slow_mo_ms=slow_mo_ms,
+                                   screenshots=screenshots)
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
@@ -1043,7 +1052,8 @@ def _bundle(run: Path) -> list[dict]:
 
 
 def _run_command(target: str, root: Path, *, variables, heal, viewport, show, heal_cache,
-                 env) -> tuple[tuple[list[str], dict, str] | None, dict | None]:
+                 env, video=False, slow_mo_ms=None, screenshots="every",
+                 ) -> tuple[tuple[list[str], dict, str] | None, dict | None]:
     """
     The argv, environment and working folder of `stepper run <target>`, or a
     refusal answer: what run_flow and start_run share, so both refuse alike.
@@ -1066,6 +1076,20 @@ def _run_command(target: str, root: Path, *, variables, heal, viewport, show, he
         cmd += ["--viewport", str(viewport)]
     if show:
         cmd.append("--show")
+    if video:
+        cmd.append("--video")
+    if slow_mo_ms is not None:
+        from stepper.run_settings import check_value
+        problem = check_value("slow_mo_ms", slow_mo_ms)
+        if problem:
+            return None, {"error": problem}
+        cmd += ["--slow-mo", str(slow_mo_ms)]
+    if screenshots != "every":
+        from stepper.run_settings import check_value
+        problem = check_value("screenshots", screenshots)
+        if problem:
+            return None, {"error": problem}
+        cmd += ["--screenshots", screenshots]
 
     from stepper.bootstrap import project
     child_env = dict(os.environ)
@@ -1087,7 +1111,8 @@ def _run_command(target: str, root: Path, *, variables, heal, viewport, show, he
 
 def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
               viewport: str | None = None, show: bool = False, heal_cache: bool = True,
-              env: dict | None = None, allow_domains: list[str] | tuple[str, ...] | None = None,
+              env: dict | None = None, video: bool = False, slow_mo_ms: int | None = None,
+              screenshots: str = "every", allow_domains: list[str] | tuple[str, ...] | None = None,
               stepper_root: Path | None = None) -> dict:
     """
     Start a saved workflow in its own process and return at once, without
@@ -1122,7 +1147,8 @@ def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
                              f"{', '.join(allow_domains) or 'none'}",
                     "domains": domains}
     parts, err = _run_command(name, root, variables=variables, heal=heal, viewport=viewport,
-                              show=show, heal_cache=heal_cache, env=env)
+                              show=show, heal_cache=heal_cache, env=env, video=video,
+                              slow_mo_ms=slow_mo_ms, screenshots=screenshots)
     if err:
         return {"started": False, **err}
     cmd, child_env, cwd = parts
@@ -1160,12 +1186,14 @@ def find_run(name: str, tag: str, *, stepper_root: Path | None = None) -> str | 
 
 
 def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, viewport,
-                      show, heal_cache, env, timeout_s) -> dict:
+                      show, heal_cache, env, timeout_s, video=False, slow_mo_ms=None,
+                      screenshots="every") -> dict:
     """Start `stepper run <target>` and answer with the report filed under `name`."""
     import subprocess  # nosec B404 - runs this package's own CLI as a child
 
     parts, err = _run_command(target, root, variables=variables, heal=heal, viewport=viewport,
-                              show=show, heal_cache=heal_cache, env=env)
+                              show=show, heal_cache=heal_cache, env=env, video=video,
+                              slow_mo_ms=slow_mo_ms, screenshots=screenshots)
     if err:
         return {"ran": False, **err}
     cmd, child_env, cwd = parts

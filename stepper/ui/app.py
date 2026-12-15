@@ -170,6 +170,16 @@ def _flow_view(answer):
     return [{"name": k, "flows": v} for k, v in sorted(groups.items())]
 
 
+def _flow_overrides(root) -> tuple[dict, str | None]:
+    """Each flow's own run settings, for chips; and the error when the file is unusable."""
+    from stepper import run_settings as rs
+    from stepper.ui.settings_view import overrides
+    try:
+        return overrides(rs.load(root)), None
+    except rs.RunSettingsError as exc:
+        return {}, str(exc)
+
+
 def _shown_path(path: str) -> str:
     """A flow's path as the page shows it: relative to the checkout or project when inside one."""
     from stepper.bootstrap.project import NoProject, find_project
@@ -441,6 +451,8 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
                             until=until, clock=clock)
     templates.env.globals["STATUSES"] = _STATUSES
     templates.env.globals["STATES"] = {**_STATUSES, **_STATE_LABELS}
+    from stepper.ui.settings_view import LAYER_LABELS
+    templates.env.globals["LAYERS"] = LAYER_LABELS
 
     async def health(request):
         from stepper.bootstrap.project import find_project
@@ -463,8 +475,10 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         no_project = "error" in agent_api.list_runs(limit=1, stepper_root=root)
         groups = [] if no_project else _flow_view(
             agent_api.list_flows(stepper_root=root))
+        overrides, settings_error = _flow_overrides(root)
         return _page(request, "flows.html", "flows", groups=groups, no_project=no_project,
-                     total=sum(len(g["flows"]) for g in groups))
+                     total=sum(len(g["flows"]) for g in groups), overrides=overrides,
+                     settings_error=settings_error)
 
     def reports_page(request):
         from stepper import agent_api
@@ -523,9 +537,11 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         done = run["passed"] + run["failed"]
         rate = round(100 * run["passed"] / done) if done else None
         flow, steps, flow_html, snapshot = _run_flow_view(run, request.app.state.stepper_root)
+        from stepper.ui.settings_view import options_line
         return _page(request, "run.html", "reports", run=run, first=first, fail_shot=shot,
                      rate=rate, steps=steps, flow=flow, flow_html=flow_html, snapshot=snapshot,
-                     shot_count=sum(1 for x in run["screenshots"]))
+                     shot_count=sum(1 for x in run["screenshots"]),
+                     options_line=options_line(run.get("run_options")))
 
     def flow_page(request):
         from markupsafe import Markup
@@ -549,6 +565,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
 
         lines = json_lines(flow, steps_at=True)
         return _page(request, "flow.html", "flows", flow_name=name, flow=flow, row=row,
+                     overrides=_flow_overrides(root)[0].get(name, []),
                      steps=[s if isinstance(s, dict) else {} for s in steps],
                      path=_shown_path(got.get("path", "")), line_count=len(lines),
                      recent=got.get("recent_runs") or [],
@@ -664,27 +681,124 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
                                  headers={"Cache-Control": "no-cache"})
 
     async def start_runs(request):
+        from stepper import run_settings as rs
+        from stepper.ui import settings_view as sv
         from stepper.ui.runs import QueueFull
 
-        body = b""
-        async for chunk in request.stream():
-            body += chunk
-            if len(body) > MAX_FORM_BYTES:
-                return error_page(request, 400)
-        try:
-            fields = parse_qsl(body.decode("utf-8"), keep_blank_values=True, max_num_fields=200)
-        except ValueError:
+        fields = await _read_fields(request)
+        if fields is None:
             return error_page(request, 400)
-        names = [v for k, v in fields if k == "flow"]
+        names = list(dict.fromkeys(v for k, v in fields if k == "flow"))
         if not 1 <= len(names) <= MAX_FLOWS:
             return error_page(request, 400)
+        action = next((v for k, v in fields if k == "action"), "run")
+        root = request.app.state.stepper_root
         try:
-            request.app.state.queue.submit(names)
+            per_run = sv.parse(fields, "run")
+            doc = await asyncio.to_thread(rs.load, root)
+            if action == "save":
+                if len(names) != 1:
+                    return error_page(request, 400, "Save one flow's settings at a time.")
+                options, _ = rs.resolve(names[0], per_run, doc=doc)
+                await asyncio.to_thread(rs.save_flow, names[0], options, stepper_root=root)
+                return RedirectResponse(f"/run-settings?flow={quote(names[0])}&saved=1",
+                                        status_code=303)
+            options = {n: rs.run_kwargs(rs.resolve(n, per_run, doc=doc)[0]) for n in names}
+        except sv.FormError as exc:
+            return _run_settings_page(request, names, status_code=400, error=str(exc))
+        except rs.RunSettingsError as exc:
+            return error_page(request, 409, f"Run settings cannot be used: {exc}. "
+                                            "Fix or reset them on the Settings page.")
+        try:
+            request.app.state.queue.submit(names, options)
         except ValueError:
             return error_page(request, 400)
         except QueueFull:
             return error_page(request, 429)
         return RedirectResponse("/live", status_code=303)
+
+    def _run_settings_page(request, names, status_code=200, **context):
+        from stepper import run_settings as rs
+        from stepper.ui import settings_view as sv
+
+        f, file_error = None, False
+        try:
+            f = sv.run_fields(names, rs.load(request.app.state.stepper_root))
+            f["multi"] = len(names) > 1
+        except rs.RunSettingsError as exc:
+            context["error"], file_error = str(exc), True
+        back = f"/flows/{quote(names[0])}" if len(names) == 1 else "/flows"
+        return _page(request, "run_settings.html", "flows", status_code=status_code, f=f,
+                     names=names, viewports=sv.VIEWPORTS, back=back, file_error=file_error,
+                     own=True, **context)
+
+    def run_settings_page(request):
+        from stepper import agent_api
+
+        names = list(dict.fromkeys(request.query_params.getlist("flow")))
+        if not 1 <= len(names) <= MAX_FLOWS or \
+                not all(agent_api._NAME.fullmatch(n) for n in names):
+            return error_page(request, 400, "Choose 1 to 20 flows to set up a run.")
+        return _run_settings_page(request, names,
+                                  saved=request.query_params.get("saved") == "1")
+
+    def _settings_page(request, status_code=200, **context):
+        from stepper import agent_api
+        from stepper import run_settings as rs
+        from stepper.ui import settings_view as sv
+
+        root = request.app.state.stepper_root
+        f, overrides, orphans, file_error = None, {}, set(), False
+        try:
+            doc = rs.load(root)
+            f = sv.global_fields(doc)
+            overrides = sv.overrides(doc)
+            known = {x["name"] for x in agent_api.list_flows(check_ready=False,
+                                                              stepper_root=root).get("flows", [])}
+            orphans = {n for n in overrides if n not in known}
+        except rs.RunSettingsError as exc:
+            context["error"], file_error = str(exc), True
+        return _page(request, "settings.html", "settings", status_code=status_code, f=f,
+                     overrides=overrides, orphans=orphans, file_error=file_error,
+                     viewports=sv.VIEWPORTS, path=_shown_path(str(rs.settings_path(root))),
+                     **context)
+
+    def settings_page(request):
+        saved = {"1": "Global defaults saved.", "reset": "Run settings reset to the defaults.",
+                 "cleared": "That flow's own settings were cleared."}
+        return _settings_page(request, saved=saved.get(request.query_params.get("saved", "")))
+
+    async def save_settings(request):
+        from stepper import run_settings as rs
+        from stepper.ui import settings_view as sv
+
+        fields = await _read_fields(request)
+        if fields is None:
+            return error_page(request, 400)
+        try:
+            block = sv.parse(fields, "global")
+            await asyncio.to_thread(rs.save_global, block,
+                                    stepper_root=request.app.state.stepper_root)
+        except (sv.FormError, rs.RunSettingsError) as exc:
+            return _settings_page(request, status_code=400, error=str(exc))
+        return RedirectResponse("/settings?saved=1", status_code=303)
+
+    async def reset_settings(request):
+        from stepper import run_settings as rs
+        try:
+            await asyncio.to_thread(rs.reset, stepper_root=request.app.state.stepper_root)
+        except rs.RunSettingsError as exc:
+            return error_page(request, 409, str(exc))
+        return RedirectResponse("/settings?saved=reset", status_code=303)
+
+    async def clear_flow_settings(request):
+        from stepper import run_settings as rs
+        try:
+            await asyncio.to_thread(rs.clear_flow, request.path_params["name"],
+                                    stepper_root=request.app.state.stepper_root)
+        except rs.RunSettingsError as exc:
+            return error_page(request, 409, str(exc))
+        return RedirectResponse("/settings?saved=cleared", status_code=303)
 
     async def stop_job(request):
         done = await asyncio.to_thread(request.app.state.queue.stop, request.path_params["job_id"])
@@ -991,6 +1105,11 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/live/stream", live_stream, methods=["GET"]),
             Route("/live/{job_id}", live_job_page, methods=["GET"]),
             Route("/runs", start_runs, methods=["POST"]),
+            Route("/run-settings", run_settings_page, methods=["GET"]),
+            Route("/settings", settings_page, methods=["GET"]),
+            Route("/settings", save_settings, methods=["POST"]),
+            Route("/settings/reset", reset_settings, methods=["POST"]),
+            Route("/settings/flows/{name}/delete", clear_flow_settings, methods=["POST"]),
             Route("/jobs/{job_id}/stop", stop_job, methods=["POST"]),
             Route("/reports/delete", delete_reports, methods=["POST"]),
             Route("/runs/{run_id}", run_page, methods=["GET"]),

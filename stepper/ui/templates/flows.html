@@ -9,7 +9,9 @@
 {% else %}
 <form id="run-selected" method="post" action="/runs"></form>
 <p class="visually-hidden" id="run-note" role="status" aria-live="polite"></p>
-<div class="toolbar"><button class="btn btn--primary" type="submit" form="run-selected"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run selected</button></div>
+{% if settings_error %}<div class="callout callout--bad" role="alert"><div class="callout-main"><p class="errtext">{{ settings_error }}</p><p>Runs cannot start until it is fixed. <a href="/settings">Open Settings</a></p></div></div>{% endif %}
+<div class="toolbar"><button class="btn btn--primary" type="submit" form="run-selected"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run selected</button>
+<button class="btn" type="submit" form="run-selected" formmethod="get" formaction="/run-settings" data-run-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Run selected with settings…</button></div>
 <div class="table-wrap">
 <table class="t">
   <thead><tr>
@@ -22,13 +24,14 @@
     {% for f in group.flows %}
     <tr>
       <td class="check-col"><input type="checkbox" name="flow" value="{{ f.name }}" form="run-selected" aria-label="Select {{ f.name }}"{% if f.disabled %} disabled{% endif %}></td>
-      <th scope="row"><a class="mono" href="/flows/{{ f.name | urlencode }}">{{ f.name }}</a>{% if f.title %}<div class="sub">{{ f.title }}</div>{% endif %}</th>
+      <th scope="row"><a class="mono" href="/flows/{{ f.name | urlencode }}">{{ f.name }}</a>{% set ov = overrides.get(f.name) %}{% if ov %} <a class="rs-src rs-src--flow" href="/settings#ovr-{{ f.name }}" title="{% for it in ov %}{{ it.key }}: {{ it.text }}{% if not loop.last %}, {% endif %}{% endfor %}">{{ ov | length }} setting{{ "" if ov | length == 1 else "s" }}</a>{% endif %}{% if f.title %}<div class="sub">{{ f.title }}</div>{% endif %}</th>
       <td>{% for d in f.domains or [] %}<span class="chip mono">{{ d }}</span> {% endfor %}</td>
       <td><span class="check check--{{ f.check.kind }}">{{ f.check.text }}</span></td>
       <td>{% if f.last_run %}{% set st = STATUSES.get(f.last_run.status, (f.last_run.status, "")) %}<a class="badge badge--{{ f.last_run.status }}" href="/runs/{{ f.last_run.run_id }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</a> <span class="subtle" title="{{ f.last_run.started_at | absolute }}">{{ f.last_run.started_at | ago }}</span>{% else %}<span class="subtle">Never run</span>{% endif %}</td>
       <td class="run-col">
         {% if f.disabled %}<button class="btn btn--sm" type="button" aria-disabled="true" aria-label="Run {{ f.name }}, unavailable" aria-describedby="why-{{ gi }}-{{ loop.index }}" title="{{ f.disabled }}">Run</button><span class="visually-hidden" id="why-{{ gi }}-{{ loop.index }}">{{ f.disabled }}</span>
-        {% else %}<form method="post" action="/runs"><button class="btn btn--sm" type="submit" name="flow" value="{{ f.name }}" aria-label="Run {{ f.name }}">Run</button></form>{% endif %}
+        {% else %}<form method="post" action="/runs"><button class="btn btn--sm" type="submit" name="flow" value="{{ f.name }}" aria-label="Run {{ f.name }}">Run</button></form>
+        <a class="btn btn--sm btn--icon" href="/run-settings?flow={{ f.name | urlencode }}" data-run-settings aria-label="Run {{ f.name }} with settings" title="Run with settings"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></a>{% endif %}
         {% if f.own %}<form class="inline-form" method="post" action="/flows/{{ f.name | urlencode }}/delete"><button class="btn btn--sm btn--danger" type="submit" aria-label="Delete flow {{ f.name }}">Delete</button></form>{% endif %}
       </td>
     </tr>

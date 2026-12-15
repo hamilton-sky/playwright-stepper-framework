@@ -55,6 +55,14 @@ is what the OS job runs; it is not for typing: a paused schedule does nothing.
 A flow a schedule uses cannot be deleted (`stepper delete flow` refuses it)
 until the schedule drops it or is removed.
 
+## How a scheduled flow runs
+
+Each flow runs with its run settings (docs/ui.md#run-settings): the Global
+defaults, then the flow's own, from `run_settings.json` in the project, read
+when the schedule fires. The browser is always hidden, whatever the settings
+say: nobody is watching. If `run_settings.json` cannot be read, each flow fails
+with that reason in the last result.
+
 ## Where things live
 
 All in your project folder:

@@ -23,6 +23,8 @@ playwright-stepper-framework/
 │   ├── main.py                       # Entry point (python stepper/main.py)
 │   ├── __main__.py · cli.py          # `python -m stepper`, subcommands (list, actions, run, validate,
 │   │                                 #   book, blocks, schema, mcp, runs, init, ui, schedule, delete)
+│   ├── run_settings.py               # run_settings.json: global + per-flow run settings,
+│   │                                 #   merged for the UI and schedules (not `run`/MCP)
 │   ├── agent_api.py                  # book, find_blocks, make_step, validate_flow, save_flow,
 │   │                                 #   list_flows, read_flow, run_flow, list_runs, read_run
 │   ├── mcp_server.py                 # the same over MCP (stdio), plus view_screenshot
@@ -247,6 +249,11 @@ PHPTRAVELS_EMAIL=user@phptravels.com PHPTRAVELS_PASSWORD=demouser \
 python stepper/sites/saucedemo/fixtures/server.py --port 8097 &
 SAUCEDEMO_BASE_URL=http://127.0.0.1:8097 python stepper/main.py run sd_happy_path \
     --vars '{"base_url": "http://127.0.0.1:8097"}'
+
+# Keep screenshots only for failed or healed steps, slow the browser down. The UI's
+# Settings page and Run settings dialog set these per flow or per run
+# (run_settings.json in the project; docs/ui.md#run-settings).
+python stepper/main.py run <workflow> --screenshots failures --slow-mo 250
 
 # Run at phone size, keep named screenshots, and fail on layout violations.
 # `--viewport` is the same as STEPPER_VIEWPORT; `@mobile` adds touch + a mobile

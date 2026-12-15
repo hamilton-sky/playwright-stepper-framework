@@ -59,8 +59,19 @@ def job_info(entry: dict, project) -> dict | None:
 
 
 def _run_one(flow: str, root: Path) -> dict:
+    """
+    One flow, with its run settings (global, then the flow's own) — except
+    `show`: a schedule runs with nobody watching, so the browser is always
+    hidden. Settings that cannot be read fail this flow, naming the file.
+    """
     from stepper import agent_api
-    got = agent_api.run_flow(flow, timeout_s=FLOW_TIMEOUT_S, stepper_root=root)
+    from stepper import run_settings as rs
+    try:
+        options = rs.run_kwargs(rs.resolve(flow, stepper_root=root)[0])
+    except rs.RunSettingsError as exc:
+        return {"flow": flow, "status": "failed", "error": f"run settings: {exc}"}
+    options["show"] = False
+    got = agent_api.run_flow(flow, timeout_s=FLOW_TIMEOUT_S, stepper_root=root, **options)
     if not got.get("ran"):
         error = got.get("error") or "the run did not start"
         return {"flow": flow, "status": "failed", "error": error}

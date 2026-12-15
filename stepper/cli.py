@@ -476,6 +476,17 @@ def _parallel(text: str) -> int:
     return value
 
 
+def _slow_mo_ms(text: str) -> int:
+    """`run --slow-mo`: the same 0..5000 the run settings allow."""
+    try:
+        value = int(text)
+    except ValueError:
+        value = None
+    if value is None or not 0 <= value <= 5000:
+        raise argparse.ArgumentTypeError("must be a whole number of milliseconds from 0 to 5000")
+    return value
+
+
 def _confirmed_delete(what: str, yes: bool) -> int | None:
     """None to go on: --yes, or a typed y/yes at a terminal. Otherwise the exit code
     (1 with no terminal and no --yes, 0 for a declined prompt)."""
@@ -572,6 +583,8 @@ def cmd_run(args, pipeline) -> int:
         shadow=args.shadow,
         ci=args.ci,
         ci_output=args.ci_output,
+        screenshots=getattr(args, "screenshots", None) or "every",
+        slow_mo_ms=getattr(args, "slow_mo", None),
     )
 
     if args.data:
@@ -603,6 +616,8 @@ def cmd_run(args, pipeline) -> int:
         "shadow":            cfg.shadow,
         "ci":                cfg.ci,
         "ci_output":         cfg.ci_output,
+        "screenshots":       cfg.screenshots,
+        "slow_mo_ms":        cfg.slow_mo_ms,
     }))
     # A failing workflow is a failing command — CI depends on the exit code.
     return _exit_code(results)
@@ -875,6 +890,15 @@ def build_parser() -> argparse.ArgumentParser:
                               "(default 1280x800). The same as STEPPER_VIEWPORT")
     browser.add_argument("--video", action="store_true",
                          help="Record video into the run's report directory")
+    browser.add_argument("--slow-mo", type=_slow_mo_ms, default=None, metavar="MS",
+                         help="Pause MS milliseconds between browser operations, 0 to 5000 "
+                              "(default: the site's own setting, usually 0)")
+
+    output_shots = run_p.add_argument_group("Screenshots")
+    output_shots.add_argument("--screenshots", choices=("every", "failures"), default="every",
+                              help="Keep a screenshot after every web step (default), or only "
+                                   "after a step that failed or was healed. A screenshot step "
+                                   "always keeps its own")
 
     data = run_p.add_argument_group("Data")
     data.add_argument("--vars", metavar="JSON",

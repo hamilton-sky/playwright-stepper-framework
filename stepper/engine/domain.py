@@ -31,7 +31,7 @@ __all__ = [
 
 # ── Domains with nothing to open ──────────────────────────────────────────────
 
-def no_hooks(screenshots_dir=None) -> list[StepHook]:
+def no_hooks(screenshots_dir=None, **_options) -> list[StepHook]:
     """For a domain with nothing to do around a step."""
     return []
 
@@ -60,7 +60,9 @@ class Domain:
     What the composition root needs from a domain to build one run.
 
     session    : (cfg, settings, test_reporter, *, shared) -> SessionAdapter
-    hooks      : (screenshots_dir) -> list[StepHook]
+    hooks      : (screenshots_dir, **options) -> list[StepHook]; options are
+                 run settings such as screenshots="every"|"failures" — a
+                 domain ignores the ones it has no use for
     shared     : (cfg, settings) -> async context manager yielding a handle
     conditions : () -> ConditionRegistry, this domain's `when` vocabulary
     preflight  : (cfg, settings) -> list[str], what is missing; [] means ready

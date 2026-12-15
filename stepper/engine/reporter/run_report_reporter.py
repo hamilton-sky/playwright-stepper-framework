@@ -103,7 +103,10 @@ class RunReportReporter(ReporterStrategy):
         self.run_num = run_num
         self._browser = browser
         self._headless = headless
-        
+        #: The run's settings as they took effect (show, viewport, heal, ...),
+        #: set by the pipeline; written to metadata.json as `run_options`.
+        self.run_options: dict[str, Any] | None = None
+
         self._results: list[StepResult] = []
         self._suite_name = ""
         self._start_time: datetime | None = None
@@ -233,6 +236,7 @@ class RunReportReporter(ReporterStrategy):
             "headless": self._headless,
             "total_duration_ms": total_duration_ms,
             "step_count": len(self._results),
+            **({"run_options": self.run_options} if self.run_options else {}),
         })
         
         # Calculate summary
