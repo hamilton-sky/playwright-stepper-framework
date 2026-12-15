@@ -1,7 +1,7 @@
 # Lock a run's folder while its process is running
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -83,3 +83,19 @@ prints passed
 - stepper/tests/unit/test_run_progress.py (the discard rules)
 
 ## Answer
+
+**Built**: new `stepper/engine/reporter/run_lock.py` (`hold`, `release`, `is_held`, `hold_waiting`; fcntl on POSIX, msvcrt on Windows); `RunReportReporter.open()` holds `run.lock` (warns and goes on if it cannot), new `release()`, `discard()` releases first and treats `run.lock` like `launch.json`; `pipeline.close_run(prepared, sessions)` used by `run`, `run_data_rows`, the `run` docstring example and `PipelineExecutor.execute`; new `test_run_lock.py`, new cases in `test_run_progress.py`.
+
+**Proof**:
+- `pytest test_run_lock.py test_run_progress.py -q`: 35 passed.
+- `pytest test_brightsky_executor.py test_brightsky_executors.py test_brightsky_verify.py -q`: 108 passed.
+- Source scan (in test_run_lock.py) passes with pipeline.py and executor.py.
+- Whole unit Test command: 2773 passed, 1 skipped, 1 deselected (run once, by me; the gate's result counts).
+- `pyrepnix check`: healthy, 0 new, 60 in baseline. Test-first commit failed with ImportError on run_lock before the code existed.
+
+**Decisions**: `close_run` reads `getattr(prepared, "test_reporter", None)` so the BrightSky test fakes (no test_reporter) keep working. `is_held` opens the file `r+b` and treats an unopenable file as held. `discard()` releases before its early return, so a started suite also frees the lock.
+
+**Shortcuts taken**: none. Known limit: in `run()`, `build_session_set` sits outside the `try`, so if it raised the lock stays held until the process exits (CLI exits anyway).
+
+**For later tickets**: `run_lock.hold_waiting(path, timeout_s)` is ready for 03; `run_lock.is_held(<run>/run.lock)` for 06/07. Tests that call `prepare_run` directly (test_domain_preflight.py) leave a lock held in the test process; harmless. Note: the working tree already had `stepper/bootstrap/pipeline.py.orig` deleted before I started; I did not stage or commit that.
+

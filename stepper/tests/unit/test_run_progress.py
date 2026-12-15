@@ -139,7 +139,6 @@ def test_open_leaves_run_lock_held_and_release_frees_it(reporter):
 
 
 def test_discard_removes_a_folder_holding_only_launch_json_and_run_lock(reporter, monkeypatch):
-    from stepper.engine.reporter import run_lock
     monkeypatch.setenv("STEPPER_RUN_TAG", HEX32)
     run = reporter.open()
     assert (run / "launch.json").is_file() and (run / "run.lock").is_file()
