@@ -123,8 +123,8 @@ def test_post_runs_answers_400_for_a_bad_name_and_queues_nothing(project):
     queue = RunQueue(start=starter, find=S.no_run_yet)
     client, _ = S.build(queue=queue)
     try:
-        for data in ([("flow", "db_smoke"), ("flow", "a/b")], [("flow", "../x")], [],
-                     [("flow", f"flow_{i:02d}") for i in range(21)]):
+        for data in ({"flow": ["db_smoke", "a/b"]}, {"flow": ["../x"]}, {},
+                     {"flow": [f"flow_{i:02d}" for i in range(21)]}):
             r = client.post("/runs", data=data, **POST)
             assert r.status_code == 400, data
         assert queue.snapshot() == [] and starter.calls == []
@@ -136,7 +136,7 @@ def test_post_runs_answers_400_for_a_bad_name_and_queues_nothing(project):
 def test_twenty_names_in_one_post_are_accepted(project):
     q = S.FakeQueue()
     client, _ = S.build(queue=q)
-    r = client.post("/runs", data=[("flow", f"flow_{i:02d}") for i in range(20)], **POST)
+    r = client.post("/runs", data={"flow": [f"flow_{i:02d}" for i in range(20)]}, **POST)
     assert r.status_code == 303 and len(q.submitted[0]) == 20
 
 
@@ -147,10 +147,10 @@ def test_post_runs_answers_429_past_fifty_jobs_and_queues_nothing(project):
     client, _ = S.build(queue=queue)
     try:
         for batch in range(2):
-            names = [("flow", f"flow_{batch}{i:02d}") for i in range(20)]
+            names = {"flow": [f"flow_{batch}{i:02d}" for i in range(20)]}
             assert client.post("/runs", data=names, **POST).status_code == 303
         assert len(queue.snapshot()) == 40
-        r = client.post("/runs", data=[("flow", f"flow_9{i:02d}") for i in range(20)], **POST)
+        r = client.post("/runs", data={"flow": [f"flow_9{i:02d}" for i in range(20)]}, **POST)
         assert r.status_code == 429
         assert len(queue.snapshot()) == 40
     finally:
