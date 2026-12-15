@@ -1,7 +1,7 @@
 # Install and remove a schedule's OS job: launchd, crontab, Task Scheduler
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 03
 Test first: yes
 Level: 3
@@ -95,3 +95,26 @@ prints 0 new
   stepper/agent_api.py `_run_command` (read-only here: the PYTHONPATH rule)
 
 ## Answer
+
+Start commit: b748c966ac466e187a4ad7d9140acd653674c391. Test-only commit: 1593d42.
+
+**Built**: `stepper/schedules/os_jobs.py` (new), `stepper/tests/unit/test_schedule_os_jobs.py` (new).
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_schedule_os_jobs.py -q` printed `25 passed` (it printed `25 failed` at the test-only commit).
+- `pyrepnix check` printed `Result: healthy — 60 findings (0 new, 60 in baseline, 3 resolved)`.
+- `python3 -m compileall -q stepper poms` ok; with test_schedule_store.py, `92 passed`. The whole suite is left to the conductor's gate.
+
+**Decisions**:
+- API: `backend_for(system=None)` returns a backend with `.name` (`launchd|cron|schtasks`), `install(entry, project)`, `uninstall(schedule_id, project)`; `job_command(project, id)` returns a `Job(argv, cwd, env, log)` namedtuple. `JobError`, `UnsupportedOS(JobError)`.
+- The entry is checked with `store.validate` before anything is written; the id is re-checked with `^[0-9a-f]{8}$` on install and uninstall.
+- An `every` entry with no `at` starts at 00:00.
+- cron: table read and written as bytes, so other lines are kept byte for byte; a final line with no newline gets one before the new line. It does not call `crontab` when uninstall finds nothing to drop.
+- PYTHONPATH for a checkout is the checkout root only, as the ticket says (agent_api keeps an existing one; the job does not).
+- The state folder `<project>/schedules` is created on install (the log's redirect needs it).
+- launchd: a failed bootstrap removes the plist just written, then raises.
+- No run_lock is taken around the crontab or plist write.
+
+**Shortcuts taken**: none that stop working inside the ticket. The schtasks and launchd behaviour is proven only against fakes (no real Mac or Windows here; the UTF-16 `/XML` need is still unverified). schtasks `/Delete` of a task that does not exist raises `JobError` and leaves the files; ticket 05 decides whether to treat that as fine.
+
+**For later tickets**: ticket 05 calls `os_jobs.backend_for().install(entry, project)` and must catch `JobError` (and `UnsupportedOS`, its subclass) to roll back the entry. `project` may be a path or str.
