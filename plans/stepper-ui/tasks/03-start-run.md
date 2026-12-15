@@ -1,7 +1,7 @@
 # Add a non-blocking start_run and find_run to agent_api
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 02
 Test first: yes
 Level: 3
@@ -187,3 +187,7 @@ What to do now:
 **Shortcuts taken**: none.
 
 **For later tickets**: none.
+
+## Review findings (round 2, footprint check)
+
+the build changed paths outside the ticket's `Touches:` line (stepper/agent_api.py stepper/tests/unit/test_start_run.py): stepper/engine/reporter/run_report_manager.py, stepper/tests/unit/test_run_report_manager.py. tickets run side by side because their Touches do not overlap, so change only what Touches names. if the ticket cannot be done inside it, say so in the Answer and stop: the plan has to change, not the footprint. one file the ticket truly needs (a test that pins the old behaviour, a generator) may be named in the Answer as `Extra file: <path> - <why>`, when it is the only one
