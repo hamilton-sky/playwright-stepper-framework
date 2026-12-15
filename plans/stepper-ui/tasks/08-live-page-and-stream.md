@@ -1,7 +1,7 @@
 # Start runs from the page and stream their steps live
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 06, 07
 Test first: yes
 Level: 3
@@ -128,3 +128,48 @@ prints 0 new
 - Ticket 09 owns `POST /quit` (base.html's Quit form posts to it) and the serve command; a graceful uvicorn shutdown waits on open `/live/stream` connections until they end, so 09 may need a short `timeout_graceful_shutdown`.
 - On this host, `httpx2` rejects `data=[("flow", ...), ("flow", ...)]` (list of tuples) with `TypeError: sequence item 0: expected a bytes-like object`, so acceptance `test_post_runs_queues_one_run_per_flow_and_redirects_to_live` and `test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass` fail inside the test client before reaching the app; `data={"flow": [..]}` works and my tests use it. Not an app defect, and the acceptance files cannot be changed by a builder.
 - Story 3's `test_the_server_listens_on_127_0_0_1_only` and `test_a_code_works_once_only` fail until ticket 09 (they need `stepper/ui/server.py`).
+
+## Review findings (round 1, acceptance tests)
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m pytest plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py plans/stepper-ui/acceptance/test_story_2_browse_flows_and_reports.py::test_every_page_has_the_theme_and_sidebar_toggles_and_assets -q`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+    raise exc
+/usr/local/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/usr/local/lib/python3.13/site-packages/starlette/routing.py:62: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+/home/claude/playwright-stepper-framework/stepper/ui/app.py:381: in start_runs
+    async for chunk in request.stream():
+/usr/local/lib/python3.13/site-packages/starlette/requests.py:242: in stream
+    message = await self._receive()
+              ^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.13/site-packages/starlette/testclient.py:302: in receive
+    body = request.read()
+           ^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <Request('POST', 'http://127.0.0.1:8765/runs')>
+
+    def read(self) -> bytes:
+        """
+        Read and return the request content.
+        """
+        if not hasattr(self, "_content"):
+            assert isinstance(self.stream, typing.Iterable)
+>           self._content = b"".join(self.stream)
+                            ^^^^^^^^^^^^^^^^^^^^^
+E           TypeError: sequence item 0: expected a bytes-like object, tuple found
+
+/usr/local/lib/python3.13/site-packages/httpx2/_models.py:488: TypeError
+=============================== warnings summary ===============================
+plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py::test_post_runs_queues_one_run_per_flow_and_redirects_to_live
+plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py::test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass
+  /usr/local/lib/python3.13/site-packages/httpx2/_models.py:423: DeprecationWarning: Use 'content=<...>' to upload raw bytes/text content.
+    headers, stream = encode_request(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py::test_post_runs_queues_one_run_per_flow_and_redirects_to_live
+FAILED plans/stepper-ui/acceptance/test_story_4_run_several_flows_and_watch_them_live.py::test_db_smoke_and_noop_smoke_together_arrive_over_the_stream_and_pass
+2 failed, 17 passed, 2 warnings in 1.73s
