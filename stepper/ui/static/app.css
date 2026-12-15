@@ -303,3 +303,14 @@ code, .mono { font-family: var(--font-mono); font-size: 13px; }
 .badge--running { background: var(--healed-bg); color: var(--healed-fg); }
 .badge--stopped, .badge--not_started { background: var(--failed-bg); color: var(--failed-fg); }
 .badge--empty { background: var(--skipped-bg); color: var(--skipped-fg); }
+.btn--danger { background: var(--failed-bg); border-color: var(--failed-solid); color: var(--failed-fg); font-weight: 600; }
+.btn--danger:hover { background: var(--failed-solid); border-color: var(--failed-solid); color: #fff; }
+.btn--danger:focus-visible { outline: 2px solid var(--failed-solid); outline-offset: 2px; }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+.head-actions form, .run-col form.inline-form, .gallery li form { margin: 0; }
+.run-col form { display: inline-block; }
+.gallery li form { margin-top: 6px; }
+.confirm-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.plain { list-style: none; margin: 8px 0; padding: 0; overflow-wrap: anywhere; }
+.run-check { width: 20px; height: 20px; flex: none; }
+.runs .run form { margin: 0; }

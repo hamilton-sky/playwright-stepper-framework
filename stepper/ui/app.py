@@ -10,20 +10,25 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, quote
 
 HERE = Path(__file__).parent
 log = logging.getLogger("stepper.ui.app")
 
 _MESSAGES = {
     400: "That request could not be used: name 1 to 20 flows.",
+    403: "That is not allowed.",
     404: "That page does not exist.",
+    409: "That cannot be done right now.",
     429: "Too many runs are waiting. Try again when some have started.",
     500: "Something went wrong.",
 }
 
 MAX_FLOWS = 20
 MAX_FORM_BYTES = 64 * 1024
+MAX_DELETE_RUNS = 200
+_REFUSAL_STATUS = {"invalid": 400, "not_found": 404, "running": 409, "in_use": 409,
+                   "shipped": 403}
 TICK_S = 0.25
 POLL_S = 0.5
 PING_S = 15.0
@@ -106,12 +111,12 @@ def _flow_view(answer):
     return [{"name": k, "flows": v} for k, v in sorted(groups.items())]
 
 
-def _page(request, name, active, **context):
+def _page(request, name, active, status_code=200, **context):
     queue = request.app.state.queue
     live = sum(1 for j in queue.snapshot() if j["state"] in _LIVE) if queue else 0
     return request.app.state.templates.TemplateResponse(
         request, name, {"active": active, "port": request.app.state.port, "live_count": live,
-                        **context})
+                        **context}, status_code=status_code)
 
 
 # ── the live view of a job: read from the run folder, so call these off the event loop ──
@@ -403,6 +408,99 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             return error_page(request, 404)
         return RedirectResponse("/live", status_code=303)
 
+    async def _read_fields(request):
+        """The form fields of a POST as (name, value) pairs, or None when unusable."""
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_FORM_BYTES:
+                return None
+        try:
+            return parse_qsl(body.decode("utf-8"), keep_blank_values=True, max_num_fields=200)
+        except ValueError:
+            return None
+
+    def _refusal(request, answer):
+        status = _REFUSAL_STATUS.get(answer.get("code"), 400)
+        return error_page(request, status, str(answer.get("error") or _MESSAGES[status]))
+
+    def _confirm_page(request, heading, items, fields, back, active="reports"):
+        return _page(request, "confirm.html", active, heading=heading, items=items,
+                     fields=fields, back=back, action=request.url.path)
+
+    async def delete_reports(request):
+        from stepper import agent_api
+
+        fields = await _read_fields(request)
+        if fields is None:
+            return error_page(request, 400, "That request could not be used.")
+        ids = list(dict.fromkeys(v for k, v in fields if k == "run"))
+        if not 1 <= len(ids) <= MAX_DELETE_RUNS:
+            return error_page(request, 400, f"Choose 1 to {MAX_DELETE_RUNS} runs to delete.")
+        if ("confirm", "yes") not in fields:
+            heading = f"Delete {len(ids)} run report{'' if len(ids) == 1 else 's'}?"
+            return _confirm_page(request, heading, ids, [("run", i) for i in ids], "/reports")
+        root = request.app.state.stepper_root
+        deleted, refused = [], []
+        for run_id in ids:
+            answer = await asyncio.to_thread(agent_api.delete_run, run_id, stepper_root=root)
+            (deleted if answer.get("deleted") else refused).append(
+                run_id if answer.get("deleted") else (run_id, answer))
+        if not refused:
+            return RedirectResponse("/reports", status_code=303)
+        if not deleted and len({a.get("code") for _, a in refused}) == 1:
+            return _refusal(request, refused[0][1])
+        return _page(request, "confirm.html", "reports", status_code=409,
+                     heading="Some runs were not deleted", deleted=deleted,
+                     refused=[(i, str(a.get("error"))) for i, a in refused], back="/reports")
+
+    async def delete_run_route(request):
+        from stepper import agent_api
+
+        run_id = request.path_params["run_id"]
+        fields = await _read_fields(request)
+        if fields is None:
+            return error_page(request, 400, "That request could not be used.")
+        if ("confirm", "yes") not in fields:
+            return _confirm_page(request, "Delete run report?", [run_id], [], f"/runs/{quote(run_id, safe='')}")
+        answer = await asyncio.to_thread(agent_api.delete_run, run_id,
+                                         stepper_root=request.app.state.stepper_root)
+        if not answer.get("deleted"):
+            return _refusal(request, answer)
+        return RedirectResponse("/reports", status_code=303)
+
+    async def delete_screenshot_route(request):
+        from stepper import agent_api
+
+        run_id, name = request.path_params["run_id"], request.path_params["name"]
+        fields = await _read_fields(request)
+        if fields is None:
+            return error_page(request, 400, "That request could not be used.")
+        back = f"/runs/{quote(run_id, safe='')}"
+        if ("confirm", "yes") not in fields:
+            return _confirm_page(request, f"Delete screenshot {name}?", [f"{name} (run {run_id})"],
+                                 [], back)
+        answer = await asyncio.to_thread(agent_api.delete_screenshot, run_id, name,
+                                         stepper_root=request.app.state.stepper_root)
+        if not answer.get("deleted"):
+            return _refusal(request, answer)
+        return RedirectResponse(back, status_code=303)
+
+    async def delete_flow_route(request):
+        from stepper import agent_api
+
+        name = request.path_params["name"]
+        fields = await _read_fields(request)
+        if fields is None:
+            return error_page(request, 400, "That request could not be used.")
+        if ("confirm", "yes") not in fields:
+            return _confirm_page(request, f"Delete flow {name}?", [name], [], "/flows", active="flows")
+        answer = await asyncio.to_thread(agent_api.delete_flow, name,
+                                         stepper_root=request.app.state.stepper_root)
+        if not answer.get("deleted"):
+            return _refusal(request, answer)
+        return RedirectResponse("/flows", status_code=303)
+
     async def quit_server(request):
         from starlette.background import BackgroundTask
 
@@ -432,7 +530,12 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/live/stream", live_stream, methods=["GET"]),
             Route("/runs", start_runs, methods=["POST"]),
             Route("/jobs/{job_id}/stop", stop_job, methods=["POST"]),
+            Route("/reports/delete", delete_reports, methods=["POST"]),
             Route("/runs/{run_id}", run_page, methods=["GET"]),
+            Route("/runs/{run_id}/delete", delete_run_route, methods=["POST"]),
+            Route("/runs/{run_id}/screenshots/{name}/delete", delete_screenshot_route,
+                  methods=["POST"]),
+            Route("/flows/{name}/delete", delete_flow_route, methods=["POST"]),
             Route("/runs/{run_id}/screenshots/{name}", screenshot_file, methods=["GET"]),
             Route("/quit", quit_server, methods=["POST"]),
             Route("/api/health", health, methods=["GET"]),

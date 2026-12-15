@@ -1,7 +1,7 @@
 # Add delete buttons, multi-select and the confirmation page to the UI
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 06
 Test first: yes
 Level: 3
@@ -69,3 +69,27 @@ prints passed
   stepper/ui/security.py (read-only)
 
 ## Answer
+
+### Built
+- `stepper/ui/app.py`: four POST routes (`/reports/delete`, `/runs/{run_id}/delete`, `/runs/{run_id}/screenshots/{name}/delete`, `/flows/{name}/delete`), a shared body reader (64 KiB cap, `parse_qsl` max 200 fields), 403 and 409 in `_MESSAGES`, `_page` takes a `status_code`.
+- `stepper/ui/templates/confirm.html` (new): confirmation page and the multi-delete result page. `reports.html`, `run.html`, `flows.html`: checkboxes, Delete selected, and per-item Delete buttons (outside the gallery `<a>` tags).
+- `stepper/ui/static/app.css`: new rules appended at the end only (`btn--danger` and layout helpers).
+- `stepper/tests/unit/test_ui_deletes.py` (new, written first in its own commit).
+
+### Proof
+- `python3 -m pytest stepper/tests/unit/test_ui_deletes.py stepper/tests/unit/test_ui_pages.py stepper/tests/unit/test_ui_security.py -q` printed `85 passed`.
+- Test commit alone failed first: `23 failed, 2 passed`.
+- Acceptance story 3: `22 passed, 1 failed`; the failure is the `/schedules/<id>/delete` row of the gate test, a route of the Schedules ticket.
+- `pyrepnix check`: `0 new, 60 in baseline`.
+
+### Decisions
+- Confirm page lives at the same POST path; the Cancel link is fixed (`/reports`, the run page, `/flows`) rather than read from Referer.
+- `/reports/delete`: if nothing was deleted and every refusal has one code, the plain error page with that status; otherwise a 409 result page listing deleted ids and each refused id with its reason. Duplicate ids are dropped.
+- Delete without `confirm=yes` shows the confirmation for any id; refusals (400/404) come only on the confirmed request, since the agent_api functions hold all checks.
+
+### Shortcuts taken
+none
+
+### For later tickets
+- The Schedules page ticket reuses `confirm.html` (`heading`, `items`, `fields`, `back`, `action`; `_confirm_page` in `create_app`). Its `/schedules/{id}/delete` route is needed for the last row of the story 3 gate test to pass.
+- Run `.shot` rule and the steps table were left alone for the parallel PR.

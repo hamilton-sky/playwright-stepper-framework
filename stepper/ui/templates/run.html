@@ -12,7 +12,10 @@
       {% if run.browser and run.browser.browser %}<span class="chip">{{ run.browser.browser }}{% if run.browser.headless %} &middot; headless{% endif %}</span>{% endif %}
     </div>
   </div>
-  <form method="post" action="/runs"><input type="hidden" name="flow" value="{{ run.flow }}"><button class="btn btn--primary" type="submit">Run again</button></form>
+  <div class="head-actions">
+    <form method="post" action="/runs"><input type="hidden" name="flow" value="{{ run.flow }}"><button class="btn btn--primary" type="submit">Run again</button></form>
+    <form method="post" action="/runs/{{ run.run_id | urlencode }}/delete"><button class="btn btn--danger" type="submit" aria-label="Delete report {{ run.run_id }}">Delete</button></form>
+  </div>
 </header>
 
 {% if run.status == "incomplete" %}
@@ -75,7 +78,8 @@
   <ul class="gallery">
     {% for x in run.screenshots %}
     <li><a href="/runs/{{ run.run_id }}/screenshots/{{ x.name | urlencode }}" data-lightbox><img src="/runs/{{ run.run_id }}/screenshots/{{ x.name | urlencode }}" alt="{{ x.name }}{% if x.step %}, step {{ x.step }}{% endif %}" loading="lazy"></a>
-      <span class="subtle">{{ x.name }}</span></li>
+      <span class="subtle">{{ x.name }}</span>
+      <form method="post" action="/runs/{{ run.run_id | urlencode }}/screenshots/{{ x.name | urlencode }}/delete"><button class="btn btn--sm btn--danger" type="submit" aria-label="Delete screenshot {{ x.name }}">Delete</button></form></li>
     {% endfor %}
   </ul>
 </section>

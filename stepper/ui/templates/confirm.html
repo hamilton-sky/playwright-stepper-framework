@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>{{ heading }}</h1></div></header>
+{% if refused is defined %}
+<section class="panel" aria-label="Result">
+  {% if deleted %}<h2>Deleted</h2>
+  <ul class="plain">{% for i in deleted %}<li class="mono">{{ i }}</li>{% endfor %}</ul>{% endif %}
+  <h2>Not deleted</h2>
+  <ul class="plain">{% for i, why in refused %}<li><span class="mono">{{ i }}</span>: {{ why }}</li>{% endfor %}</ul>
+  <p><a class="btn" href="{{ back }}">Back to Reports</a></p>
+</section>
+{% else %}
+<section class="panel" aria-label="Confirm">
+  <p>This cannot be undone. These will be deleted for good:</p>
+  <ul class="plain">{% for i in items %}<li class="mono">{{ i }}</li>{% endfor %}</ul>
+  <form class="confirm-actions" method="post" action="{{ action }}">
+    {% for k, v in fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <input type="hidden" name="confirm" value="yes">
+    <button class="btn btn--danger" type="submit">Delete</button>
+    <a class="btn" href="{{ back }}">Cancel</a>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

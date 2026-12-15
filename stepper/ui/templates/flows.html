@@ -29,6 +29,7 @@
       <td class="run-col">
         {% if f.disabled %}<button class="btn btn--sm" type="button" aria-disabled="true" aria-label="Run {{ f.name }}, unavailable" aria-describedby="why-{{ gi }}-{{ loop.index }}" title="{{ f.disabled }}">Run</button><span class="visually-hidden" id="why-{{ gi }}-{{ loop.index }}">{{ f.disabled }}</span>
         {% else %}<form method="post" action="/runs"><button class="btn btn--sm" type="submit" name="flow" value="{{ f.name }}" aria-label="Run {{ f.name }}">Run</button></form>{% endif %}
+        {% if f.own %}<form class="inline-form" method="post" action="/flows/{{ f.name | urlencode }}/delete"><button class="btn btn--sm btn--danger" type="submit" aria-label="Delete flow {{ f.name }}">Delete</button></form>{% endif %}
       </td>
     </tr>
     {% endfor %}
