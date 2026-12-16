@@ -19,7 +19,12 @@ from stepper.engine.transport import UrllibTransport
 
 STATE_FILE = "ui.json"
 LOG_FILE = "ui.log"
-START_WAIT_S = 15
+# How long `--open` (and so the launcher app) waits for the server it started.
+# The first start after `pipx install` / `pipx upgrade` compiles every module
+# to bytecode and imports Playwright; on a Mac that took longer than the old
+# 15 s, so the app gave up and exited with the server still coming up and no
+# page opened. The wait still ends as soon as the child exits.
+START_WAIT_S = 60
 STOP_WAIT_S = 15
 CALL_TIMEOUT_S = 5
 
