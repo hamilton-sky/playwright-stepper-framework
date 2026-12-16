@@ -43,14 +43,14 @@ with a message naming the version when `CHANGELOG.md` has no line starting with
 - With `pyproject.toml`'s version changed to an unlisted one in a scratch copy (the test may
   take the path as a parameter, or a second test feeds it text), the check fails naming that
   version: covered by a test in the same file.
-- `grep -c '^## \[' CHANGELOG.md` prints 5.
+- `grep -c '^## \[' CHANGELOG.md` prints 7.
 
 ```check
 # The conductor runs this block before review.
 $ python3 -m pytest stepper/tests/unit/test_changelog.py -q
 prints passed
 $ grep -c '^## \[' CHANGELOG.md
-prints 5
+prints 7
 ```
 
 ## Reference
