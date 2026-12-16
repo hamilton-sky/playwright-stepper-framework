@@ -25,13 +25,18 @@ class FakeQueue:
         self.jobs = list(jobs or [])
         self._active = active
         self.submitted = []
+        self.options = []
         self.stopped = []
         self.ticks = 0
         self.shutdowns = 0
 
-    def submit(self, names):
+    def submit(self, names, options=None):
         self.submitted.append(list(names))
+        self.options.append(options)
         return []
+
+    def live_snapshot(self):
+        return self.snapshot()
 
     def stop(self, job_id):
         self.stopped.append(job_id)
@@ -292,3 +297,48 @@ def test_a_job_with_no_screenshot_hides_the_link_and_says_so(home, secret):
     html = _client(secret, q).get("/live").text
     assert 'data-role="shot-link" data-lightbox href="" hidden' in html
     assert "No screenshot yet." in html
+
+# ── the grid (two or more runs) and one run's own page ───────────────────────
+
+def test_two_runs_show_a_banner_and_one_card_each_linking_to_their_page(home, secret):
+    run = _progress_run(home, 1)
+    q = FakeQueue([_job("j1", "noop_smoke", "running", run.name),
+                   {**_job("j2", "noop_smoke", "queued"), "queue_pos": 1}], active=True)
+    html = _client(secret, q).get("/live").text
+    assert 'id="live-banner"' in html
+    assert 'data-card="j1"' in html and 'data-card="j2"' in html
+    assert 'href="/live/j1"' in html and 'href="/live/j2"' in html
+    assert "1st in line" in html and "Step 2 of 3" in html
+    assert "data-job=" not in html                # the full view is for a single run
+
+
+def test_a_finished_card_opens_its_report(home, secret):
+    run = _progress_run(home, 1)
+    q = FakeQueue([_job("j1", "noop_smoke", "failed", run.name), _job("j2", "noop_smoke", "running")])
+    html = _client(secret, q).get("/live").text
+    assert 'data-card="j1"' in html and f'data-role="link" href="/runs/{run.name}"' in html
+
+
+def test_one_run_keeps_the_full_view(home, secret):
+    run = _progress_run(home, 1)
+    html = _client(secret, FakeQueue([_job("j1", "noop_smoke", "running", run.name)])).get("/live").text
+    assert 'data-job="j1"' in html and "data-card" not in html
+
+
+def test_a_runs_own_page_shows_only_it_and_follows_only_it(home, secret):
+    run = _progress_run(home, 1)
+    q = FakeQueue([_job("j1", "noop_smoke", "running", run.name), _job("j2", "noop_smoke", "queued")])
+    html = _client(secret, q).get("/live/j1").text
+    assert 'data-job="j1"' in html and 'data-job="j2"' not in html
+    assert 'data-stream="/live/stream?job=j1"' in html and 'href="/live"' in html
+
+
+def test_a_run_gone_from_live_redirects_to_its_report_or_is_404(home, secret):
+    class Lingered(FakeQueue):
+        def live_snapshot(self):
+            return []
+    q = Lingered([_job("j1", "noop_smoke", "passed", "2026-12-14_15-28-03_noop_smoke_001")])
+    c = _client(secret, q)
+    r = c.get("/live/j1", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/runs/2026-12-14")
+    assert c.get("/live/nope").status_code == 404

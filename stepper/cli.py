@@ -36,7 +36,8 @@ from stepper.bootstrap import discovery
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
-             "book", "blocks", "schema", "mcp", "runs", "init", "ui")
+             "book", "blocks", "schema", "mcp", "runs", "init", "ui", "schedule", "delete",
+             "install-browser")
 
 
 class CommandError(Exception):
@@ -383,6 +384,26 @@ def cmd_runs(args, pipeline) -> int:
     return 0
 
 
+def _offer_browser(install: bool | None) -> bool:
+    """
+    Offer the browser install once a project exists. `install` is the flag:
+    True installs, False skips, None asks at a terminal and otherwise skips.
+    Returns whether the browser was installed. A failed install says how to
+    retry; it never fails the caller.
+    """
+    if install is None and sys.stdin.isatty() and sys.stdout.isatty():
+        answer = input("Install the browser now? [Y/n] ").strip().lower()
+        install = answer in ("", "y", "yes")
+    if not install:
+        return False
+    from stepper.bootstrap import browser
+    if browser.install_browser() != 0:
+        print("error: the browser install failed; run `stepper install-browser` "
+              "to try again.", file=sys.stderr)
+        return False
+    return True
+
+
 def _ensure_project(project) -> bool:
     """
     An installed Stepper about to write needs a project folder. Offer to make
@@ -408,6 +429,7 @@ def _ensure_project(project) -> bool:
     os.environ[project.ENV_VAR] = str(folder)
     _out(f"Project folder: {folder}  (made: {', '.join(made) or 'nothing new'})")
     _out(f"Put your logins in {folder / '.env'}.")
+    _offer_browser(None)
     return True
 
 
@@ -419,11 +441,21 @@ def cmd_init(args, pipeline) -> int:
         _out(f"  + {name}")
     if not made:
         _out("  (already a project; nothing changed)")
-    _out("\nNext:\n"
-         "  1. playwright install chromium     (once per machine; web flows need it)\n"
-         f"  2. put your logins in {folder / '.env'}\n"
-         f"  3. cd {folder} && stepper list     (or set {project.ENV_VAR}={folder})")
+    installed = _offer_browser(True if args.browser else False if args.no_browser else None)
+    steps = []
+    if not installed:
+        steps.append("stepper install-browser     (once per machine; web flows need it)")
+    steps += [f"put your logins in {folder / '.env'}",
+              f"cd {folder}",
+              "stepper run hello_stepper",
+              "stepper ui"]
+    _out("\nNext:\n" + "\n".join(f"  {i}. {step}" for i, step in enumerate(steps, 1)))
     return 0
+
+
+def cmd_install_browser(args, pipeline) -> int:
+    from stepper.bootstrap import browser
+    return browser.install_browser()
 
 
 def cmd_mcp(args, pipeline) -> int:
@@ -460,7 +492,9 @@ def cmd_ui(args, pipeline) -> int:
     if args.stop:
         return server.stop_ui()
     if args.open:
-        return server.open_ui()
+        return server.open_ui(foreground=args.foreground)
+    if args.foreground:
+        raise CommandError("--foreground goes with --open")
     return server.serve(port=args.port, max_parallel=args.max_parallel,
                         open_browser=not args.no_browser)
 
@@ -474,6 +508,68 @@ def _parallel(text: str) -> int:
     if value is None or not low <= value <= high:
         raise argparse.ArgumentTypeError(f"must be a whole number from {low} to {high}")
     return value
+
+
+def _slow_mo_ms(text: str) -> int:
+    """`run --slow-mo`: the same 0..5000 the run settings allow."""
+    try:
+        value = int(text)
+    except ValueError:
+        value = None
+    if value is None or not 0 <= value <= 5000:
+        raise argparse.ArgumentTypeError("must be a whole number of milliseconds from 0 to 5000")
+    return value
+
+
+def _confirmed_delete(what: str, yes: bool) -> int | None:
+    """None to go on: --yes, or a typed y/yes at a terminal. Otherwise the exit code
+    (1 with no terminal and no --yes, 0 for a declined prompt)."""
+    if yes:
+        return None
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        _err("pass --yes to delete without a prompt")
+        return 1
+    try:
+        answer = input(f"Delete {what}? This cannot be undone. [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() in ("y", "yes"):
+        return None
+    _out("Nothing deleted.")
+    return 0
+
+
+def _delete_each(args, items: list[str], what: str, delete) -> int:
+    """One line per item: `deleted <id>` or `error: <reason>`; 1 if any was refused."""
+    stop = _confirmed_delete(what, args.yes)
+    if stop is not None:
+        return stop
+    refused = 0
+    for item in items:
+        answer = delete(item)
+        if answer.get("deleted"):
+            _out(f"deleted {item}")
+        else:
+            refused += 1
+            _err(answer["error"])
+    return 1 if refused else 0
+
+
+def cmd_delete_run(args, pipeline) -> int:
+    from stepper import agent_api
+    what = f"run {args.run_ids[0]}" if len(args.run_ids) == 1 else f"{len(args.run_ids)} runs"
+    return _delete_each(args, args.run_ids, what, agent_api.delete_run)
+
+
+def cmd_delete_screenshot(args, pipeline) -> int:
+    from stepper import agent_api
+    return _delete_each(args, [args.name], f"screenshot {args.name} of run {args.run_id}",
+                        lambda name: agent_api.delete_screenshot(args.run_id, name))
+
+
+def cmd_delete_flow(args, pipeline) -> int:
+    from stepper import agent_api
+    return _delete_each(args, [args.name], f"flow {args.name}", agent_api.delete_flow)
 
 
 def cmd_heal_apply(args, pipeline) -> int:
@@ -521,6 +617,8 @@ def cmd_run(args, pipeline) -> int:
         shadow=args.shadow,
         ci=args.ci,
         ci_output=args.ci_output,
+        screenshots=getattr(args, "screenshots", None) or "every",
+        slow_mo_ms=getattr(args, "slow_mo", None),
     )
 
     if args.data:
@@ -552,6 +650,8 @@ def cmd_run(args, pipeline) -> int:
         "shadow":            cfg.shadow,
         "ci":                cfg.ci,
         "ci_output":         cfg.ci_output,
+        "screenshots":       cfg.screenshots,
+        "slow_mo_ms":        cfg.slow_mo_ms,
     }))
     # A failing workflow is a failing command — CI depends on the exit code.
     return _exit_code(results)
@@ -669,22 +769,133 @@ class _LazyExecutor:
         return await self._executor.execute(mapped, headless=headless)
 
 
+# ── schedule ──────────────────────────────────────────────────────────────────
+
+def _next_text(row: dict) -> str:
+    return row["next_run"].replace("T", " ")[:16] if row.get("next_run") else "-"
+
+
+def _last_text(row: dict) -> str:
+    last = row.get("last")
+    if not last:
+        return "not run yet"
+    ids = ", ".join(r.get("run_id") or r["flow"] for r in last["runs"])
+    return f"last {last['status']} ({ids})"
+
+
+def _print_runs(answer: dict) -> int:
+    for r in answer["runs"]:
+        _out(f"{r['flow']} {r.get('run_id') or '-'} {r['status']}")
+        if r.get("error"):
+            _out(f"  {r['error']}")
+    if answer.get("warning"):
+        print(f"warning: {answer['warning']}", file=sys.stderr)
+    return 0 if answer["status"] == "passed" else 1
+
+
+def cmd_schedule_list(args, pipeline) -> int:
+    from stepper.agent_api import list_schedules
+    from stepper.schedules.store import describe
+    found = list_schedules()
+    if "error" in found:
+        raise CommandError(found["error"])
+    if args.json:
+        print(json.dumps(found, indent=2))
+        return 0
+    for row in found["schedules"]:
+        when = "paused" if row["paused"] else f"next {_next_text(row)}"
+        _out(f"{row['id']}  {describe(row)}  {', '.join(row['flows'])}  {when}  {_last_text(row)}")
+    if not found["schedules"]:
+        _out("No schedules. `stepper schedule add --flow NAME --daily HH:MM` makes one.")
+    return 0
+
+
+def cmd_schedule_add(args, pipeline) -> int:
+    from stepper.agent_api import add_schedule
+    from stepper.schedules.store import EVERY_HOURS, describe
+    at, days, every = args.at, None, None
+    if args.daily is not None:
+        if args.at is not None:
+            raise CommandError("--at is not used with --daily; give the time as --daily HH:MM")
+        kind, at = "daily", args.daily
+    elif args.weekly is not None:
+        if args.at is None:
+            raise CommandError("--weekly needs --at HH:MM")
+        kind, days = "weekly", [d.strip().lower() for d in args.weekly.split(",")]
+    else:
+        if args.every not in EVERY_HOURS:
+            raise CommandError(f"--every must be one of {', '.join(map(str, EVERY_HOURS))}")
+        kind, every, at = "every", args.every, args.at or "00:00"
+    got = add_schedule(args.flow, kind, at=at, days=days, every_hours=every, label=args.label)
+    if not got["added"]:
+        raise CommandError(got["error"])
+    row = got["schedule"]
+    _out(f"{row['id']}  {describe(row)}  {', '.join(row['flows'])}  "
+         f"next {_next_text(row)}  ({row['job']['backend']})")
+    return 0
+
+
+def _cmd_schedule_change(name: str, verb: str):
+    def run(args, pipeline) -> int:
+        from stepper import agent_api
+        got = getattr(agent_api, f"{name}_schedule")(args.id)
+        if "error" in got:
+            raise CommandError(got["error"])
+        _out(f"schedule {args.id} {verb}")
+        return 0
+    return run
+
+
+def cmd_schedule_run_now(args, pipeline) -> int:
+    from stepper.agent_api import run_schedule
+    got = run_schedule(args.id)
+    if "error" in got:
+        raise CommandError(got["error"])
+    return _print_runs(got)
+
+
+def cmd_schedule_fire(args, pipeline) -> int:
+    from stepper import agent_api
+    from stepper.bootstrap import project
+    from stepper.schedules import fire, os_jobs, store
+    try:
+        got = fire.run(fire.project_folder(), args.id, agent_api._STEPPER_ROOT, scheduled=True)
+    except (store.ScheduleFileError, os_jobs.JobError, project.NoProject) as exc:
+        raise CommandError(str(exc)) from exc
+    if "error" in got:
+        raise CommandError(got["error"])
+    if got.get("paused"):
+        _out(got["message"])
+        return 0
+    return _print_runs(got)
+
+
 # ── Parser ────────────────────────────────────────────────────────────────────
 
 _EPILOG = """\
 Examples
   list                             show every workflow
-  run sd_happy_path --show         run one with a visible browser
-  run sd_happy_path --heal 2       let the healer fix broken selectors
+  run hello_stepper --show         run one with a visible browser
+  run hello_stepper --heal 2       let the healer fix broken selectors
   validate                         check every workflow, no browser
   actions --site sd                what SauceDemo can do
   heal apply sd_full_heal_flow     review and apply heal suggestions
   brightsky verify <slug>          verify one BrightSky workflow's current version
   brightsky verify --all-unverified  verify the whole BrightSky queue, oldest first
+  schedule add --flow db_smoke --daily 09:00   run a flow every day, started by the OS
+  schedule add --flow db_smoke --weekly mon,fri --at 07:30   or on chosen days
 
-Workflows are named, not pathed: 'sd_happy_path' resolves across all sites.
+Workflows are named, not pathed: 'hello_stepper' resolves across all sites.
 Full paths still work everywhere a name is accepted.
 """
+
+
+def _version_text() -> str:
+    from importlib import metadata
+    try:
+        return f"stepper {metadata.version('playwright-stepper-framework')}"
+    except metadata.PackageNotFoundError:
+        return "stepper unknown (not installed)"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -694,6 +905,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    parser.add_argument("--version", action="version", version=_version_text())
     sub = parser.add_subparsers(title="Commands", metavar="<command>", dest="command")
 
     # ── run ───────────────────────────────────────────────────────────────────
@@ -701,14 +913,14 @@ def build_parser() -> argparse.ArgumentParser:
         "run", help="Run a workflow file or a natural-language task",
         description="Run a workflow, or plan one from a natural-language task.",
         epilog="Examples\n"
-               "  run sd_happy_path\n"
+               "  run hello_stepper\n"
                "  run ol_search_and_add --vars '{\"query\":\"Dune\"}'\n"
                "  run ol_data_driven --data testdata.json\n"
                "  run --task 'log in and add Dune to my reading list'\n",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     run_p.add_argument("workflow", nargs="?", metavar="WORKFLOW",
-                       help="Workflow name (sd_happy_path) or path to a JSON file")
+                       help="Workflow name (hello_stepper) or path to a JSON file")
     run_p.add_argument("--workflow", dest="workflow_flag", help=argparse.SUPPRESS)
     run_p.add_argument("--task", metavar="TEXT",
                        help="Natural-language task for the AI planner instead of a workflow")
@@ -721,6 +933,15 @@ def build_parser() -> argparse.ArgumentParser:
                               "(default 1280x800). The same as STEPPER_VIEWPORT")
     browser.add_argument("--video", action="store_true",
                          help="Record video into the run's report directory")
+    browser.add_argument("--slow-mo", type=_slow_mo_ms, default=None, metavar="MS",
+                         help="Pause MS milliseconds between browser operations, 0 to 5000 "
+                              "(default: the site's own setting, usually 0)")
+
+    output_shots = run_p.add_argument_group("Screenshots")
+    output_shots.add_argument("--screenshots", choices=("every", "failures"), default="every",
+                              help="Keep a screenshot after every web step (default), or only "
+                                   "after a step that failed or was healed. A screenshot step "
+                                   "always keeps its own")
 
     data = run_p.add_argument_group("Data")
     data.add_argument("--vars", metavar="JSON",
@@ -760,7 +981,21 @@ def build_parser() -> argparse.ArgumentParser:
                     "and artifacts/. Never overwrites a file.",
     )
     init_p.add_argument("folder", nargs="?", help="Where (default: here)")
+    browser_group = init_p.add_mutually_exclusive_group()
+    browser_group.add_argument("--browser", action="store_true",
+                               help="Install the browser (chromium) after making the project")
+    browser_group.add_argument("--no-browser", action="store_true",
+                               help="Do not install the browser, and do not ask")
     init_p.set_defaults(func=cmd_init, quiet=True)
+
+    # ── install-browser ───────────────────────────────────────────────────────
+    ib_p = sub.add_parser(
+        "install-browser", help="Install the browser web flows run in (chromium)",
+        description="Install chromium with the python that runs Stepper, so no "
+                    "`playwright` command on PATH is needed. Does nothing when "
+                    "BROWSER_EXECUTABLE_PATH names a browser you already have.",
+    )
+    ib_p.set_defaults(func=cmd_install_browser, quiet=True)
 
     # ── list ──────────────────────────────────────────────────────────────────
     list_p = sub.add_parser(
@@ -787,6 +1022,75 @@ def build_parser() -> argparse.ArgumentParser:
     runs_p.add_argument("--json", action="store_true", help="As JSON (list_runs / read_run)")
     runs_p.set_defaults(func=cmd_runs, quiet=True)
 
+    # ── schedule ──────────────────────────────────────────────────────────────
+    schedule_p = sub.add_parser(
+        "schedule", help="Run flows on a schedule, started by the computer's own scheduler",
+        description="Flows that run on their own at set times: launchd on macOS, the user's "
+                    "crontab on Linux, Task Scheduler on Windows. Needs a project folder.",
+    )
+    schedule_sub = schedule_p.add_subparsers(title="Schedule commands", metavar="<schedule-command>")
+
+    s_list = schedule_sub.add_parser("list", help="List schedules, their next run and last result")
+    s_list.add_argument("--json", action="store_true", help="As JSON (list_schedules)")
+    s_list.set_defaults(func=cmd_schedule_list, quiet=True, needs_project=True)
+
+    s_add = schedule_sub.add_parser(
+        "add", help="Make a schedule and install its OS job",
+        description="Exactly one of --daily, --weekly, --every. --at is required with "
+                    "--weekly, optional with --every (default 00:00), refused with --daily.")
+    s_add.add_argument("--flow", action="append", required=True, metavar="NAME",
+                       help="A flow to run; repeat it to run several, in this order")
+    kind = s_add.add_mutually_exclusive_group(required=True)
+    kind.add_argument("--daily", metavar="HH:MM", help="Every day at this time")
+    kind.add_argument("--weekly", metavar="DAYS", help="On these days: mon,tue,wed,thu,fri,sat,sun")
+    kind.add_argument("--every", type=int, metavar="N",
+                      help="Every N hours: 1, 2, 3, 4, 6, 8 or 12")
+    s_add.add_argument("--at", metavar="HH:MM", help="The time (see above)")
+    s_add.add_argument("--label", metavar="TEXT", help="A name for the schedule (up to 60 characters)")
+    s_add.set_defaults(func=cmd_schedule_add, quiet=True, needs_project=True)
+
+    for name, verb, text in (
+            ("remove", "removed", "Remove the OS job and the schedule"),
+            ("pause", "paused", "Remove the OS job; keep the schedule"),
+            ("resume", "resumed", "Install the OS job again")):
+        one = schedule_sub.add_parser(name, help=text)
+        one.add_argument("id", help="A schedule id from `schedule list`")
+        one.set_defaults(func=_cmd_schedule_change(name, verb), quiet=True, needs_project=True)
+    run_now = schedule_sub.add_parser(
+        "run-now", help="Run a schedule's flows now, in the foreground",
+        description="Runs the flows in order, prints each run id and status, records the "
+                    "last result. Works on a paused schedule. Exits 1 unless every run passed.")
+    run_now.add_argument("id", help="A schedule id from `schedule list`")
+    run_now.set_defaults(func=cmd_schedule_run_now, quiet=True, needs_project=True)
+    fire_p = schedule_sub.add_parser(
+        "fire", help="Run by the OS scheduler, not by hand",
+        description="What the OS job runs. Like run-now, but a paused schedule runs nothing "
+                    "and an unknown id is an error naming the OS job to remove.")
+    fire_p.add_argument("id", help="A schedule id")
+    fire_p.set_defaults(func=cmd_schedule_fire, quiet=True, needs_project=True)
+    schedule_p.set_defaults(func=lambda a, p: (schedule_p.print_help(), 0)[1])
+
+    # ── delete ────────────────────────────────────────────────────────────────
+    delete_p = sub.add_parser(
+        "delete", help="Delete a run report, one screenshot, or a flow you saved",
+        description="Deletes from your project folder only. Refuses a run that is still "
+                    "running, a flow that ships with Stepper, and a flow a schedule uses. "
+                    "Asks first at a terminal; elsewhere it needs --yes.")
+    delete_sub = delete_p.add_subparsers(title="Delete commands", metavar="<delete-command>")
+    d_run = delete_sub.add_parser("run", help="Delete runs' report folders")
+    d_run.add_argument("run_ids", nargs="+", metavar="RUN_ID", help="A run id from `runs`")
+    d_run.set_defaults(func=cmd_delete_run, quiet=True, needs_project=True)
+    d_shot = delete_sub.add_parser("screenshot", help="Delete one screenshot of a run")
+    d_shot.add_argument("run_id", metavar="RUN_ID", help="A run id from `runs`")
+    d_shot.add_argument("name", metavar="NAME", help="A screenshot file name, such as cart.png")
+    d_shot.set_defaults(func=cmd_delete_screenshot, quiet=True, needs_project=True)
+    d_flow = delete_sub.add_parser("flow", help="Delete a flow saved in your project folder")
+    d_flow.add_argument("name", metavar="NAME", help="A flow name from `list`")
+    d_flow.set_defaults(func=cmd_delete_flow, quiet=True, needs_project=True)
+    for one in (d_run, d_shot, d_flow):
+        one.add_argument("--yes", action="store_true", help="Do not ask first")
+    delete_p.set_defaults(func=lambda a, p: (delete_p.print_help(), 0)[1])
+
     # ── actions ───────────────────────────────────────────────────────────────
     actions_p = sub.add_parser(
         "actions", help="List every registered action and what it does",
@@ -805,7 +1109,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "any workflow is invalid, so it works as a CI gate.",
         epilog="Examples\n"
                "  validate                    every workflow\n"
-               "  validate sd_happy_path      just this one\n",
+               "  validate hello_stepper      just this one\n",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     validate_p.add_argument("workflows", nargs="*", metavar="WORKFLOW",
@@ -875,6 +1179,9 @@ def build_parser() -> argparse.ArgumentParser:
                       help="Runs going at once, 1 to 8 (default 3)")
     ui_p.add_argument("--no-browser", action="store_true",
                       help="Do not open the browser")
+    ui_p.add_argument("--foreground", action="store_true",
+                      help="With --open: when no server runs, serve in this process "
+                           "(until it stops) instead of in the background")
     ui_mode = ui_p.add_mutually_exclusive_group()
     ui_mode.add_argument("--open", action="store_true",
                          help="Open the running server, starting one in the background if needed")

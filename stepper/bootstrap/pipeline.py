@@ -125,6 +125,10 @@ class RunConfig:
     shadow: bool = False
     ci: bool = False
     ci_output: str | None = None
+    #: `run --screenshots`: "every" step, or only "failures" (failed or healed).
+    screenshots: str = "every"
+    #: `run --slow-mo MS`: overrides the site's slow_mo for this run; None keeps it.
+    slow_mo_ms: int | None = None
     #: Which domain opens this run's session. Every shipped site is a browser
     #: site; a non-web workflow names its own. See engine/domain.py.
     domain: str = "web"
@@ -526,6 +530,7 @@ def prepare_run(cfg: RunConfig, resolver=None) -> PreparedRun:
     reporter, test_reporter = build_reporters(
         cfg.run_label, settings.browser, cfg.headless, _stepper_root
     )
+    test_reporter.run_options = run_options(cfg, settings)
 
     # The report directory is made here (resolve_screenshots_dir), so a run
     # refused below must not leave an empty one behind for list_runs to show.
@@ -549,6 +554,10 @@ def prepare_run(cfg: RunConfig, resolver=None) -> PreparedRun:
         if test_reporter is not None:
             test_reporter.discard()
         raise
+
+    # After every refusal above, so a refused run leaves no folder behind.
+    if test_reporter is not None and hasattr(test_reporter, "save_flow"):
+        test_reporter.save_flow(cfg.run_label, steps)
 
     return PreparedRun(
         cfg=cfg, steps=steps, settings=settings, resolver=resolver,
@@ -592,13 +601,21 @@ def build_session_set(prepared: PreparedRun, shared=None) -> SessionSet:
     reuses one browser across rows; a secondary domain has no rows to share.
     """
     cfg = prepared.cfg
-    adapters = {
-        name: get_domain(name).session(
-            cfg, prepared.settings, prepared.test_reporter,
-            shared=shared if name == cfg.domain else None,
-        )
-        for name in domain_names()
-    }
+    try:
+        adapters = {
+            name: get_domain(name).session(
+                cfg, prepared.settings, prepared.test_reporter,
+                shared=shared if name == cfg.domain else None,
+            )
+            for name in domain_names()
+        }
+    except BaseException:
+        # No `sessions` exists for the caller to hand to close_run, so free the
+        # run folder's lock (taken by prepare_run) here before the error goes on.
+        test_reporter = getattr(prepared, "test_reporter", None)
+        if test_reporter is not None:
+            test_reporter.release()
+        raise
     return SessionSet(adapters, primary=cfg.domain)
 
 
@@ -615,7 +632,7 @@ async def build_pipeline(prepared: PreparedRun, session, observers=None) -> Pipe
     primary domain opens here, at the same moment the browser always launched.
 
     The caller owns the sessions' lifetime: this opens the primary, and whoever
-    passed the set in is responsible for `await sessions.close_all()`.
+    passed the set in is responsible for `await close_run(prepared, sessions)`.
     """
     cfg = prepared.cfg
     if isinstance(session, SessionSet):
@@ -659,7 +676,7 @@ async def build_pipeline(prepared: PreparedRun, session, observers=None) -> Pipe
         # Every domain's hooks, keyed by domain. A step runs its own domain's
         # and no others, so the browser's screenshot hook never reaches a
         # session that is not a page.
-        hooks={name: get_domain(name).hooks(prepared.screenshots_dir)
+        hooks={name: _domain_hooks(name, prepared.screenshots_dir, cfg.screenshots)
                for name in domain_names()},
         conditions=(prepared.conditions
                     if prepared.conditions is not None
@@ -679,6 +696,20 @@ async def build_pipeline(prepared: PreparedRun, session, observers=None) -> Pipe
 # ──────────────────────────────────────────────────────────────────────────────
 # EXECUTION
 # ──────────────────────────────────────────────────────────────────────────────
+
+async def close_run(prepared: PreparedRun, sessions) -> None:
+    """Close the sessions, then free the run folder's lock — even if closing raised.
+
+    Every caller of `prepare_run` ends its run with this, so a folder does not
+    read as running for the rest of a long-lived process.
+    """
+    try:
+        await sessions.close_all()
+    finally:
+        test_reporter = getattr(prepared, "test_reporter", None)
+        if test_reporter is not None:
+            test_reporter.release()
+
 
 @contextmanager
 def _tee_logs_to_run_file(test_reporter):
@@ -792,6 +823,8 @@ async def run(
     ci_output: str | None = None,
     observers=None,
     use_heal_cache: bool = True,
+    screenshots: str = "every",
+    slow_mo_ms: int | None = None,
 ):
     """
     Plan, assemble and execute one run — the whole pipeline end to end.
@@ -809,7 +842,7 @@ async def run(
         try:
             results = await execute_pipeline(pipeline)
         finally:
-            await sessions.close_all()
+            await close_run(prepared, sessions)
     """
     cfg = RunConfig(
         workflow_path=workflow_path,
@@ -823,6 +856,8 @@ async def run(
         shadow=shadow,
         ci=ci,
         ci_output=ci_output,
+        screenshots=screenshots,
+        slow_mo_ms=slow_mo_ms,
     )
 
     # Plan and validate before anything expensive is opened.
@@ -837,12 +872,43 @@ async def run(
             pipeline = await build_pipeline(prepared, sessions, observers=observers)
             results = await execute_pipeline(pipeline)
     finally:
-        await sessions.close_all()
+        await close_run(prepared, sessions)
 
     if cfg.allure_serve:
         serve_allure(_stepper_root)
 
     return results
+
+
+def _domain_hooks(name: str, screenshots_dir, screenshots: str) -> list:
+    """
+    One domain's hooks. The screenshot policy is passed only when it is not
+    the default, so a domain registered with the older one-argument hooks
+    function keeps working for every run that does not ask for it.
+    """
+    hooks = get_domain(name).hooks
+    if screenshots == "every":
+        return hooks(screenshots_dir)
+    return hooks(screenshots_dir, screenshots=screenshots)
+
+
+def run_options(cfg: RunConfig, settings) -> dict:
+    """
+    The settings this run took effect with, as the Run page shows them:
+    metadata.json's `run_options`. Viewport is what the session reads
+    (STEPPER_VIEWPORT, which `run --viewport` sets), "" when it is the default.
+    """
+    import os
+    return {
+        "show": not cfg.headless,
+        "viewport": os.environ.get("STEPPER_VIEWPORT", ""),
+        "heal": cfg.max_heal_attempts,
+        "heal_cache": cfg.use_heal_cache,
+        "video": cfg.record_video,
+        "slow_mo_ms": cfg.slow_mo_ms if cfg.slow_mo_ms is not None
+                      else getattr(settings, "slow_mo", 0),
+        "screenshots": cfg.screenshots,
+    }
 
 
 #: A run's report directory: <date>_<time>_<run label>_<run number>.
@@ -1010,6 +1076,6 @@ async def run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> lis
                     all_results.extend(await execute_pipeline(pipeline))
                 finally:
                     # Closes this row's context; the shared browser outlives it.
-                    await sessions.close_all()
+                    await close_run(prepared, sessions)
 
     return all_results

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_run_settings.html" import fields %}
+{% block title %}Run settings{% endblock %}
+{% block content %}
+<div id="rs-form" class="rs-sheet">
+<header class="page-head rs-head"><div><h1 id="rs-title">Run settings</h1>
+<p class="lede">{% if names | length == 1 %}<span class="mono">{{ names[0] }}</span>{% else %}{{ names | length }} flows: <span class="mono">{{ names | join(", ") }}</span>{% endif %}</p></div></header>
+{% if error %}<div class="callout callout--bad" role="alert"><div class="callout-main"><p class="errtext">{{ error }}</p>{% if file_error %}<p><a href="/settings">Open Settings</a> to reset the file.</p>{% endif %}</div></div>{% endif %}
+{% if saved %}<p class="callout callout--ok" role="status">Saved as this flow's defaults. Its next runs use them.</p>{% endif %}
+{% if f %}
+<form method="post" action="/runs" class="panel rs-panel">
+  {% for n in names %}<input type="hidden" name="flow" value="{{ n }}">{% endfor %}
+  <p class="rs-legend">Global <span aria-hidden="true">→</span> This flow <span aria-hidden="true">→</span> This run: the later one wins. Fields left on "Keep" use the value shown.</p>
+  {{ fields(f, "run", viewports) }}
+  <div class="btn-row confirm-actions rs-actions">
+    <button class="btn btn--primary" type="submit" name="action" value="run"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>{{ "Run" if names | length == 1 else "Run " ~ names | length ~ " flows" }}</button>
+    {% if names | length == 1 and own %}<button class="btn" type="submit" name="action" value="save">Save as this flow's defaults</button>{% endif %}
+    <a class="btn btn--ghost" href="{{ back }}" data-rs-close>Cancel</a>
+  </div>
+</form>
+{% endif %}
+</div>
+{% endblock %}

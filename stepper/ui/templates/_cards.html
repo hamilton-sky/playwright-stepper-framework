@@ -1,0 +1,60 @@
+{% from "_ui.html" import badge %}
+{# The run card Reports shows; Live builds its own variant in live.html with the same classes. #}
+{% macro stepbar(r) -%}
+<span class="stepbar" aria-hidden="true">{% if r.passed %}<i class="seg seg--passed" style="flex:{{ r.passed }}"></i>{% endif %}{% if r.healed %}<i class="seg seg--healed" style="flex:{{ r.healed }}"></i>{% endif %}{% if r.failed %}<i class="seg seg--failed" style="flex:{{ r.failed }}"></i>{% endif %}{% if r.skipped %}<i class="seg seg--skipped" style="flex:{{ r.skipped }}"></i>{% endif %}</span>
+{%- endmacro %}
+
+{% macro run_card(r) %}
+{% set st = STATUSES.get(r.status, (r.status, "")) %}
+{% set cid = "c-" ~ r.run_id %}
+<li><article class="run-card" data-status="{{ r.status }}" aria-labelledby="{{ cid }}">
+  <label class="run-card__check"><input type="checkbox" name="run" value="{{ r.run_id }}" form="delete-selected" aria-label="Select run {{ r.flow }}, {{ r.started_at | absolute }}"></label>
+  <div class="run-card__thumb">
+    {% if r.thumbnail %}<img src="/runs/{{ r.run_id | urlencode }}/screenshots/{{ r.thumbnail.name | urlencode }}" alt="" loading="lazy">
+      {% if r.status == "failed" and r.thumbnail.step %}<span class="thumb-pill thumb-pill--bl thumb-pill--failed"><span aria-hidden="true">✕</span> step {{ r.thumbnail.step }}</span>{% endif %}
+    {% else %}<div class="run-card__noshot"><span class="glyph" aria-hidden="true">{{ st[1] }}</span>No screenshots</div>{% endif %}
+  </div>
+  <div class="run-card__body">
+    <div class="run-card__top">{{ badge(r.status) }}<h3 class="run-card__title" id="{{ cid }}"><a href="/runs/{{ r.run_id | urlencode }}">{{ r.flow }}</a></h3></div>
+    <div class="run-card__meta"><span title="{{ r.started_at | absolute }}">{{ r.started_at | clock }} &middot; {{ r.started_at | ago }}</span><span class="mono" title="Duration">{{ r.duration_ms | duration }}</span></div>
+    <div class="run-card__steps"><span>{% if r.status == "incomplete" %}{{ r.passed + r.healed }} of {{ r.total_steps }} steps so far{% else %}{{ r.passed + r.healed }} of {{ r.total_steps }} steps ok{% endif %}{% if r.failed %}, <span class="bad">{{ r.failed }} failed</span>{% endif %}</span>{{ stepbar(r) }}</div>
+  </div>
+</article></li>
+{% endmacro %}
+
+{# Cards | List: two real links, ?view=list. aria-current marks the one shown. Reports and Flows. #}
+{% macro view_switch(cards_href, list_href, view) %}
+<nav class="view-switch" aria-label="View">
+  <a href="{{ cards_href }}"{% if view == "cards" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Cards</a>
+  <a href="{{ list_href }}"{% if view == "list" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>List</a>
+</nav>
+{% endmacro %}
+
+{# Run, Run with settings, Delete: the same three controls in a table row and on a card.
+   `why` is the id the disabled Run points at. #}
+{% macro flow_actions(f, why) -%}
+{% if f.disabled %}<button class="btn btn--sm act-run" type="button" aria-disabled="true" aria-label="Run {{ f.name }}, unavailable" aria-describedby="{{ why }}" title="{{ f.disabled }}">Run</button><span class="visually-hidden" id="{{ why }}">{{ f.disabled }}</span>
+{% else %}<form class="act-run" method="post" action="/runs"><button class="btn btn--sm" type="submit" name="flow" value="{{ f.name }}" aria-label="Run {{ f.name }}">Run</button></form>
+<a class="btn btn--sm btn--icon act-settings" href="/run-settings?flow={{ f.name | urlencode }}" data-run-settings aria-label="Run {{ f.name }} with settings" title="Run with settings"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></a>{% endif %}
+{% if f.own %}<form class="inline-form act-delete" method="post" action="/flows/{{ f.name | urlencode }}/delete"><button class="btn btn--sm btn--danger" type="submit" aria-label="Delete flow {{ f.name }}">Delete</button></form>{% endif %}
+{%- endmacro %}
+
+{# A flow as a card: the Flows page's Cards view. Same .run-card family as a run. The name
+   link is stretched over the card; the checkbox, the settings chip, the badge and the
+   buttons sit above it (z-index 2) and keep their own clicks. #}
+{% macro flow_card(f, cid, ov) %}
+{% set accent = "failed" if f.check.kind == "bad" else ("incomplete" if f.check.kind == "warn" else (f.last_run.status if f.last_run else "none")) %}
+<li><article class="run-card flow-card" data-status="{{ accent }}" aria-labelledby="{{ cid }}">
+  <div class="flow-card__head">
+    <label class="run-card__check"><input type="checkbox" name="flow" value="{{ f.name }}" form="run-selected" aria-label="Select {{ f.name }}"{% if f.disabled %} disabled{% endif %}></label>
+    <h3 class="run-card__title" id="{{ cid }}"><a class="mono" href="/flows/{{ f.name | urlencode }}">{{ f.name }}</a></h3>
+    {% if ov %}<a class="badge badge--flow flow-card__ovr" href="/settings#ovr-{{ f.name }}" title="{% for it in ov %}{{ it.key }}: {{ it.text }}{% if not loop.last %}, {% endif %}{% endfor %}">{{ ov | length }} setting{{ "" if ov | length == 1 else "s" }}</a>{% endif %}
+  </div>
+  <div class="run-card__body flow-card__body">
+    {% if f.title %}<p class="flow-card__title">{{ f.title }}</p>{% endif %}
+    <div class="flow-card__chips">{% for d in f.domains or [] %}<span class="chip mono">{{ d }}</span>{% endfor %}<span class="check check--{{ f.check.kind }}">{{ f.check.text }}</span></div>
+    <div class="run-card__meta flow-card__last">{% if f.last_run %}<span class="flow-card__badge">{{ badge(f.last_run.status, href="/runs/" ~ (f.last_run.run_id | urlencode)) }}</span><span title="{{ f.last_run.started_at | absolute }}">{{ f.last_run.started_at | ago }}</span>{% else %}<span>Never run</span>{% endif %}</div>
+    <div class="btn-row flow-card__actions">{{ flow_actions(f, "why-" ~ cid) }}</div>
+  </div>
+</article></li>
+{% endmacro %}

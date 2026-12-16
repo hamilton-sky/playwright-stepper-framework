@@ -2,14 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stopped - Stepper</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/shell.js"></script>
 </head>
 <body>
-<main>
+{# Deliberately stands alone: it is served while the server is shutting down. #}
+<main class="content content--solo" id="main">
+<div class="empty">
 <h1>Stepper has stopped</h1>
 <p>Every run was stopped and the server is shutting down. You can close this tab.</p>
 <p>Start it again with <code>stepper ui --open</code>.</p>
+</div>
 </main>
 </body>
 </html>

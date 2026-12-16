@@ -1,18 +1,22 @@
 {% extends "base.html" %}
+{% from "_ui.html" import badge %}
 {% block title %}Run {{ run.run_id }}{% endblock %}
 {% block content %}
-{% set st = STATUSES.get(run.status, (run.status, "")) %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/reports">Reports</a> / <span class="mono" aria-current="page">{{ run.run_id }}</span></nav>
-<header class="page-head run-head">
+<header class="page-head">
   <div>
-    <div class="run-title"><span class="badge badge--{{ run.status }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</span><h1 class="mono">{{ run.flow }}</h1></div>
+    <div class="run-title">{{ badge(run.status) }}<h1 class="mono">{{ run.flow }}</h1></div>
     <div class="meta">
       <span class="chip" title="{{ run.started_at | absolute }}">{{ run.started_at | absolute }}</span>
       <span class="chip">{{ run.duration_ms | duration }}</span>
       {% if run.browser and run.browser.browser %}<span class="chip">{{ run.browser.browser }}{% if run.browser.headless %} &middot; headless{% endif %}</span>{% endif %}
+      {% if options_line %}<span class="chip" title="The run settings this run used">{{ options_line }}</span>{% endif %}
     </div>
   </div>
-  <form method="post" action="/runs"><input type="hidden" name="flow" value="{{ run.flow }}"><button class="btn btn--primary" type="submit">Run again</button></form>
+  <div class="btn-row">
+    <form method="post" action="/runs"><input type="hidden" name="flow" value="{{ run.flow }}"><button class="btn btn--primary" type="submit">Run again</button></form>
+    <form method="post" action="/runs/{{ run.run_id | urlencode }}/delete"><button class="btn btn--danger" type="submit" aria-label="Delete report {{ run.run_id }}">Delete</button></form>
+  </div>
 </header>
 
 {% if run.status == "incomplete" %}
@@ -20,8 +24,8 @@
 {% endif %}
 
 <div class="tiles">
-  <div class="tile"><div class="tile-label">Passed</div><div class="tile-num tile-num--passed">{{ run.passed }}</div></div>
-  <div class="tile"><div class="tile-label">Failed</div><div class="tile-num tile-num--failed">{{ run.failed }}</div></div>
+  <div class="tile"><div class="tile-label">Passed</div><div class="tile-num{% if run.passed %} tile-num--passed{% endif %}">{{ run.passed }}</div></div>
+  <div class="tile"><div class="tile-label">Failed</div><div class="tile-num{% if run.failed %} tile-num--failed{% endif %}">{{ run.failed }}</div></div>
   <div class="tile"><div class="tile-label">Skipped / healed</div><div class="tile-num">{{ run.skipped }} / {{ run.healed }}</div></div>
   <div class="tile"><div class="tile-label">Success rate</div>
     {% if rate is none %}<div class="tile-num">-</div><div class="subtle">no passed or failed step</div>
@@ -36,32 +40,64 @@
   <div class="callout-main">
     <h2>Step {{ first.num }} failed{% if first.description %} &middot; {{ first.description }}{% endif %}</h2>
     {% if first.error %}<pre class="errtext">{{ first.error }}</pre>{% endif %}
+    <p><a href="#step-{{ first.num }}" data-open-step="{{ first.num }}">Open step {{ first.num }} in the steps &darr;</a></p>
   </div>
   {% if fail_shot %}<a class="callout-shot" href="/runs/{{ run.run_id }}/screenshots/{{ fail_shot | urlencode }}" data-lightbox><img src="/runs/{{ run.run_id }}/screenshots/{{ fail_shot | urlencode }}" alt="Screenshot of step {{ first.num }}" loading="lazy"></a>{% endif %}
 </section>
 {% endif %}
 
-<section class="panel" aria-label="Steps">
-  <h2>Steps</h2>
-  {% if run.steps %}
+{% macro shot_url(name) %}/runs/{{ run.run_id | urlencode }}/screenshots/{{ name | urlencode }}{% endmacro %}
+<div class="run-body{% if not run.screenshots %} run-body--noshots{% endif %}" id="run-body">
+<section class="panel" aria-label="Steps and flow">
+  <div class="tabs" role="tablist" aria-label="Run detail">
+    <button class="tab" role="tab" id="tab-steps" aria-controls="pane-steps" aria-selected="true" tabindex="0">Steps <span class="n">{{ steps | length }}</span></button>
+    <button class="tab" role="tab" id="tab-flow" aria-controls="pane-flow" aria-selected="false" tabindex="-1">Flow JSON</button>
+  </div>
+  <div class="is-active" id="pane-steps" role="tabpanel" aria-labelledby="tab-steps">
+  <h2 class="nojs-only">Steps</h2>
+  {% if steps %}
   <div class="table-wrap table-wrap--flat">
-    <table class="t">
-      <caption class="visually-hidden">The steps of this run, with status and duration</caption>
-      <thead><tr><th scope="col">#</th><th scope="col">Step</th><th scope="col">Status</th><th scope="col">Time</th><th scope="col">Screenshot</th></tr></thead>
+    <table class="t t--steps">
+      <caption class="visually-hidden">The steps of this run. Each step opens to show its result, its JSON and its screenshots.</caption>
+      <thead><tr><th scope="col" class="num-col">#</th><th scope="col">Step</th><th scope="col" class="status-col">Status</th><th scope="col" class="shot-col">Shots</th><th scope="col" class="time-col">Time</th></tr></thead>
       <tbody>
-      {% for s in run.steps %}
-      {% set ss = STATUSES.get(s.status, (s.status, "")) %}
-      <tr>
-        <td class="subtle">{{ s.num }}</td>
-        <th scope="row"><span class="mono action">{{ s.action }}</span>
-          <div class="sub">{{ s.description }}</div>
-          {% if s.status == "failed" and s.error %}<pre class="errtext">{{ s.error }}</pre>{% endif %}
-          {% if s.status == "skipped" and s.skip_reason %}<div class="sub">Skipped: {{ s.skip_reason }}</div>{% endif %}</th>
-        <td><span class="badge badge--{{ s.status }}"><span aria-hidden="true">{{ ss[1] }}</span> {{ ss[0] }}</span></td>
-        <td class="mono">{{ s.get("duration_ms") | duration }}</td>
-        {% set step_shot = (s.get("screenshots") or []) | select("in", listed) | list | last %}
-        <td>{% if step_shot %}<a class="step-thumb" href="/runs/{{ run.run_id }}/screenshots/{{ step_shot | urlencode }}" data-lightbox title="Open the screenshot of step {{ s.num }}"><img src="/runs/{{ run.run_id }}/screenshots/{{ step_shot | urlencode }}" alt="Screenshot of step {{ s.num }}" loading="lazy"></a>{% endif %}</td>
+      {% for s in steps %}
+      <tr class="step-row{% if s.status == 'failed' %} is-failed{% endif %}{% if s.status == 'notrun' %} is-not-run{% endif %}" id="step-{{ s.num }}" data-step="{{ s.num }}">
+        <td class="num-col subtle"><svg class="icon chev" aria-hidden="true"><use href="#i-chev"/></svg>{{ s.num }}</td>
+        <th scope="row"><button class="step-toggle" type="button" aria-expanded="true" aria-controls="step-{{ s.num }}-detail"><span class="mono action">{{ s.action }}</span><span class="sub">{{ s.description }}</span>{% if s.status == "failed" and s.error %}<span class="step-err1" aria-hidden="true">{{ s.error.split("\n")[0] }}</span>{% endif %}</button></th>
+        <td class="status-col">{{ badge(s.status) }}</td>
+        <td class="shot-col">{% if s.shots %}<svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg> <span>{{ s.shots | length }}</span><span class="visually-hidden"> screenshot{{ "s" if s.shots | length > 1 }}</span>{% else %}<span aria-hidden="true">&ndash;</span><span class="visually-hidden">no screenshot</span>{% endif %}</td>
+        <td class="time-col mono">{% if s.status == "notrun" %}-{% else %}{{ s.get("duration_ms") | duration }}{% endif %}</td>
       </tr>
+      <tr class="step-detail" id="step-{{ s.num }}-detail" data-step="{{ s.num }}"><td colspan="5">
+        <div class="detail"><div class="detail-main">
+          <section><h3>Result</h3><dl class="kv">
+            <dt>Status</dt><dd>{{ badge(s.status) }}</dd>
+            {% if s.status == "notrun" %}
+            <dt>Why</dt><dd>The run stopped before this step.</dd>
+            {% else %}
+            <dt>Duration</dt><dd class="mono">{{ s.get("duration_ms") | duration }}</dd>
+            {% if s.confidence %}<dt>Element</dt><dd>resolved at {{ (s.confidence * 100) | round | int }}% confidence</dd>{% endif %}
+            {% if s.heal_attempts %}<dt>Heal attempts</dt><dd>{{ s.heal_attempts }}</dd>{% endif %}
+            {% if s.domain %}<dt>Domain</dt><dd class="mono">{{ s.domain }}</dd>{% endif %}
+            {% if s.status == "skipped" and s.skip_reason %}<dt>Skipped</dt><dd>{{ s.skip_reason }}</dd>{% endif %}
+            <dt>Screenshots</dt><dd>{{ s.shots | length if s.shots else "none" }}</dd>
+            {% endif %}
+          </dl></section>
+          {% if s.status == "failed" and s.error %}<section><h3>Error</h3><pre class="errtext">{{ s.error }}</pre></section>{% endif %}
+          {% if s.healed_element %}<section><h3>Healed selector</h3><div class="heal"><span class="subtle">was</span><code class="was">{{ s.healed_element.original | tojson }}</code><span class="subtle">now</span><code class="now">{{ s.healed_element.healed | tojson }}</code></div></section>{% endif %}
+          {% if s.output_html %}<section><h3>Output</h3>{{ s.output_html }}</section>{% endif %}
+          {% if s.step_html %}<section><h3>Step JSON <a class="link" href="#flow-step-{{ s.num }}" data-goto-flow="{{ s.num }}">Show in flow &rarr;</a></h3>{{ s.step_html }}</section>{% endif %}
+        </div>
+        <div class="detail-shots{% if s.shots | length > 1 %} is-many{% endif %}">
+          <h3>{% if s.shots | length > 1 %}Screenshots &middot; {{ s.shots | length }}{% else %}Screenshot{% endif %}</h3>
+          {% for name in s.shots %}
+          <div><a href="{{ shot_url(name) }}" data-lightbox><img src="{{ shot_url(name) }}" alt="{{ name }}, step {{ s.num }}" loading="lazy"></a><div class="cap mono">{{ name }}</div></div>
+          {% else %}
+          <div class="noshot"><svg class="icon" aria-hidden="true"><use href="#i-camera-off"/></svg><span>{% if s.status == "notrun" %}This step did not run.{% elif s.step_json and s.step_json.skip_screenshot %}No screenshot: the step sets <code>skip_screenshot</code>.{% else %}This step saved no screenshot.{% endif %}</span></div>
+          {% endfor %}
+        </div></div>
+      </td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -69,19 +105,41 @@
   {% else %}
   <p class="subtle">This run recorded no steps.</p>
   {% endif %}
+  </div>
+  <div id="pane-flow" role="tabpanel" aria-labelledby="tab-flow">
+  <h2 class="nojs-only">Flow JSON</h2>
+  {% if flow_html %}
+  <div class="code-wrap" data-codeview>
+    <div class="code-bar">
+      <span class="snapshot-note"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>{% if snapshot %}<span>As it ran: <code>flow.json</code> saved with this run &middot; {{ flow_html.lines }} lines</span>{% else %}<span>This run has no saved copy of its flow. Showing the flow as it is now: it may have changed since.</span>{% endif %}</span>
+      <span class="spacer"></span>
+      <button class="btn btn--sm" type="button" data-fold-steps aria-pressed="false">Fold steps</button>
+      <button class="btn btn--sm" type="button" data-copy><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+    </div>
+    {{ flow_html.html }}
+  </div>
+  <script type="application/json" id="flow-data">{{ flow | tojson }}</script>
+  {% else %}
+  <p class="subtle">This run has no saved copy of its flow, and the flow <code>{{ run.flow }}</code> is not there any more.</p>
+  {% endif %}
+  </div>
 </section>
 
 {% if run.screenshots %}
-<section class="panel" aria-label="Screenshots">
-  <h2>Screenshots</h2>
-  <ul class="gallery">
+<aside class="panel rail" aria-label="Screenshots">
+  <div class="rail-head"><h2>Screenshots</h2><span class="subtle">{{ shot_count }}</span></div>
+  <ul class="rail-list">
     {% for x in run.screenshots %}
-    <li><a href="/runs/{{ run.run_id }}/screenshots/{{ x.name | urlencode }}" data-lightbox><img src="/runs/{{ run.run_id }}/screenshots/{{ x.name | urlencode }}" alt="{{ x.name }}{% if x.step %}, step {{ x.step }}{% endif %}" loading="lazy"></a>
-      <span class="subtle">{{ x.name }}</span></li>
+    <li class="shot-item{% if x.step and steps[x.step - 1] is defined and steps[x.step - 1].status == 'failed' %} is-failed{% endif %}"{% if x.step %} data-step="{{ x.step }}"{% endif %}>
+      <a href="{{ shot_url(x.name) }}" data-lightbox><img src="{{ shot_url(x.name) }}" alt="{{ x.name }}{% if x.step %}, step {{ x.step }}{% endif %}" loading="lazy"></a>
+      <div class="shot-cap">{% if x.step %}<a class="step-chip" href="#step-{{ x.step }}" data-open-step="{{ x.step }}" aria-label="Open step {{ x.step }}">Step {{ x.step }}</a>{% endif %}<span class="name mono" title="{{ x.name }}">{{ x.name }}</span>
+        <form method="post" action="/runs/{{ run.run_id | urlencode }}/screenshots/{{ x.name | urlencode }}/delete"><button class="icon-btn" type="submit" aria-label="Delete screenshot {{ x.name }}" title="Delete"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button></form></div>
+    </li>
     {% endfor %}
   </ul>
-</section>
+</aside>
 {% endif %}
+</div>
 
 <section class="panel" aria-label="Log">
   <h2>Log</h2>
@@ -89,4 +147,6 @@
   {% else %}<p class="subtle">This run wrote no log.</p>{% endif %}
 </section>
 <script src="/static/lightbox.js"></script>
+<script src="/static/codeview.js"></script>
+<script src="/static/steps.js"></script>
 {% endblock %}

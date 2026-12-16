@@ -22,7 +22,9 @@ playwright-stepper-framework/
 ├── stepper/                          # The Automation Engine
 │   ├── main.py                       # Entry point (python stepper/main.py)
 │   ├── __main__.py · cli.py          # `python -m stepper`, subcommands (list, actions, run, validate,
-│   │                                 #   book, blocks, schema, mcp, runs, init)
+│   │                                 #   book, blocks, schema, mcp, runs, init, ui, schedule, delete)
+│   ├── run_settings.py               # run_settings.json: global + per-flow run settings,
+│   │                                 #   merged for the UI and schedules (not `run`/MCP)
 │   ├── agent_api.py                  # book, find_blocks, make_step, validate_flow, save_flow,
 │   │                                 #   list_flows, read_flow, run_flow, list_runs, read_run
 │   ├── mcp_server.py                 # the same over MCP (stdio), plus view_screenshot
@@ -80,6 +82,10 @@ playwright-stepper-framework/
 │   │   ├── launcher.py               # --install-launcher: macOS app, Linux entry, Windows shortcut
 │   │   ├── templates/                # Jinja2 pages
 │   │   └── static/                   # CSS, JS, icon
+│   ├── schedules/                    # Flows on a timer, started by the OS (docs/schedules.md)
+│   │   ├── store.py                  # schedules.json: validation, the one writer, next run, last result
+│   │   ├── os_jobs.py                # launchd / crontab / Task Scheduler backends: install, uninstall
+│   │   └── fire.py                   # run-now and the OS job's `fire`: run the flows, write last.json
 │   ├── brightsky/                    # BrightSky verification adapter
 │   └── tests/unit/                   # Unit suite — no browser, no network
 │
@@ -90,6 +96,7 @@ playwright-stepper-framework/
 │       └── tests/test_openlibrary_flows.py
 │
 ├── docs/
+│   ├── getting-started.md            # Install, init, first run, the UI — for a new user
 │   ├── adding-your-app.md            # Point Stepper at your own app — six files
 │   ├── playwright-pitfalls.md        # Seven failure modes and their guards
 │   ├── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
@@ -98,6 +105,7 @@ playwright-stepper-framework/
 │   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
 ├── scripts/
 │   ├── download_models.py            # Pre-cache the ML models into stepper/models/
+│   ├── clean_install_check.sh        # Build the wheel, install it in a fresh venv, run hello_stepper
 │   └── purge-model-history.sh        # Strip the old vendored model from git history
 ├── .github/workflows/                # CI
 ├── pyproject.toml                    # Package + pytest config (unit suite is the default)
@@ -126,6 +134,7 @@ Read the relevant rule file **before** making changes in that area:
 | Step statuses, exit codes, what counts as failed | [docs/statuses-and-exit-codes.md](docs/statuses-and-exit-codes.md) |
 | Running flows from a job queue (`stepper mcp --job`) | [docs/job-runners.md](docs/job-runners.md) |
 | The local web UI (`stepper ui`) | [docs/ui.md](docs/ui.md) |
+| Running flows on a schedule (`stepper schedule`) | [docs/schedules.md](docs/schedules.md) |
 | Full architecture diagrams | [ARCHITECTURE.md](ARCHITECTURE.md) |
 
 ---
@@ -141,6 +150,14 @@ pytest stepper/tests/ --ignore=stepper/tests/unit
 
 # Plain-POM example suite (real browser + OpenLibrary credentials)
 cd examples/plain_pom && pytest tests/
+
+# Installed-package basics: version, and the browser (no `playwright` on PATH needed)
+stepper --version
+stepper install-browser
+
+# Prove the new-user path: builds the wheel, installs it in a fresh venv with an empty
+# HOME, runs hello_stepper and starts the UI. Needs PyPI and a chromium.
+bash scripts/clean_install_check.sh
 
 # Discover what is available
 python stepper/main.py list                  # every workflow, by site
@@ -189,6 +206,20 @@ python stepper/main.py runs --flow sd_happy_path
 python stepper/main.py runs <run_id>
 python stepper/main.py list --json --site sd
 
+# Run flows on a timer, started by the OS (launchd, crontab, Task Scheduler), with
+# Stepper closed. Needs a project folder. docs/schedules.md
+python stepper/main.py schedule add --flow db_smoke --daily 09:00
+python stepper/main.py schedule add --flow db_smoke --weekly mon,fri --at 07:30
+python stepper/main.py schedule list                # next run and last result
+python stepper/main.py schedule run-now <id>        # run its flows now
+python stepper/main.py schedule pause <id>          # also: resume, remove
+
+# Delete a run report, one screenshot, or a flow you saved. Refuses a running run,
+# a shipped flow and a flow a schedule uses. Asks first at a terminal; --yes skips it.
+python stepper/main.py delete run <run_id> --yes
+python stepper/main.py delete screenshot <run_id> cart.png --yes
+python stepper/main.py delete flow my_flow --yes
+
 # A browser session and a SQLite connection in one run, sharing one context.
 # No network and no credentials — the page is a checked-in file:// fixture.
 python stepper/main.py run db_web_mixed \
@@ -228,6 +259,11 @@ PHPTRAVELS_EMAIL=user@phptravels.com PHPTRAVELS_PASSWORD=demouser \
 python stepper/sites/saucedemo/fixtures/server.py --port 8097 &
 SAUCEDEMO_BASE_URL=http://127.0.0.1:8097 python stepper/main.py run sd_happy_path \
     --vars '{"base_url": "http://127.0.0.1:8097"}'
+
+# Keep screenshots only for failed or healed steps, slow the browser down. The UI's
+# Settings page and Run settings dialog set these per flow or per run
+# (run_settings.json in the project; docs/ui.md#run-settings).
+python stepper/main.py run <workflow> --screenshots failures --slow-mo 250
 
 # Run at phone size, keep named screenshots, and fail on layout violations.
 # `--viewport` is the same as STEPPER_VIEWPORT; `@mobile` adds touch + a mobile

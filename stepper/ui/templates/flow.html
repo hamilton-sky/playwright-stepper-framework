@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_ui.html" import badge %}
+{% block title %}{{ flow_name }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/flows">Flows</a> / <span class="mono" aria-current="page">{{ flow_name }}</span></nav>
+<header class="page-head">
+  <div>
+    <div class="run-title"><h1 class="mono">{{ flow_name }}</h1></div>
+    {% if flow.name and flow.name != flow_name %}<p class="lede">{{ flow.name }}</p>{% elif row.title %}<p class="lede">{{ row.title }}</p>{% endif %}
+    <div class="meta">
+      {% if row.component and row.component not in (row.domains or []) %}<span class="chip">{{ row.component }}</span>{% endif %}
+      {% for d in row.domains or [] %}<span class="chip mono">{{ d }}</span>{% endfor %}
+      <span class="chip">{{ steps | length }} step{{ "" if steps | length == 1 else "s" }}</span>
+      {% if row.check %}<span class="check check--{{ row.check.kind }}">{{ row.check.text }}</span>{% endif %}
+    </div>
+  </div>
+  <div class="btn-row">
+    {% if row.disabled %}<button class="btn btn--primary" type="button" aria-disabled="true" aria-describedby="why-run" title="{{ row.disabled }}"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run</button><span class="visually-hidden" id="why-run">{{ row.disabled }}</span>
+    {% else %}<form method="post" action="/runs"><button class="btn btn--primary" type="submit" name="flow" value="{{ flow_name }}"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run</button></form>{% endif %}
+    {% if not row.disabled %}<a class="btn" href="/run-settings?flow={{ flow_name | urlencode }}" data-run-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Run settings</a>{% endif %}
+    <a class="btn" href="/reports?flow={{ flow_name | urlencode }}">All runs</a>
+    {% if overrides %}<a class="badge badge--flow" href="/settings#ovr-{{ flow_name }}" title="{% for it in overrides %}{{ it.key }}: {{ it.text }}{% if not loop.last %}, {% endif %}{% endfor %}">{{ overrides | length }} own setting{{ "" if overrides | length == 1 else "s" }}</a>{% endif %}
+  </div>
+</header>
+
+{% if recent %}
+<div class="recent" aria-label="Recent runs"><span class="subtle">Recent runs</span>
+  {% for r in recent %}
+  <a class="run-pill" href="/runs/{{ r.run_id | urlencode }}">{{ badge(r.status) }}<span title="{{ r.started_at | absolute }}">{{ r.started_at | ago }}</span></a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="panel" aria-label="Flow JSON" id="flow-page">
+  <h2>Flow JSON</h2>
+  <div class="flow-layout">
+    {% if steps %}
+    <nav class="outline" aria-label="Steps in this flow"><ol>
+      {% for s in steps %}
+      <li><a href="#flow-step-{{ loop.index }}" data-outline="{{ loop.index }}" aria-current="false"><span class="o-n">{{ loop.index }}</span><span><span class="o-a">{{ s.action or s.include or "" }}</span><span class="o-d">{{ s.description }}</span></span></a></li>
+      {% endfor %}
+    </ol></nav>
+    {% endif %}
+    <div class="code-wrap" data-codeview>
+      <div class="code-bar">
+        <span class="path">{{ path }}</span><span class="subtle">&middot; read-only &middot; {{ line_count }} lines</span>
+        <span class="spacer"></span>
+        <button class="btn btn--sm" type="button" data-fold-steps aria-pressed="false">Fold steps</button>
+        <button class="btn btn--sm" type="button" data-copy><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+      </div>
+      {{ code }}
+    </div>
+  </div>
+</section>
+<script type="application/json" id="flow-data">{{ flow | tojson }}</script>
+<script src="/static/codeview.js"></script>
+{% endblock %}

@@ -20,6 +20,7 @@ from stepper import agent_api
 
 MAX_PARALLEL_RANGE = (1, 8)
 KEEP_FINISHED = 50
+LINGER_S = 120.0        # how long a finished run stays on Live before Reports is its home
 TAIL_LINES = 30
 GRACE_S = 5.0
 
@@ -31,21 +32,33 @@ class QueueFull(Exception):
 
 
 class _Job:
-    __slots__ = ("job_id", "flow", "state", "run_id", "error", "tag", "process", "output_path")
+    __slots__ = ("job_id", "flow", "state", "run_id", "error", "tag", "process", "output_path",
+                 "ended_at", "started_wall", "ended_wall", "options")
 
-    def __init__(self, flow: str):
+    def __init__(self, flow: str, options: dict | None = None):
         self.job_id = secrets.token_hex(8)
         self.flow = flow
+        #: start_run keyword arguments (run_settings.run_kwargs), fixed at
+        #: submit: what the user saw when they pressed Run is what runs.
+        self.options: dict = dict(options or {})
         self.state = "queued"
         self.run_id: str | None = None
         self.error: str | None = None
         self.tag: str | None = None
         self.process = None
         self.output_path: str | None = None
+        self.ended_at: float | None = None     # time.monotonic() when it left queued/running
+        self.started_wall: float | None = None  # time.time() at launch, for "Started 14:51"
+        self.ended_wall: float | None = None
 
     def row(self) -> dict:
         return {"job_id": self.job_id, "flow": self.flow, "state": self.state,
-                "run_id": self.run_id, "error": self.error}
+                "run_id": self.run_id, "error": self.error,
+                "started_at": self.started_wall, "ended_at": self.ended_wall}
+
+    def on_live(self, now: float) -> bool:
+        """Queued, running, or finished less than LINGER_S ago."""
+        return self.state in _LIVE or self.ended_at is None or now - self.ended_at < LINGER_S
 
 
 def _tail(path: str | None) -> str | None:
@@ -111,15 +124,21 @@ class RunQueue:
 
     # ── submit / stop ────────────────────────────────────────────────────────
 
-    def submit(self, names: list[str]) -> list[dict]:
+    def submit(self, names: list[str], options: dict | None = None) -> list[dict]:
+        """
+        Queue each flow. `options` maps a flow name to its start_run keyword
+        arguments (show, viewport, heal, ...); a flow it does not name runs
+        with start_run's defaults.
+        """
         for name in names:
             if not isinstance(name, str) or not agent_api._NAME.fullmatch(name):
                 raise ValueError(f"not a flow name: {name!r}")
+        options = options or {}
         with self._lock:
             queued = sum(1 for j in self._jobs if j.state == "queued")
             if queued + len(names) > self._max_queued:
                 raise QueueFull(f"{queued} runs already wait; at most {self._max_queued} may")
-            jobs = [_Job(name) for name in names]
+            jobs = [_Job(name, options.get(name)) for name in names]
             self._jobs.extend(jobs)
             return [j.row() for j in jobs]
 
@@ -169,7 +188,7 @@ class RunQueue:
 
     def _launch(self, job: _Job) -> None:
         try:
-            got = self._start(job.flow, stepper_root=self._root)
+            got = self._start(job.flow, stepper_root=self._root, **job.options)
         except Exception as exc:    # the job reports it; the queue goes on
             job.state, job.error = "not_started", f"the run could not be started: {exc}"
             return
@@ -178,6 +197,7 @@ class RunQueue:
             job.error = got.get("error") or "the run could not be started"
             return
         job.state = "running"
+        job.started_wall = time.time()
         job.tag, job.process, job.output_path = got["tag"], got["process"], got["output_path"]
 
     def _follow(self, job: _Job) -> None:
@@ -201,7 +221,11 @@ class RunQueue:
         job.process = job.output_path = None
 
     def _prune(self) -> None:
+        now = time.monotonic()
         finished = [j for j in self._jobs if j.state not in _LIVE]
+        for job in finished:
+            if job.ended_at is None:
+                job.ended_at, job.ended_wall = now, time.time()
         drop = {id(j) for j in finished[:-KEEP_FINISHED]} if len(finished) > KEEP_FINISHED else set()
         if drop:
             self._jobs = [j for j in self._jobs if id(j) not in drop]
@@ -211,6 +235,25 @@ class RunQueue:
     def snapshot(self) -> list[dict]:
         with self._lock:
             return [j.row() for j in self._jobs]
+
+    def live_snapshot(self) -> list[dict]:
+        """What Live shows: queued and running jobs, and those that finished a moment ago.
+
+        An older finished run has its report on Reports; keeping it here put a failed run
+        from minutes before on top of the one actually running."""
+        now = time.monotonic()
+        with self._lock:
+            rows, waiting = [], 0
+            for j in self._jobs:
+                if j.state == "queued":
+                    waiting += 1
+                if j.on_live(now):
+                    rows.append({**j.row(), "queue_pos": waiting if j.state == "queued" else None})
+            return rows
+
+    @property
+    def max_parallel(self) -> int:
+        return self._max_parallel
 
     def active(self) -> bool:
         with self._lock:

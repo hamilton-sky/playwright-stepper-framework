@@ -25,6 +25,7 @@ An installed package with no project has nowhere to write: `run` and
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import types
@@ -195,16 +196,24 @@ _README = """# Stepper project
 | folder | holds |
 |---|---|
 | `.env` | your logins and base URLs (see the comments in it) |
+| `examples/` | `hello.html`, the page the example flow `hello_stepper` drives |
+| `domains/web/workflows/` | your flows for the browser, starting with `hello_stepper.json` |
 | `sites/<site>/workflows/` | your flows for a shipped site, e.g. `sites/saucedemo/workflows/` |
 | `domains/<domain>/workflows/` | your flows for a domain, e.g. `domains/http/workflows/` |
 | `sites/<your_app>/` | your own app: `register.py`, `pages/`, `poms/`, `workflows/` |
 | `reports/<run_id>/` | every run: summary, steps, screenshots, `logs/run.log` |
 | `artifacts/<site>/` | saved logins, heal cache, drift log |
 
+    stepper install-browser      # once per machine; web flows need the browser
+    stepper run hello_stepper    # the example: types a name, presses a button, checks it
     stepper list                 # shipped flows and yours
-    stepper run sd_happy_path    # a run's report lands in reports/
+    stepper ui                   # the same in a local web page
     stepper runs                 # what ran
     stepper mcp                  # the agent tools, working in this folder
+
+`hello_stepper.json` holds this folder's path in its `page_url`, so a moved folder needs
+it edited (or delete `examples/hello.html` and `hello_stepper.json`, then run
+`stepper init` again).
 
 An MCP client: `{"command": "stepper", "args": ["mcp"], "cwd": "<this folder>"}`,
 or set `STEPPER_HOME` to this folder in the server's env.
@@ -217,13 +226,27 @@ def init_project(folder: Path) -> tuple[Path, list[str]]:
     made: list[str] = []
     for sub in ("sites", "domains", "reports", "artifacts"):
         path = folder / sub
-        if not path.exists():
+        if not path.exists() and not path.is_symlink():
             path.mkdir(parents=True)
             made.append(f"{sub}/")
     for name, text in ((MARKER, _TOML), (".env", _ENV), (".gitignore", _GITIGNORE),
                        ("README.md", _README)):
         path = folder / name
-        if not path.exists():
+        if not path.exists() and not path.is_symlink():
             path.write_text(text, encoding="utf-8")
             made.append(name)
+    from stepper.bootstrap import starter
+    page = folder / "examples" / "hello.html"
+    for path, text in (
+            (page, starter.HELLO_HTML),
+            (folder / "domains" / "web" / "workflows" / "hello_stepper.json",
+             json.dumps(starter.hello_flow(page.as_uri()), indent=2) + "\n")):
+        if path.exists() or path.is_symlink():
+            continue
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        except (FileExistsError, NotADirectoryError):
+            continue        # a file where a folder belongs is the user's: leave it, skip the example
+        path.write_text(text, encoding="utf-8")
+        made.append(path.relative_to(folder).as_posix())
     return folder, made

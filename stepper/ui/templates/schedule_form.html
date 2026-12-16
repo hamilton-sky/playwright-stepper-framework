@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit schedule" if schedule_id else "New schedule" }}{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>{{ "Edit schedule" if schedule_id else "New schedule" }}</h1></div></header>
+{% if error %}<div class="callout callout--bad" role="alert"><div class="callout-main"><p class="errtext">{{ error }}</p></div></div>{% endif %}
+<form class="panel sched-form" method="post" action="{{ action }}">
+  <div class="field"><label for="f-label">Label (optional)</label>
+    <input class="input" id="f-label" type="text" name="label" value="{{ form.label }}" maxlength="60"></div>
+  <fieldset class="field"><legend>Flows</legend>
+    <div class="checks checks--grid">{% for n in flow_names %}<label class="check-line"><input type="checkbox" name="flow" value="{{ n }}"{% if n in form.flows %} checked{% endif %}><span class="mono">{{ n }}</span></label>
+    {% endfor %}</div></fieldset>
+  <fieldset class="field"><legend>Runs</legend>
+    <div class="checks">
+    <label class="check-line"><input type="radio" name="kind" value="daily"{% if form.kind == "daily" %} checked{% endif %}><span>Daily</span></label>
+    <label class="check-line"><input type="radio" name="kind" value="weekly"{% if form.kind == "weekly" %} checked{% endif %}><span>Weekly</span></label>
+    <label class="check-line"><input type="radio" name="kind" value="every"{% if form.kind == "every" %} checked{% endif %}><span>Every N hours</span></label>
+    </div></fieldset>
+  <div class="field"><label for="f-at">At (HH:MM; for every N hours, the first run of the day)</label>
+    <input class="input" id="f-at" type="time" name="at" value="{{ form.at }}"></div>
+  <fieldset class="field"><legend>Days (weekly only)</legend>
+    <div class="checks">{% for value, name in days %}<label class="check-line"><input type="checkbox" name="day" value="{{ value }}"{% if value in form.days %} checked{% endif %}><span>{{ name }}</span></label>
+    {% endfor %}</div></fieldset>
+  <div class="field"><label for="f-every">Every (hours, for every N hours only)</label>
+    <select class="input" id="f-every" name="every_hours">{% for n in every_hours %}<option value="{{ n }}"{% if form.every_hours == n | string %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+  <div class="btn-row confirm-actions"><button class="btn btn--primary" type="submit">Save schedule</button><a class="btn" href="/schedules">Cancel</a></div>
+</form>
+{% endblock %}

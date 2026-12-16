@@ -1,3 +1,13 @@
+{# One empty state. Buttons go in a {% call empty(...) %} block and sit in one row. #}
+{% macro empty(title, body, icon=None, id=None) %}
+<div class="empty"{% if id %} id="{{ id }}"{% endif %}>
+{% if icon %}<div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg></div>{% endif %}
+<h2>{{ title }}</h2>
+<p>{{ body }}</p>
+{% if caller %}<div class="btn-row btn-row--center">{{ caller() }}</div>{% endif %}
+</div>
+{% endmacro %}
+
 {% macro no_project() %}
 <div class="empty">
   <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></div>

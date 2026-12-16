@@ -38,6 +38,12 @@ def _db_smoke_run(home, run_id=RUN_ID):
     (run / "logs" / "run.log").write_text("line 1\nline 2\n")
 
 
+@pytest.fixture(autouse=True)
+def browser_present(monkeypatch):
+    """The Flows page asks whether a browser is installed; these tests do not depend on the host."""
+    monkeypatch.setattr("stepper.domains.web.launch.browser_preflight", lambda *a, **k: [])
+
+
 @pytest.fixture
 def secret():
     return secrets.token_urlsafe(32)
@@ -98,7 +104,8 @@ def test_reports_filters_narrow_the_list(client):
     assert r.status_code == 200
     assert RUN_ID not in r.text
     assert RUN_ID in client.get("/reports?status=passed&flow=db_smoke").text
-    assert RUN_ID not in client.get("/reports?status=failed").text
+    # the banner follows the flow filter, not the status one, so it may still name the run
+    assert f'value="{RUN_ID}"' not in client.get("/reports?status=failed").text
 
 
 def test_flows_has_a_run_form_and_checkboxes(client):
@@ -106,7 +113,7 @@ def test_flows_has_a_run_form_and_checkboxes(client):
     assert 'action="/runs"' in text
     assert 'name="flow"' in text
     assert "Run selected" in text
-    assert "/reports?flow=db_smoke" in text
+    assert "/flows/db_smoke" in text
 
 
 @pytest.mark.parametrize("path", PAGES)
@@ -281,7 +288,8 @@ def test_lightbox_script_handles_the_keys_and_focus(client):
 
 def test_sidebar_focus_ring_is_light_enough_on_the_dark_sidebar(client):
     css = client.get("/static/app.css").text
-    assert re.search(r"\.sidebar\s+:focus-visible\s*\{[^}]*outline-color:\s*#8aa6f7", css, re.I)
+    assert re.search(r"--sidebar-focus:\s*#8aa6f7", css, re.I)
+    assert re.search(r"\.sidebar\s+:focus-visible\s*\{[^}]*outline-color:\s*var\(--sidebar-focus\)", css, re.I)
 
 
 def test_filters_keep_focus_across_the_reload(client):
@@ -294,14 +302,14 @@ def test_filters_keep_focus_across_the_reload(client):
 def test_toggles_keep_a_constant_accessible_name(client):
     text = client.get("/flows").text
     assert re.search(r'id="theme-toggle"[^>]*aria-label="Dark theme"[^>]*aria-pressed', text)
-    assert re.search(r'id="sidebar-toggle"[^>]*aria-label="Sidebar"[^>]*aria-expanded', text)
+    assert re.search(r'id="sidebar-toggle"[^>]*aria-label="Stepper sidebar"[^>]*aria-expanded', text)
     js = client.get("/static/shell.js").text
     assert "Expand sidebar" not in js and "Collapse sidebar" not in js
 
 
 def test_collapsed_rail_nav_links_keep_a_name_and_a_label(client):
     text = client.get("/flows").text
-    for name in ("Flows", "Reports", "Live"):
+    for name in ("Flows", "Reports", "Schedules", "Live"):
         assert re.search(
             rf'<a href="/[a-z]+" aria-label="{name}"[^>]*>.*?<span class="label">{name}</span>',
             text)
@@ -348,17 +356,121 @@ def test_flow_rows_say_why_a_run_is_unavailable(client, monkeypatch):
     assert 'aria-label="Select ok_flow">' in text
 
 
-def test_run_report_puts_a_thumbnail_beside_each_step_that_has_one(client):
-    html = client.get(f"/runs/{RUN_ID}").text
-    shot = f"/runs/{RUN_ID}/screenshots/step_01.png"
-    assert '<th scope="col">Screenshot</th>' in html
-    assert f'class="step-thumb" href="{shot}" data-lightbox' in html
-    assert 'alt="Screenshot of step 1"' in html
-    assert html.count('class="step-thumb"') == 1          # step 2 saved none
+def test_the_logo_is_the_sidebar_toggle_with_a_tooltip(client):
+    text = client.get("/flows").text
+    toggles = re.findall(r'<button[^>]*id="sidebar-toggle"[^>]*>.*?</button>', text, re.S)
+    assert len(toggles) == 1
+    logo = toggles[0]
+    assert 'class="brand"' in logo and "/static/icon.svg" in logo
+    assert 'title="Collapse sidebar"' in logo
+    assert 'data-tip-open="Collapse sidebar"' in logo and 'data-tip-closed="Expand sidebar"' in logo
+    # The old Collapse button at the bottom is gone, and the logo no longer links to Flows.
+    assert '<a class="brand"' not in text and "i-collapse" not in text
+    js = client.get("/static/shell.js").text
+    assert "data-tip-closed" in js and '"title"' in js
 
 
-def test_a_step_naming_a_missing_screenshot_gets_no_thumbnail(home, secret):
-    _db_smoke_run(home)
-    (home / "reports" / RUN_ID / "screenshots" / "step_01.png").unlink()
-    html = _client(secret).get(f"/runs/{RUN_ID}").text
-    assert 'class="step-thumb"' not in html
+def test_reports_shows_cards_by_default_and_a_list_on_request(client):
+    cards = client.get("/reports").text
+    assert 'class="run-card"' in cards and 'class="banner"' in cards
+    assert 'aria-current="page"' in cards and "Showing 1" in cards
+    listed = client.get("/reports?view=list").text
+    assert 'class="run-card"' not in listed and 'class="runs"' in listed
+
+
+def test_reports_pages_past_the_first(client):
+    r = client.get("/reports?page=99")
+    assert r.status_code == 200 and "run-card" in r.text
+    assert client.get("/reports?page=nope").status_code == 200
+
+
+# ── the Flows page: banner, cards, list ──────────────────────────────────────
+
+def _flows_with_runs():
+    def run(status, n):
+        return {"run_id": f"r{n}", "status": status, "started_at": f"2026-12-14T1{n}:00:00"}
+    base = {"component": "demo", "domains": ["web"]}
+    return {"flows": [
+        {**base, "name": "ok_flow", "valid": True, "ready": True, "own": True, "title": "Happy path",
+         "last_run": run("passed", 1)},
+        {**base, "name": "red_flow", "valid": True, "ready": True, "last_run": run("failed", 2)},
+        {**base, "name": "new_flow", "valid": True, "ready": True, "last_run": None},
+        {**base, "name": "bad_flow", "valid": False, "issues": 2, "last_run": None},
+        {**base, "component": "other", "name": "later_flow", "valid": True, "ready": False,
+         "missing": ["web"], "last_run": None},
+    ], "not_ready_here": {"web": ["no browser installed"]}}
+
+
+@pytest.fixture
+def flows_client(client, monkeypatch):
+    from stepper import agent_api
+
+    monkeypatch.setattr(agent_api, "list_flows", lambda **kw: _flows_with_runs())
+    return client
+
+
+def test_flows_banner_counts_what_the_flows_say(flows_client):
+    text = flows_client.get("/flows").text
+    banner = re.search(r'<section class="banner".*?</section>', text, re.S).group(0)
+    assert re.search(r'tile-label">Flows</div><div class="tile-num">5<', banner)
+    assert "3 ready to run" in banner and "1 not ready" in banner and "1 invalid" in banner
+    assert re.search(r'Passed last run.*?tile-num[^>]*>1<span class="tile-of"> of 2', banner, re.S)
+    assert "3 never run" in banner
+    assert re.search(r'href="/reports\?status=failed".*?Failed last run.*?>1<', banner, re.S)
+    assert 'href="/flows/red_flow"' in banner and "last run failed" in banner
+    assert 'href="/flows/bad_flow"' in banner and 'href="/flows/later_flow"' in banner
+    assert 'href="/runs/r2"' in banner                       # the newest last run
+
+
+def test_flows_defaults_to_cards_with_group_headings_and_a_view_switch(flows_client):
+    text = flows_client.get("/flows").text
+    assert text.count('class="run-card flow-card"') == 5
+    assert "<table" not in text
+    assert re.search(r'<h2 class="day-head"[^>]*>demo <span class="n">4 flows', text)
+    assert re.search(r'<h2 class="day-head"[^>]*>other <span class="n">1 flow<', text)
+    switch = re.search(r'<nav class="view-switch".*?</nav>', text, re.S).group(0)
+    assert re.search(r'<a href="/flows" aria-current="page">.*?Cards', switch, re.S)
+    assert 'href="/flows?view=list"' in switch and switch.count("aria-current") == 1
+    assert "Run selected" in text and "Run selected with settings" in text
+
+
+def test_a_flow_card_has_run_settings_and_delete_and_the_checkbox(flows_client):
+    text = flows_client.get("/flows").text
+    card = re.search(r'<article class="run-card flow-card"[^>]*aria-labelledby="(fc-1-\d)".*?</article>',
+                     text[text.index('href="/flows/ok_flow"') - 600:], re.S).group(0)
+    assert 'href="/flows/ok_flow"' in card and "Happy path" in card
+    assert 'aria-label="Run ok_flow"' in card
+    assert 'aria-label="Run ok_flow with settings"' in card and "data-run-settings" in card
+    assert 'aria-label="Delete flow ok_flow"' in card
+    assert 'name="flow" value="ok_flow" form="run-selected" aria-label="Select ok_flow">' in card
+    assert "Passed" in card and 'href="/runs/r1"' in card
+    assert "Never run" in text                               # the cards without a run
+
+
+def test_card_view_keeps_the_disabled_run_and_its_reason(flows_client):
+    text = flows_client.get("/flows").text
+    assert text.count('aria-disabled="true"') == 2
+    assert 'aria-label="Run bad_flow, unavailable"' in text
+    assert "no browser installed" in text
+    ids = re.findall(r'aria-describedby="(why-[^"]+)"', text)
+    assert len(ids) == 2 and all(f'id="{i}"' in text for i in ids)
+    assert text.count(" disabled>") == 2
+    assert 'aria-label="Delete flow red_flow"' not in text     # only own flows can be deleted
+
+
+def test_list_view_still_renders_the_table(flows_client):
+    text = flows_client.get("/flows?view=list").text
+    assert "<table" in text and "flow-card" not in text
+    assert 'class="banner"' in text                          # the banner shows in both views
+    assert re.search(r'<a href="/flows\?view=list" aria-current="page">', text)
+    assert text.count('aria-label="Run ok_flow"') == 1 and 'aria-label="Delete flow ok_flow"' in text
+    assert text.count('aria-disabled="true"') == 2
+    assert flows_client.get("/flows?view=nonsense").text.count('class="run-card flow-card"') == 5
+
+
+def test_flows_without_any_flow_has_no_banner(client, monkeypatch):
+    from stepper import agent_api
+
+    monkeypatch.setattr(agent_api, "list_flows", lambda **kw: {"flows": [], "not_ready_here": {}})
+    text = client.get("/flows").text
+    assert 'class="banner"' not in text and client.get("/flows?view=list").status_code == 200

@@ -94,7 +94,7 @@ class WebSession:
             self._pw = await async_playwright().start()
             self._browser = await launch_browser(
                 self._pw, self._settings.browser,
-                self._cfg.headless, self._settings.slow_mo,
+                self._cfg.headless, _slow_mo(self._cfg, self._settings),
             )
 
         # STEPPER_VIEWPORT=390x844[@mobile] (or `run --viewport`), else 1280x800.
@@ -252,6 +252,12 @@ def web_session(cfg, settings, test_reporter=None, *, shared=None):
     return WebSession(cfg, settings, test_reporter, shared=shared)
 
 
+def _slow_mo(cfg, settings) -> int:
+    """`run --slow-mo` when given, else the site's own setting."""
+    override = getattr(cfg, "slow_mo_ms", None)
+    return settings.slow_mo if override is None else int(override)
+
+
 @asynccontextmanager
 async def web_shared_browser(cfg, settings):
     """One Playwright browser for several runs in one invocation."""
@@ -261,7 +267,7 @@ async def web_shared_browser(cfg, settings):
     async_playwright = AntiDetection.get_playwright()
     async with async_playwright() as pw:
         browser = await launch_browser(pw, settings.browser,
-                                       cfg.headless, settings.slow_mo)
+                                       cfg.headless, _slow_mo(cfg, settings))
         try:
             yield browser
         finally:

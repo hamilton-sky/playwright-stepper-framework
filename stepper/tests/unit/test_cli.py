@@ -299,6 +299,8 @@ def _data_pipeline(tmp_path, statuses):
         shadow: bool = False
         ci: bool = False
         ci_output: object = None
+        screenshots: str = "every"
+        slow_mo_ms: object = None
 
     async def run_data_rows(cfg, rows, cli_vars):
         return [SimpleNamespace(status=s) for s in statuses]

@@ -13,6 +13,15 @@
   var jobs = {};   // job_id -> {state, run_id, total, rows: {num: row}}
   var source = null;
 
+  function card(id) {
+    var all = document.querySelectorAll("[data-card]");
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].getAttribute("data-card") === id) { return all[i]; }
+    }
+    return null;
+  }
+  function known(id) { return section(id) || card(id); }
+
   function section(id) {
     var all = document.querySelectorAll("section[data-job]");
     for (var i = 0; i < all.length; i++) {
@@ -187,7 +196,150 @@
     }
   }
 
+  // ── the grid: one card per run (Live with two or more) ──────────────────────
+
+  function clock(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
+    var mm = (h ? String(m).padStart(2, "0") : String(m)) + ":" + String(s2).padStart(2, "0");
+    return h ? h + ":" + mm : mm;
+  }
+
+  function plan(el) {
+    try { return JSON.parse(el.getAttribute("data-plan") || "[]"); } catch (e) { return []; }
+  }
+
+  function paintCard(id) {
+    var job = jobs[id], el = card(id);
+    if (!job || !el) { return; }
+    var steps = plan(el), total = steps.length || job.total || 0;
+    var done = 0, failed = 0, failedAt = null, ms = 0;
+    for (var k in job.rows) {
+      var r = job.rows[k];
+      done += 1;
+      ms += typeof r.duration_ms === "number" ? r.duration_ms : 0;
+      if (r.status === "failed") { failed += 1; if (failedAt === null || r.num < failedAt) { failedAt = r.num; } }
+    }
+    var running = job.state === "running", queued = job.state === "queued";
+    if (el.getAttribute("data-status") !== job.state) {
+      if ((el.getAttribute("data-status") === "queued") !== queued) { unknown(id, true); }   // a queued card has another shape: reload once to re-render it
+      el.setAttribute("data-status", job.state);
+    }
+    setBadge(part(el, "badge"), job.state);
+    if (job.started_at) { el.setAttribute("data-started", String(job.started_at)); }
+    var link = part(el, "link");
+    if (link) {
+      link.href = !LIVE[job.state] && job.run_id ? "/runs/" + encodeURIComponent(job.run_id)
+        : "/live/" + encodeURIComponent(id);
+    }
+    if (queued) {
+      var q = part(el, "queue");
+      if (q && job.queue_pos) {
+        var n = job.queue_pos, sfx = (n % 100 > 10 && n % 100 < 14) ? "th" : ({1: "st", 2: "nd", 3: "rd"}[n % 10] || "th");
+        q.textContent = "Queued, " + n + sfx + " in line";
+      }
+      return;
+    }
+    var text = part(el, "progress-text");
+    if (text) {
+      text.textContent = running ? "Step " + Math.min(done + 1, total) + " of " + total
+        : failedAt !== null ? "Failed at step " + failedAt + " of " + total
+        : done + " of " + total + " steps";
+    }
+    var bar = part(el, "bar");
+    if (bar) {
+      bar.className = "meter " + (running ? "meter--live" : (job.state === "passed" || job.state === "healed") ? "meter--passed" : "meter--failed");
+      bar.setAttribute("aria-valuenow", String(done));
+      bar.setAttribute("aria-valuemax", String(total));
+      var fill = part(bar, "meter");
+      if (fill) { fill.style.width = (total ? Math.round(100 * done / total) : 0) + "%"; }
+    }
+    var now = part(el, "now");
+    if (now) {
+      now.hidden = !running || done >= total;
+      var nt = part(now, "now-text");
+      if (nt) { nt.textContent = steps[done] || ""; }
+    }
+    var chip = part(el, "fail-chip");
+    if (chip) { chip.hidden = !(running && failed); var fn = part(chip, "fail-n"); if (fn) { fn.textContent = String(failed); } }
+    var err = part(el, "error");
+    if (err) { err.textContent = job.error || ""; err.hidden = !job.error; }
+    var pill = part(el, "live-pill");
+    if (pill) { pill.hidden = !running; }
+    var c = part(el, "clock");
+    if (c && !running) { c.textContent = seconds(ms); c.title = "Duration"; }
+    var foot = part(el, "foot-text");
+    if (foot && !running) { foot.textContent = job.run_id ? "Finished · Report →" : "Finished"; }
+    var stop = part(el, "stop");
+    if (stop && !LIVE[job.state]) { stop.parentNode.removeChild(stop); }
+  }
+
+  function cardShot(id, runId, name) {
+    var el = card(id);
+    if (!el || !runId || !name) { return; }
+    var img = part(el, "shot"), none = part(el, "shot-empty");
+    if (!img) { return; }
+    img.src = "/runs/" + encodeURIComponent(runId) + "/screenshots/" + encodeURIComponent(name);
+    img.hidden = false;
+    if (none) { none.hidden = true; }
+  }
+
+  function paintBanner() {
+    var banner = document.getElementById("live-banner");
+    if (!banner) { return; }
+    var n = { running: 0, queued: 0, finished: 0, failed: 0 }, done = 0, total = 0;
+    for (var id in jobs) {
+      var job = jobs[id];
+      if (job.state === "running") {
+        n.running += 1;
+        var el = card(id), t = el ? plan(el).length : 0;
+        total += t;
+        done += Math.min(Object.keys(job.rows).length, t);
+      } else if (job.state === "queued") { n.queued += 1; }
+      else {
+        n.finished += 1;
+        if (job.state === "failed" || job.state === "not_started" || job.state === "stopped") { n.failed += 1; }
+      }
+    }
+    Object.keys(n).forEach(function (k) {
+      var b = banner.querySelector("[data-count='" + k + "']");
+      if (b) { b.textContent = String(n[k]); }
+    });
+    var wrap = part(banner, "failed-wrap");
+    if (wrap) { wrap.hidden = !n.failed; }
+    var ow = part(banner, "overall-wrap");
+    if (ow) { ow.hidden = !total; }
+    var text = part(banner, "overall-text");
+    if (text) { text.textContent = done + " of " + total + " steps"; }
+    var fill = part(banner, "overall");
+    if (fill) {
+      fill.style.width = (total ? Math.round(100 * done / total) : 0) + "%";
+      var bar = fill.parentNode;
+      bar.setAttribute("aria-valuenow", String(done));
+      bar.setAttribute("aria-valuemax", String(total));
+    }
+  }
+
+  function tickClocks() {
+    var all = document.querySelectorAll("[data-card][data-status='running']");
+    var nowS = Date.now() / 1000;
+    for (var i = 0; i < all.length; i++) {
+      var started = Number(all[i].getAttribute("data-started"));
+      var c = part(all[i], "clock");
+      if (c && started) { c.textContent = clock(nowS - started); }
+    }
+  }
+
+  function paintAny(id) {
+    if (section(id)) { paintHead(id); paintSteps(id); }
+    if (card(id)) { paintCard(id); }
+    paintBanner();
+  }
+
   function navCount() {
+    // a single run's page follows only that run: its count would be wrong, so leave the server's
+    var host = document.querySelector("[data-stream]");
+    if (host && host.getAttribute("data-stream").indexOf("job=") !== -1) { return; }
     var n = 0;
     for (var id in jobs) { if (LIVE[jobs[id].state]) { n += 1; } }
     var badge = document.getElementById("live-count");
@@ -201,7 +353,7 @@
     if (region) { region.textContent = text; }
   }
 
-  function unknown(id) {
+  function unknown(id, force) {
     // a job the server rendered no section for: show it with one reload, never in a loop
     var last = 0;
     try { last = Number(window.sessionStorage.getItem(RELOAD)) || 0; } catch (e) { last = 0; }
@@ -216,6 +368,9 @@
     job.state = head.state;
     job.run_id = head.run_id;
     job.error = head.error;
+    if (head.started_at !== undefined) { job.started_at = head.started_at; }
+    if (head.queue_pos !== undefined) { job.queue_pos = head.queue_pos; }
+    if (head.total_steps !== undefined) { job.total = head.total_steps; }
     jobs[head.job_id] = job;
     return job;
   }
@@ -231,11 +386,11 @@
       var job = remember(j);
       job.rows = {};
       (j.steps || []).forEach(function (row) { addRow(j.job_id, row); });
-      if (!section(j.job_id)) { unknown(j.job_id); return; }
-      paintHead(j.job_id);
-      paintSteps(j.job_id);
+      if (!known(j.job_id)) { unknown(j.job_id); return; }
+      paintAny(j.job_id);
       showShot(j.job_id, j.run_id, j.latest_screenshot);
-      var log = part(section(j.job_id), "log");
+      cardShot(j.job_id, j.run_id, j.latest_screenshot);
+      var log = section(j.job_id) && part(section(j.job_id), "log");
       if (log && j.log) { log.textContent = j.log.join("\n"); }
     });
     navCount();
@@ -244,10 +399,10 @@
   function onJob(data) {
     var before = jobs[data.job_id] && jobs[data.job_id].state;
     remember(data);
-    if (!section(data.job_id)) { unknown(data.job_id); return; }
-    paintHead(data.job_id);
-    paintSteps(data.job_id);
+    if (!known(data.job_id)) { unknown(data.job_id); return; }
+    paintAny(data.job_id);
     showShot(data.job_id, data.run_id, data.latest_screenshot);
+    cardShot(data.job_id, data.run_id, data.latest_screenshot);
     if (before !== data.state && !LIVE[data.state]) {
       announce(data.flow + " ended: " + label(data.state)[0]);
     }
@@ -257,9 +412,13 @@
   function onStep(data) {
     if (!jobs[data.job_id]) { return; }
     addRow(data.job_id, data.step);
-    paintSteps(data.job_id);
+    paintAny(data.job_id);
     var shots = data.step && data.step.screenshots;
-    if (shots && shots.length) { showShot(data.job_id, data.run_id || jobs[data.job_id].run_id, shots[shots.length - 1]); }
+    if (shots && shots.length) {
+      var run = data.run_id || jobs[data.job_id].run_id, name = shots[shots.length - 1];
+      showShot(data.job_id, run, name);
+      cardShot(data.job_id, run, name);
+    }
   }
 
   function onLog(data) {
@@ -282,7 +441,9 @@
 
   function start() {
     if (!window.EventSource) { return; }
-    source = new EventSource("/live/stream");
+    var host = document.querySelector("[data-stream]");
+    source = new EventSource((host && host.getAttribute("data-stream")) || "/live/stream");
+    if (document.querySelector("[data-card]")) { window.setInterval(tickClocks, 1000); tickClocks(); }
     source.addEventListener("state", parse(onState));
     source.addEventListener("job", parse(onJob));
     source.addEventListener("step", parse(onStep));

@@ -32,7 +32,7 @@ def test_darwin_bundle(tmp_path):
     assert os.access(exe, os.X_OK)
     script = exe.read_text()
     assert shlex.quote("/opt/py thon/bin/python3") in script
-    assert "-m stepper ui --open" in script
+    assert "-m stepper ui --open --foreground" in script
     assert shlex.quote(str(work)) in script
     assert (plist.parent / "Resources" / "icon-1024.png").is_file()
 

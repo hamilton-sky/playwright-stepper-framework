@@ -47,13 +47,26 @@ class ScreenshotHook(StepHook):
 
     A missing screenshots_dir disables it entirely, which is how `validate` and
     the unit suite run without writing anything.
+
+    `policy` is the run's screenshot setting (`run --screenshots`):
+    "every" takes one after each step; "failures" only after a step that
+    failed or was healed — the hook runs after the retry and heal loops, so
+    the status it sees is final. A screenshot an action took itself (a
+    `screenshot` step, the healer's annotated shot) is kept either way.
     """
 
-    def __init__(self, screenshots_dir: Path | None = None):
+    POLICIES = ("every", "failures")
+
+    def __init__(self, screenshots_dir: Path | None = None, policy: str = "every"):
+        if policy not in self.POLICIES:
+            raise ValueError(f"screenshot policy must be one of {self.POLICIES}, not {policy!r}")
         self._dir = Path(screenshots_dir) if screenshots_dir is not None else None
+        self._policy = policy
 
     async def after(self, session, step: StepConfig, result: StepResult, idx: int) -> None:
         if not self._dir or result.screenshot or step.skip_screenshot:
+            return
+        if self._policy == "failures" and result.status not in ("failed", "healed"):
             return
         try:
             safe_action = step.action.replace("/", "_").replace("\\", "_")
@@ -64,7 +77,8 @@ class ScreenshotHook(StepHook):
             log_swallowed(f"ScreenshotHook.after[step {idx+1}]", _e, logger)
 
 
-def default_web_hooks(screenshots_dir: Path | None = None) -> list[StepHook]:
+def default_web_hooks(screenshots_dir: Path | None = None, *,
+                      screenshots: str = "every") -> list[StepHook]:
     """
     The pair StepRunner used to hard-wire, in the order it ran them.
 
@@ -73,4 +87,4 @@ def default_web_hooks(screenshots_dir: Path | None = None) -> list[StepHook]:
     hooks: a runner that knows which domain it is running is the thing this
     whole seam exists to undo.
     """
-    return [CaptchaHook(), ScreenshotHook(screenshots_dir)]
+    return [CaptchaHook(), ScreenshotHook(screenshots_dir, screenshots)]

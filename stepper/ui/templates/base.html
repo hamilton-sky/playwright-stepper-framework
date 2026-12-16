@@ -7,26 +7,42 @@
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/shell.js"></script>
+{% block head %}{% endblock %}
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
 <symbol id="i-flows" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a2 2 0 0 0 2 2H14"/></symbol>
 <symbol id="i-reports" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+<symbol id="i-schedules" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
 <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.3-7.2a.8.8 0 0 0 0-1.4L8.2 4.1a.8.8 0 0 0-1.2.7z"/></symbol>
 <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></symbol>
 <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
-<symbol id="i-collapse" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></symbol>
+<symbol id="i-camera-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M9.5 4h5L16 6h2a2 2 0 0 1 2 2v8.5M18 19H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2"/><path d="M9.8 10.3a3.5 3.5 0 0 0 4.9 4.9"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
 </svg>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
   <aside class="sidebar">
-    <a class="brand" href="/flows" aria-label="Stepper"><img src="/static/icon.svg" alt="" width="24" height="24"><span class="label">Stepper</span></a>
+    <button class="brand" id="sidebar-toggle" type="button" aria-label="Stepper sidebar" aria-expanded="true" title="Collapse sidebar" data-tip-open="Collapse sidebar" data-tip-closed="Expand sidebar"><img src="/static/icon.svg" alt="" width="24" height="24"><span class="label">Stepper</span></button>
     <nav class="nav" aria-label="Main">
       <a href="/flows" aria-label="Flows"{% if active == "flows" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-flows"/></svg><span class="label">Flows</span></a>
       <a href="/reports" aria-label="Reports"{% if active == "reports" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg><span class="label">Reports</span></a>
+      <a href="/schedules" aria-label="Schedules"{% if active == "schedules" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-schedules"/></svg><span class="label">Schedules</span></a>
       <a href="/live" aria-label="Live{% if live_count %}, {{ live_count }} active{% endif %}" id="live-link"{% if active == "live" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-live"/></svg><span class="label">Live</span><span class="count" id="live-count" aria-hidden="true"{% if not live_count %} hidden{% endif %}>{{ live_count or "" }}</span></a>
+      <a href="/settings" aria-label="Settings"{% if active == "settings" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg><span class="label">Settings</span></a>
     </nav>
     <div class="sidebar-foot">
       <div class="server" title="Served on 127.0.0.1 only: nothing outside this machine can reach it">
@@ -34,10 +50,9 @@
       </div>
       <div class="tools">
         <button class="btn btn--ghost" id="theme-toggle" type="button" aria-label="Dark theme" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg><span class="label">Theme</span></button>
-        <button class="btn btn--ghost" id="sidebar-toggle" type="button" aria-label="Sidebar" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-collapse"/></svg><span class="label">Collapse</span></button>
       </div>
       <form method="post" action="/quit">
-        <button class="btn btn--ghost btn--block" type="submit" aria-label="Quit server"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="label">Quit server</span></button>
+        <button class="btn btn--ghost" type="submit" aria-label="Quit server"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="label">Quit server</span></button>
       </form>
     </div>
   </aside>
@@ -47,5 +62,8 @@
     </div>
   </main>
 </div>
+<p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+<dialog class="rs-dialog" id="rs-dialog" aria-labelledby="rs-title" aria-modal="true"></dialog>
+<script src="/static/run_settings.js" defer></script>
 </body>
 </html>

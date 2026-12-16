@@ -69,6 +69,8 @@ stepper/artifacts/baselines/*.diff.png
 stepper/artifacts/screenshots/
 stepper/artifacts/performance.json
 stepper/reports/
+stepper/run_settings.json
+stepper/run_settings.lock
 
 storage_state.json
 

@@ -1,6 +1,9 @@
 (function () {
   "use strict";
   var root = document.documentElement;
+  // Scripts run: pages can start in their scripted state (closed step rows,
+  // tabs) with no flash. Without script they show everything, open.
+  root.classList.add("js");
   var THEME = "stepper.theme";
   var SIDEBAR = "stepper.sidebar";
   var FOCUS = "stepper.focus";
@@ -39,6 +42,9 @@
       var sync = function () {
         var collapsed = root.classList.contains("sidebar-collapsed");
         sidebarButton.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        // The tooltip says what a click does next; the accessible name stays "Stepper sidebar".
+        var tip = sidebarButton.getAttribute(collapsed ? "data-tip-closed" : "data-tip-open");
+        if (tip) { sidebarButton.setAttribute("title", tip); }
       };
       sync();
       sidebarButton.addEventListener("click", function () {
@@ -52,10 +58,27 @@
     // The reload drops focus, so the control is remembered and focused again on the next page.
     var forms = document.querySelectorAll("form[data-autosubmit]");
     Array.prototype.forEach.call(forms, function (form) {
-      form.addEventListener("change", function (event) {
-        var c = event.target;
+      // A <select> fires change on every arrow key while it is closed: submitting then
+      // reloads the page under the keyboard user (WCAG 3.2.2). A pointer pick submits at
+      // once; a keyboard change waits for Enter or for leaving the control.
+      var pointer = false, pending = null;
+      form.addEventListener("pointerdown", function () { pointer = true; });
+      form.addEventListener("keydown", function () { pointer = false; });
+      form.addEventListener("keyup", function (event) {
+        if (event.key === "Enter" && pending && pending === event.target) { go(pending); }
+      });
+      form.addEventListener("focusout", function (event) {
+        if (pending && pending === event.target) { go(pending); }
+      });
+      function go(c) {
+        pending = null;
         try { window.sessionStorage.setItem(FOCUS, c.name + "\n" + (c.type === "radio" ? c.value : "")); } catch (e) { /* no storage: focus is lost on reload */ }
         form.submit();
+      }
+      form.addEventListener("change", function (event) {
+        var c = event.target;
+        if (c.tagName === "SELECT" && !pointer) { pending = c; return; }
+        go(c);
       });
       var saved = null;
       try { saved = window.sessionStorage.getItem(FOCUS); window.sessionStorage.removeItem(FOCUS); } catch (e) { saved = null; }
