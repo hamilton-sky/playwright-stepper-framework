@@ -32,6 +32,19 @@ jobs:
           /tmp/v/bin/stepper init /tmp/proj
           cd /tmp/proj && /tmp/v/bin/stepper run db_smoke
           test -n "$(ls /tmp/proj/reports)"
+      - name: The ui extra installs and the UI serves
+        run: |
+          /tmp/v/bin/pip install "$(ls dist/*.whl)[ui]"
+          cd /tmp/proj
+          /tmp/v/bin/stepper ui --help
+          /tmp/v/bin/python -c "import stepper.ui.app, stepper.ui.launcher"
+          /tmp/v/bin/stepper ui --no-browser --port 8765 &
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/ || true)
+            [ "$code" = 403 ] && break; sleep 1
+          done
+          /tmp/v/bin/stepper ui --stop
+          test "$code" = 403   # up, and refusing a request with no sign-in token
       - uses: actions/upload-artifact@v4
         with:
           name: dist

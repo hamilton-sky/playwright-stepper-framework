@@ -10,9 +10,15 @@ this machine only and refuses anything that does not carry a one-time sign-in.
 The UI needs three extra packages, grouped as the `ui` extra:
 
 ```bash
-pip install 'playwright-stepper-framework[ui]'     # from the package
+pipx install 'playwright-stepper-framework[ui]'    # from the package, `stepper` on your PATH
+pip install 'playwright-stepper-framework[ui]'     # from the package, into a venv you manage
 pip install -e '.[ui]'                             # from a checkout
 ```
+
+With pipx, `stepper ui` and `stepper ui --install-launcher` work from any
+terminal; run them in your project folder. After `pipx upgrade
+playwright-stepper-framework`, run `stepper ui --stop` so the next start picks
+up the new version.
 
 Without them, `stepper ui` stops and prints that line.
 
