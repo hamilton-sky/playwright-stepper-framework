@@ -226,13 +226,13 @@ def init_project(folder: Path) -> tuple[Path, list[str]]:
     made: list[str] = []
     for sub in ("sites", "domains", "reports", "artifacts"):
         path = folder / sub
-        if not path.exists():
+        if not path.exists() and not path.is_symlink():
             path.mkdir(parents=True)
             made.append(f"{sub}/")
     for name, text in ((MARKER, _TOML), (".env", _ENV), (".gitignore", _GITIGNORE),
                        ("README.md", _README)):
         path = folder / name
-        if not path.exists():
+        if not path.exists() and not path.is_symlink():
             path.write_text(text, encoding="utf-8")
             made.append(name)
     from stepper.bootstrap import starter
@@ -241,8 +241,12 @@ def init_project(folder: Path) -> tuple[Path, list[str]]:
             (page, starter.HELLO_HTML),
             (folder / "domains" / "web" / "workflows" / "hello_stepper.json",
              json.dumps(starter.hello_flow(page.as_uri()), indent=2) + "\n")):
-        if not path.exists():
+        if path.exists() or path.is_symlink():
+            continue
+        try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
-            made.append(path.relative_to(folder).as_posix())
+        except (FileExistsError, NotADirectoryError):
+            continue        # a file where a folder belongs is the user's: leave it, skip the example
+        path.write_text(text, encoding="utf-8")
+        made.append(path.relative_to(folder).as_posix())
     return folder, made

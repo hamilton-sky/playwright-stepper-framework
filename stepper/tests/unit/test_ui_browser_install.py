@@ -254,3 +254,27 @@ def test_shutting_the_app_down_stops_a_running_install(home, secret, slow):
         assert _post(c).status_code == 303
         assert _wait(lambda: mine.status()["state"] == "running" and mine.status()["tail"])
     assert _wait(lambda: mine.status()["state"] == "failed")
+
+
+def test_after_success_a_reason_that_remains_still_shows_the_button(ui, monkeypatch):
+    """An install that exited 0 but left the check unhappy must not hide the reason."""
+    monkeypatch.setattr(INSTALL_COMMAND, lambda: [sys.executable, "-c", "print('done')"])
+    monkeypatch.setattr(PREFLIGHT, _present)
+    _post(ui)
+    assert _wait(lambda: "Browser installed" in ui.get("/flows").text)
+    monkeypatch.setattr(PREFLIGHT, _missing)
+    page = ui.get("/flows").text
+    assert "Browser installed" not in page
+    assert "chromium is not installed (test)" in page
+    assert 'action="/browser/install"' in page
+
+
+def test_no_install_button_when_playwright_itself_is_missing(ui, monkeypatch):
+    import importlib.util
+    real = importlib.util.find_spec
+    monkeypatch.setattr(PREFLIGHT, lambda *a, **k: ["playwright is not installed (test)"])
+    monkeypatch.setattr(importlib.util, "find_spec",
+                        lambda name, *a, **k: None if name == "playwright" else real(name, *a, **k))
+    page = ui.get("/flows").text
+    assert "playwright is not installed (test)" in page
+    assert 'action="/browser/install"' not in page

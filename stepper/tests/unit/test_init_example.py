@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from stepper import agent_api
 from stepper.bootstrap import project, starter
 
@@ -100,3 +102,13 @@ def test_the_readme_names_the_example_and_the_installer(tmp_path):
     assert "page_url" in readme
     assert "sd_happy_path" not in readme
     assert "playwright install" not in readme
+
+
+@pytest.mark.parametrize("blocker", ["examples", "domains/web"])
+def test_a_file_where_an_example_folder_belongs_is_left_alone(tmp_path, blocker):
+    folder = tmp_path / "proj"
+    (folder / blocker).parent.mkdir(parents=True, exist_ok=True)
+    (folder / blocker).write_text("mine", encoding="utf-8")
+    _, made = project.init_project(folder)  # must not raise
+    assert (folder / blocker).read_text(encoding="utf-8") == "mine"
+    assert "stepper.toml" in made

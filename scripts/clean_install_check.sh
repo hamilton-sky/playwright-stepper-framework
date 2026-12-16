@@ -7,6 +7,11 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
+# A relative path would stop meaning anything once the script leaves the repo.
+if [ -n "${BROWSER_EXECUTABLE_PATH:-}" ]; then
+    BROWSER_EXECUTABLE_PATH="$(cd "$(dirname "$BROWSER_EXECUTABLE_PATH")" && pwd)/$(basename "$BROWSER_EXECUTABLE_PATH")"
+    export BROWSER_EXECUTABLE_PATH
+fi
 STEPPER=""
 # The wheel build may leave build/ and *.egg-info in the checkout; remember what
 # was there so only what this script made is removed.
@@ -71,19 +76,21 @@ fi
 
 step "stepper run hello_stepper"
 "$STEPPER" run hello_stepper | tee "$TMP/run.txt"
-grep -Eq '([0-9]+)/\1 passed' "$TMP/run.txt" || { echo "not every step passed" >&2; exit 1; }
+grep -Eq 'Result: ([1-9][0-9]*)/\1 passed +\(0 failed\)' "$TMP/run.txt" || { echo "not every step passed" >&2; exit 1; }
 
 step "stepper ui answers"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
 "$STEPPER" ui --no-browser --port "$PORT" >"$TMP/ui.log" 2>&1 &
 code=""
 for _ in $(seq 1 30); do
-    code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" || true)"
+    code="$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" || true)"
     [ "$code" = 403 ] && break
     sleep 1
 done
-"$STEPPER" ui --stop
-if [ "$code" != 403 ]; then
+stop_failed=0
+"$STEPPER" ui --stop || stop_failed=1
+if [ "$code" != 403 ] || [ "$stop_failed" = 1 ]; then
+    [ "$stop_failed" = 1 ] && echo "stepper ui --stop failed" >&2
     echo "ui did not answer 403 (last code: $code)" >&2
     cat "$TMP/ui.log" >&2
     exit 1

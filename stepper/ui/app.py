@@ -496,6 +496,9 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         from stepper.domains.web import launch
 
         browser_reasons = launch.browser_preflight()    # a sync handler: already off the loop
+        # Installing a browser needs Playwright itself; without it the button could only fail.
+        import importlib.util
+        browser_installable = importlib.util.find_spec("playwright") is not None
         root = request.app.state.stepper_root
         no_project = "error" in agent_api.list_runs(limit=1, stepper_root=root)
         groups = [] if no_project else _flow_view(
@@ -507,7 +510,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
                      settings_error=settings_error, view=view,
                      summary=_flow_summary(groups) if groups else None,
                      cards_href="/flows", list_href="/flows?view=list",
-                     browser_reasons=browser_reasons,
+                     browser_reasons=browser_reasons, browser_installable=browser_installable,
                      browser_install=request.app.state.browser_install.status())
 
     def reports_page(request):
