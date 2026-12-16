@@ -77,10 +77,14 @@ def test_run_hello_stepper_passes_every_step_and_saves_hello_png(cli, tmp_path):
 
 
 # `stepper validate` reports the flow valid.
-def test_validate_reports_the_flow_valid(cli, tmp_path, monkeypatch):
+def test_validate_reports_the_flow_valid(cli, tmp_path, monkeypatch, capfd):
+    from stepper.bootstrap import pipeline
+    from stepper.cli import run_cli
     folder, _ = make(cli, tmp_path)
     monkeypatch.setenv("STEPPER_HOME", str(folder))
-    code, out, _ = cli("validate", "hello_stepper")
+    capfd.readouterr()
+    code = run_cli(pipeline, argv=["validate", "hello_stepper"])
+    out, _ = capfd.readouterr()
     assert (folder / FLOW).is_file()
     assert code == 0, out
     assert "hello_stepper" in out
@@ -140,7 +144,8 @@ def test_readme_says_how_to_fix_a_moved_project(cli, tmp_path):
 
 # The first `stepper run` with no project (the "Make one here?" prompt) makes the same project,
 # example flow included.
-def test_the_first_run_prompt_makes_the_same_project(clean_env, monkeypatch, capsys):
+def test_the_first_run_prompt_makes_the_same_project(clean_env, monkeypatch, capsys, marker_install):
+    marker = marker_install(code=0)
     from stepper import cli as stepper_cli
     from stepper.bootstrap import project
     here = clean_env / "first"
@@ -163,5 +168,6 @@ def test_the_first_run_prompt_makes_the_same_project(clean_env, monkeypatch, cap
     monkeypatch.setattr("builtins.input", lambda *a: "")
     assert stepper_cli._ensure_project(project) is True
     monkeypatch.delenv("STEPPER_HOME", raising=False)
+    assert marker.exists()
     assert (here / FLOW).is_file()
     assert (here / PAGE).is_file()
