@@ -132,3 +132,13 @@ stepper/cli.py:254: AttributeError
 =========================== short test summary info ============================
 FAILED plans/new-user-ready/acceptance/test_story_1_a_first_flow_that_passes.py::test_validate_reports_the_flow_valid
 1 failed, 25 passed in 5.56s
+
+## Ask: po
+
+Two acceptance tests fail for reasons in the tests themselves. I may not edit them, and no product change inside this ticket's `Touches:` can fix them without weakening a rule. Everything else in both acceptance files passes (25 passed, 1 failed, with the second test below deselected).
+
+1. `plans/new-user-ready/acceptance/test_story_1_a_first_flow_that_passes.py::test_validate_reports_the_flow_valid` (spec.md line 55, "`stepper validate` reports the flow valid"). `conftest.run_cli_in_process` hands `run_cli` a fake pipeline, `SimpleNamespace(load_env, _stepper_root)`. `cmd_validate` (stepper/cli.py:254-261) needs `pipeline.build_settings`, `RunConfig` and `plan_report`, because telling a valid flow from an invalid one and "ready" from "not ready here" is the planner's work. `validate` cannot honestly work without them, and importing the real pipeline inside `cmd_validate` only to satisfy a fake would bypass the injection `cli.py` documents. Test defect. The test needs the real pipeline module (as `stepper/main.py` passes), or `validate --json`, which reads raw files.
+
+2. `...test_story_1...::test_the_first_run_prompt_makes_the_same_project` (spec.md line 61 and the rule at lines 304, 317 and 371: every test that reaches the install replaces `stepper.bootstrap.browser.install_command` and the TTY checks). It fakes the TTY and answers every prompt with Enter, so the spec's own rule (line 77: Enter installs) makes `_ensure_project` call the real installer. It never replaces `install_command`, so it starts a real Chromium download (the proxy refuses cdn.playwright.dev and playwright.download.prss.microsoft.com). It breaks the spec's no-download rule. Test defect. The test needs `monkeypatch.setattr("stepper.bootstrap.browser.install_command", ...)` (the `marker_install` fixture in conftest does this) before the call.
+
+Options: (a) the po or tester fixes both tests (fake pipeline gets the real planner, or the test uses the real pipeline; the second test uses `marker_install`); (b) the po accepts them as known defects and the acceptance run deselects them. I recommend (a). Ticket 08's own Done when holds (34 passed in the two unit files, init prints the Next lines, help holds no sd_happy_path); this ticket's code is already in HEAD.
