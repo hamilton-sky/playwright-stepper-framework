@@ -1,7 +1,7 @@
 # Give `stepper init` the browser offer, and make its "Next" lines and help name hello_stepper
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02
 Test first: yes
 Level: 2
@@ -85,6 +85,8 @@ exit nonzero
 
 Handoff: both init paths now offer the install and name hello_stepper; `cli._offer_browser` is the one place the install question lives. Acceptance story 1's first-run prompt test needs `install_command` replaced before it is safe to run.
 
+
+**Po ruling (round 2)**: TEST WRONG on both failing acceptance tests (`test_validate_reports_the_flow_valid` needs a real pipeline, `test_the_first_run_prompt_makes_the_same_project` needs `marker_install`). The tester fixes them; no product change here. Re-proved now: `34 passed` in the two unit files, init `--no-browser` prints `stepper install-browser` and `stepper run hello_stepper`, the three `--help` outputs hold 0 `sd_happy_path`.
 
 ## Review findings (round 2, checkpoint, acceptance tests)
 

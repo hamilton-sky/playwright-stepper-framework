@@ -92,3 +92,4 @@ feature adds or changes (spec.md § Decisions). Ticket 07 runs it.
 05 — scripts/clean_install_check.sh and a ci.yml clean-install job added; the script found no trips, so no product fix.
 06 — docs/getting-started.md with three screenshots from a wheel install; README, docs/ui.md and CLAUDE.md name `stepper install-browser` and `--version`.
 07 — bar run at 049b6b8: clean install OK, unit suite 3223 passed (only the known SKILL.md failure), pyrepnix 0 new / 60 baseline (not 91 on this host now).
+08 — po ruled both failing acceptance tests TEST WRONG (tester fixes them); no product change.
