@@ -43,7 +43,7 @@
     {% endfor %}
   </fieldset>
   <label class="select"><span class="visually-hidden">Flow</span>
-    <select name="flow"><option value="">All flows</option>
+    <select class="input input--sm" name="flow"><option value="">All flows</option>
       {% for n in flow_names %}<option value="{{ n }}"{% if n == flow %} selected{% endif %}>{{ n }}</option>{% endfor %}
     </select></label>
   <noscript><button class="btn" type="submit">Apply</button></noscript>

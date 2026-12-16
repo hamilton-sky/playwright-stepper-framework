@@ -29,6 +29,15 @@
   --healed-fg: #1D4ED8; --healed-bg: #EFF4FF;
   --warn-fg: #92400E;   --warn-bg: #FEF6E7;
   --skipped-fg: #52525B; --skipped-bg: #F1F1EF;
+  /* scale tokens: new rules use these instead of one-off numbers */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-8: 32px;
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 28px;
+  --r-sm: 6px; --r-md: 8px; --r-lg: 12px; --r-pill: 999px;
+  --control-h: 44px; --control-h-sm: 36px;
+  --sidebar-fg-strong: #FFFFFF; --sidebar-muted: #A1A1AA; --sidebar-focus: #8AA6F7;
+  --log-bg: #0B0B0D; --log-fg: #E4E4E7;
+  --overlay-bg: rgba(11, 11, 13, .78); --overlay-fg: #F4F4F5; --on-solid: #FFFFFF;
+  --shadow-1: 0 8px 22px -12px rgba(0, 0, 0, .45); --backdrop: rgba(0, 0, 0, .55);
   --passed-solid: #1F9D57; --failed-solid: #D93A2F; --healed-solid: #2453D6; --skipped-solid: #85858E;
 }
 
@@ -176,6 +185,20 @@ button.brand:hover { background: var(--sidebar-active); }
 .content--solo { margin: 0 auto; min-height: 100vh; justify-content: center; }
 .empty h1 { font-size: 28px; font-weight: 700; }
 
+/* ---- form controls: one input, one field ---- */
+.input { min-height: var(--control-h); padding: 0 10px; border: 1px solid var(--border-control); border-radius: var(--r-md);
+  font: inherit; background: var(--surface); color: var(--text); max-width: 100%; }
+.input--sm { min-height: var(--control-h-sm); font-size: var(--fs-sm); }
+textarea.input { min-height: 64px; padding: 8px 10px; }
+/* Every dropdown draws its own chevron: the native arrow sits against the right
+   border in Safari and ignores padding. A file, since the CSP allows no data: images. */
+select.input { appearance: none; -webkit-appearance: none; padding-right: 38px; cursor: pointer;
+  background: var(--surface) url("chevron.svg") no-repeat right 14px center / 12px 8px; }
+.field { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.field > label, .field > legend { font-weight: 600; }
+legend { padding: 0; }
+.hint { font-size: var(--fs-sm); color: var(--text-2); margin: 0; }
+
 /* ---- table ---- */
 .table-wrap { position: relative; overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .t { width: 100%; min-width: 860px; border-collapse: collapse; }
@@ -216,10 +239,6 @@ button.brand:hover { background: var(--sidebar-active); }
 }
 .segmented input:checked + span { background: var(--text); border-color: var(--text); color: var(--bg); }
 .segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
-.select select {
-  min-height: 44px; padding: 0 10px; border: 1px solid var(--border-control); border-radius: 8px;
-  font: inherit; background: var(--surface); color: var(--text);
-}
 .runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .run {
   display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 18px;
@@ -347,10 +366,6 @@ button.brand:hover { background: var(--sidebar-active); }
 .sched-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .sched-actions form { margin: 0; }
 .sched-form { max-width: 640px; }
-.sched-form .field { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
-.sched-form legend, .sched-form label { font-weight: 500; }
-.sched-form .input, .rs-control .input { min-height: 44px; padding: 0 10px; border: 1px solid var(--border-control); border-radius: 8px; font: inherit; background: var(--surface); color: var(--text); max-width: 100%; }
-.sched-form .input:focus-visible, .rs-control .input:focus-visible, .sched-form .check-line input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .sched-form .checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .check-line { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 400; }
 .check-line input { width: 20px; height: 20px; flex: none; }
@@ -601,9 +616,9 @@ a.step-tag:hover { text-decoration: none; filter: brightness(1.08); }
 .head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* Cards | List: two real links, ?view=card / ?view=list. aria-current marks the one shown. */
-.view-switch { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--border-control); border-radius: 10px; background: var(--surface); }
+.view-switch { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border-control); border-radius: 10px; background: var(--surface); }
 .view-switch a {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px;
   border-radius: 7px; color: var(--text-2); font-size: 13px; font-weight: 500;
 }
 .view-switch a:hover { color: var(--text); background: var(--chip); text-decoration: none; }
@@ -821,12 +836,12 @@ a.rs-src:hover { text-decoration: underline; }
 .rs-label { font-weight: 600; }
 .rs-row--wide .rs-label { padding-top: 6px; }
 .rs-control { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
-.rs-control .input { max-width: 100%; }
-.rs-control select.input { min-width: 220px; }
-.rs-custom { width: 230px; }
-.rs-num { width: 110px; }
+.rs-control select.input { width: 260px; min-width: 0; }
+.rs-custom { width: 260px; }
+.rs-num { width: 160px; }
 .rs-control textarea.input { width: 100%; min-height: 64px; padding: 8px 10px; }
 .rs-control .subtle { margin: 0; }
+.rs-control .hint { flex: 1 1 100%; }
 .rs-vars { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; width: 100%; }
 .rs-actions { margin-top: 6px; }
 .rs-overrides { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -846,18 +861,4 @@ a.rs-src:hover { text-decoration: underline; }
   .rs-control select.input, .rs-custom { min-width: 0; width: 100%; }
   .rs-dialog { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
   .rs-actions .btn { flex: 1 1 100%; }
-}
-
-/* Every dropdown in the UI draws its own chevron. The native arrow sits
-   wherever the browser puts it (Safari: hard against the right border) and
-   ignores padding, so it is turned off and replaced by one 14px in from the
-   edge, with room reserved so a long option never runs under it. Last in the
-   file, and qualified, so the `background` / `padding` shorthands of
-   .sched-form .input and friends cannot reset it. */
-.select select, select.input, .sched-form select.input, .rs-control select.input {
-  appearance: none; -webkit-appearance: none;
-  padding-right: 38px;
-  background-image: url("chevron.svg");  /* a file: the CSP allows no data: images */
-  background-repeat: no-repeat; background-position: right 14px center; background-size: 12px 8px;
-  cursor: pointer;
 }
