@@ -2,7 +2,7 @@
    mode "global": every control holds the global value. f is settings_view's
    run_fields / global_fields. #}
 {% macro source(item, mode) -%}
-{% if mode == "run" %}<span class="rs-src rs-src--{{ item.source }}">{{ LAYERS[item.source] }}</span>{% elif item.source == "global" %}<span class="rs-src rs-src--global">Changed</span>{% endif %}
+{% if mode == "run" %}<span class="badge badge--{{ item.source }}">{{ LAYERS[item.source] }}</span>{% elif item.source == "global" %}<span class="badge badge--global">Changed</span>{% endif %}
 {%- endmacro %}
 
 {% macro keep(item, mode) -%}
@@ -26,9 +26,10 @@
     <label class="rs-label" for="rs-viewport">Viewport</label>
     <div class="rs-control"><select class="input" id="rs-viewport" name="viewport">{{ keep(f.viewport, mode) }}
       {% for value, label in viewports %}<option value="{{ value }}"{% if mode != "run" and ((value == "default" and not f.viewport.value) or value == f.viewport.value) %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-      <input class="input rs-custom" type="text" name="viewport_custom" placeholder="or WxH, e.g. 1024x768@mobile" aria-label="Custom viewport, width x height, @mobile for a phone"
+      <input class="input rs-custom" type="text" name="viewport_custom" placeholder="e.g. 1024x768" aria-describedby="rs-viewport-hint" aria-label="Custom viewport, width x height, @mobile for a phone"
              pattern="\d{3,5}x\d{3,5}(@mobile)?" value="{% if mode != 'run' and f.viewport.value and f.viewport.value not in viewports | map('first') | list %}{{ f.viewport.value }}{% endif %}">
-      {{ source(f.viewport, mode) }}</div>
+      {{ source(f.viewport, mode) }}
+      <p class="hint" id="rs-viewport-hint">Or your own size, width x height. Add @mobile for a phone: 390x844@mobile.</p></div>
   </div>
   <div class="rs-row">
     <label class="rs-label" for="rs-heal">Healing</label>
@@ -63,7 +64,7 @@
     <label class="rs-label" for="rs-vars">Variables</label>
     <div class="rs-control">
       {% if mode == "run" %}
-      {% if f.variables %}<ul class="rs-vars">{% for v in f.variables %}<li><span class="mono">{% if f.multi %}{{ v.flow }}: {% endif %}{{ v.name }}={{ v.value }}</span> <span class="rs-src rs-src--{{ v.source }}">{{ LAYERS[v.source] }}</span></li>{% endfor %}</ul>{% endif %}
+      {% if f.variables %}<ul class="rs-vars">{% for v in f.variables %}<li><span class="mono">{% if f.multi %}{{ v.flow }}: {% endif %}{{ v.name }}={{ v.value }}</span> <span class="badge badge--{{ v.source }}">{{ LAYERS[v.source] }}</span></li>{% endfor %}</ul>{% endif %}
       <textarea class="input mono" id="rs-vars" name="variables" rows="3" placeholder='Add or change for this run, as JSON: {"query": "Dune"}'></textarea>
       {% else %}
       <textarea class="input mono" id="rs-vars" name="variables" rows="3" placeholder='{"base_url": "http://127.0.0.1:8097"}'>{% if f.variables.value %}{{ f.variables.value | tojson }}{% endif %}</textarea>

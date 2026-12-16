@@ -14,7 +14,7 @@
 <section class="panel" aria-label="Confirm">
   <p>This cannot be undone. These will be deleted for good:</p>
   <ul class="plain">{% for i in items %}<li class="mono">{{ i }}</li>{% endfor %}</ul>
-  <form class="confirm-actions" method="post" action="{{ action }}">
+  <form class="btn-row confirm-actions" method="post" action="{{ action }}">
     {% for k, v in fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     <input type="hidden" name="confirm" value="yes">
     <button class="btn btn--danger" type="submit">Delete</button>

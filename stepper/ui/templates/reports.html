@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_empty.html" import no_project as empty_no_project %}
-{% from "_cards.html" import run_card, stepbar %}
+{% from "_cards.html" import run_card, stepbar, view_switch %}
+{% from "_ui.html" import badge %}
+{% from "_empty.html" import empty %}
 {% block title %}Reports{% endblock %}
 {% block content %}
 <header class="page-head"><div><h1>Reports</h1>
@@ -27,14 +29,14 @@
         {% for f in summary.failing_now[:4] %}<li><span class="glyph" aria-hidden="true">✕</span><a href="/reports?flow={{ f | urlencode }}">{{ f }}</a></li>{% endfor %}
         {% if summary.failing_now | length > 4 %}<li class="subtle">and {{ summary.failing_now | length - 4 }} more</li>{% endif %}
       </ul>{% else %}<div class="subtle">Every flow's last run passed.</div>{% endif %}</div>
-    {% set lr = summary.last_run %}{% set lst = STATUSES.get(lr.status, (lr.status, "")) %}
+    {% set lr = summary.last_run %}
     <div class="tile tile--wide"><div class="tile-label">Last run</div>
-      <div class="tile-last"><span class="badge badge--{{ lr.status }}"><span aria-hidden="true">{{ lst[1] }}</span> {{ lst[0] }}</span><a href="/runs/{{ lr.run_id | urlencode }}">{{ lr.flow }}</a></div>
+      <div class="tile-last">{{ badge(lr.status) }}<a href="/runs/{{ lr.run_id | urlencode }}">{{ lr.flow }}</a></div>
       <div class="subtle" title="{{ lr.started_at | absolute }}">{{ lr.started_at | clock }} &middot; {{ lr.started_at | ago }}</div></div>
   </div>
 </section>
 {% endif %}
-<div class="head-row">
+<div class="toolbar">
 <form class="filters" method="get" action="/reports" data-autosubmit>
   {% if view == "list" %}<input type="hidden" name="view" value="list">{% endif %}
   <fieldset class="segmented"><legend class="visually-hidden">Filter by status</legend>
@@ -43,19 +45,16 @@
     {% endfor %}
   </fieldset>
   <label class="select"><span class="visually-hidden">Flow</span>
-    <select name="flow"><option value="">All flows</option>
+    <select class="input input--sm" name="flow"><option value="">All flows</option>
       {% for n in flow_names %}<option value="{{ n }}"{% if n == flow %} selected{% endif %}>{{ n }}</option>{% endfor %}
     </select></label>
   <noscript><button class="btn" type="submit">Apply</button></noscript>
 </form>
-  <nav class="view-switch" aria-label="View">
-    <a href="{{ cards_href }}"{% if view == "cards" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Cards</a>
-    <a href="{{ list_href }}"{% if view == "list" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>List</a>
-  </nav>
+  {{ view_switch(cards_href, list_href, view) }}
 </div>
 {% if runs %}
 <form id="delete-selected" method="post" action="/reports/delete"></form>
-<div class="list-bar">
+<div class="btn-row list-bar">
   <button class="btn btn--sm btn--danger" type="submit" form="delete-selected">Delete selected</button>
   <span class="subtle">Showing {{ first }}&ndash;{{ last }} of {{ total }}</span>
 </div>
@@ -71,10 +70,9 @@
 {% else %}
 <ul class="runs" aria-label="Runs">
   {% for r in runs %}
-  {% set st = STATUSES.get(r.status, (r.status, "")) %}
-  <li class="run">
+  <li class="list-row">
     <input class="run-check" type="checkbox" name="run" value="{{ r.run_id }}" form="delete-selected" aria-label="Select report {{ r.run_id }}">
-    <span class="badge badge--{{ r.status }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</span>
+    {{ badge(r.status) }}
     <span class="run-main"><a class="mono" href="/reports?flow={{ r.flow | urlencode }}">{{ r.flow }}</a>
       <span class="subtle" title="{{ r.started_at | absolute }}">{{ r.started_at | absolute }} &middot; {{ r.started_at | ago }}</span></span>
     <span class="run-steps">{{ r.passed + r.healed }} of {{ r.total_steps }} steps ok{% if r.failed %}, {{ r.failed }} failed{% endif %}
@@ -89,18 +87,14 @@
 {% if newer or older %}
 <nav class="pager" aria-label="Pages">
   <span class="subtle">Page {{ page }}</span>
-  <span class="links">{% if newer %}<a class="btn btn--sm" href="{{ newer }}">&larr; Newer</a>{% endif %}{% if older %}<a class="btn btn--sm" href="{{ older }}">Older &rarr;</a>{% endif %}</span>
+  <span class="btn-row">{% if newer %}<a class="btn btn--sm" href="{{ newer }}">&larr; Newer</a>{% endif %}{% if older %}<a class="btn btn--sm" href="{{ older }}">Older &rarr;</a>{% endif %}</span>
 </nav>
 {% endif %}
 {% elif status or flow %}
-<div class="empty"><h2>No runs match</h2><p>No run has this flow and status. <a href="/reports">Clear the filters</a>.</p></div>
+{% set none_body %}No run has this flow and status. <a href="/reports">Clear the filters</a>.{% endset %}
+{{ empty("No runs match", none_body, icon="reports") }}
 {% else %}
-<div class="empty">
-  <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg></div>
-  <h2>No runs yet</h2>
-  <p>Each run writes a report folder with its summary, step results, screenshots and log. Run a flow and it shows up here.</p>
-  <div class="actions"><a class="btn btn--primary" href="/flows"><svg class="icon" aria-hidden="true"><use href="#i-flows"/></svg>Choose a flow to run</a></div>
-</div>
+{% call empty("No runs yet", "Each run writes a report folder with its summary, step results, screenshots and log. Run a flow and it shows up here.", icon="reports") %}<a class="btn btn--primary" href="/flows"><svg class="icon" aria-hidden="true"><use href="#i-flows"/></svg>Choose a flow to run</a>{% endcall %}
 {% endif %}
 {% endif %}
 {% endblock %}

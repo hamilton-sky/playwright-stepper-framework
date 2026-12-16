@@ -29,12 +29,13 @@
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
 <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
 <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
 </svg>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
   <aside class="sidebar">
-    <button class="brand" id="sidebar-toggle" type="button" aria-label="Sidebar" aria-expanded="true" title="Collapse sidebar" data-tip-open="Collapse sidebar" data-tip-closed="Expand sidebar"><img src="/static/icon.svg" alt="" width="24" height="24"><span class="label">Stepper</span></button>
+    <button class="brand" id="sidebar-toggle" type="button" aria-label="Stepper sidebar" aria-expanded="true" title="Collapse sidebar" data-tip-open="Collapse sidebar" data-tip-closed="Expand sidebar"><img src="/static/icon.svg" alt="" width="24" height="24"><span class="label">Stepper</span></button>
     <nav class="nav" aria-label="Main">
       <a href="/flows" aria-label="Flows"{% if active == "flows" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-flows"/></svg><span class="label">Flows</span></a>
       <a href="/reports" aria-label="Reports"{% if active == "reports" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg><span class="label">Reports</span></a>
@@ -50,7 +51,7 @@
         <button class="btn btn--ghost" id="theme-toggle" type="button" aria-label="Dark theme" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg><span class="label">Theme</span></button>
       </div>
       <form method="post" action="/quit">
-        <button class="btn btn--ghost btn--block" type="submit" aria-label="Quit server"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="label">Quit server</span></button>
+        <button class="btn btn--ghost" type="submit" aria-label="Quit server"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg><span class="label">Quit server</span></button>
       </form>
     </div>
   </aside>

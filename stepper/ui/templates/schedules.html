@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% from "_empty.html" import no_project as empty_no_project %}
+{% from "_empty.html" import no_project as empty_no_project, empty %}
+{% from "_ui.html" import badge %}
 {% block title %}Schedules{% endblock %}
 {% block content %}
-<header class="page-head head-split"><div><h1>Schedules</h1>
+<header class="page-head"><div><h1>Schedules</h1>
 <p class="lede">Flows that run on their own, started by this computer's scheduler, even with Stepper closed</p></div>
 {% if not no_project and not error and schedules %}<a class="btn btn--primary" href="/schedules/new">New schedule</a>{% endif %}</header>
 {% if no_project %}
@@ -12,14 +13,14 @@
 {% elif schedules %}
 <ul class="runs" aria-label="Schedules">
   {% for s in schedules %}
-  <li class="run sched">
+  <li class="list-row sched">
     <div class="sched-main">
       <div class="sched-title"><span class="{{ 'mono' if not s.label else '' }}">{{ s.name }}</span>{% if s.paused %} <span class="badge">Paused</span>{% endif %}</div>
       <div class="subtle">{{ s.words }} &middot; {% for f in s.flows %}<span class="mono">{{ f }}</span>{{ ", " if not loop.last }}{% endfor %}</div>
       <div>Next: {% if s.paused or not s.next_run %}Paused{% else %}<span title="{{ s.next_run | absolute }}">{{ s.next_run | absolute }}</span> &middot; {{ s.next_run | until }}{% endif %}</div>
-      <div>Last: {% if s.last %}{% set st = STATUSES.get(s.last_status, (s.last_status, "")) %}{% if s.last_run_id %}<a class="badge badge--{{ s.last_status }}" href="/runs/{{ s.last_run_id | urlencode }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</a>{% else %}<span class="badge badge--{{ s.last_status }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</span>{% endif %} <span class="subtle">{{ s.last.at | absolute }}</span>{% else %}<span class="subtle">Not run yet</span>{% endif %}</div>
+      <div>Last: {% if s.last %}{{ badge(s.last_status, href=("/runs/" ~ (s.last_run_id | urlencode)) if s.last_run_id else None) }} <span class="subtle">{{ s.last.at | absolute }}</span>{% else %}<span class="subtle">Not run yet</span>{% endif %}</div>
     </div>
-    <div class="sched-actions">
+    <div class="btn-row">
       <a class="btn btn--sm" href="/schedules/{{ s.id }}/edit" aria-label="Edit schedule {{ s.id }}">Edit</a>
       {% if s.paused %}<form method="post" action="/schedules/{{ s.id }}/resume"><button class="btn btn--sm" type="submit" aria-label="Resume schedule {{ s.id }}">Resume</button></form>
       {% else %}<form method="post" action="/schedules/{{ s.id }}/pause"><button class="btn btn--sm" type="submit" aria-label="Pause schedule {{ s.id }}">Pause</button></form>{% endif %}
@@ -29,11 +30,6 @@
   {% endfor %}
 </ul>
 {% else %}
-<div class="empty">
-  <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-schedules"/></svg></div>
-  <h2>No schedules yet</h2>
-  <p>A schedule runs flows at set times through this computer's own scheduler. Reports land in Reports like any run.</p>
-  <div class="actions"><a class="btn btn--primary" href="/schedules/new">New schedule</a></div>
-</div>
+{% call empty("No schedules yet", "A schedule runs flows at set times through this computer's own scheduler. Reports land in Reports like any run.", icon="schedules") %}<a class="btn btn--primary" href="/schedules/new">New schedule</a>{% endcall %}
 {% endif %}
 {% endblock %}

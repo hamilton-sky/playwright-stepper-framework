@@ -1,11 +1,11 @@
 {% extends "base.html" %}
+{% from "_ui.html" import badge %}
 {% block title %}Run {{ run.run_id }}{% endblock %}
 {% block content %}
-{% set st = STATUSES.get(run.status, (run.status, "")) %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/reports">Reports</a> / <span class="mono" aria-current="page">{{ run.run_id }}</span></nav>
-<header class="page-head run-head">
+<header class="page-head">
   <div>
-    <div class="run-title"><span class="badge badge--{{ run.status }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</span><h1 class="mono">{{ run.flow }}</h1></div>
+    <div class="run-title">{{ badge(run.status) }}<h1 class="mono">{{ run.flow }}</h1></div>
     <div class="meta">
       <span class="chip" title="{{ run.started_at | absolute }}">{{ run.started_at | absolute }}</span>
       <span class="chip">{{ run.duration_ms | duration }}</span>
@@ -13,7 +13,7 @@
       {% if options_line %}<span class="chip" title="The run settings this run used">{{ options_line }}</span>{% endif %}
     </div>
   </div>
-  <div class="head-actions">
+  <div class="btn-row">
     <form method="post" action="/runs"><input type="hidden" name="flow" value="{{ run.flow }}"><button class="btn btn--primary" type="submit">Run again</button></form>
     <form method="post" action="/runs/{{ run.run_id | urlencode }}/delete"><button class="btn btn--danger" type="submit" aria-label="Delete report {{ run.run_id }}">Delete</button></form>
   </div>
@@ -24,8 +24,8 @@
 {% endif %}
 
 <div class="tiles">
-  <div class="tile"><div class="tile-label">Passed</div><div class="tile-num tile-num--passed">{{ run.passed }}</div></div>
-  <div class="tile"><div class="tile-label">Failed</div><div class="tile-num tile-num--failed">{{ run.failed }}</div></div>
+  <div class="tile"><div class="tile-label">Passed</div><div class="tile-num{% if run.passed %} tile-num--passed{% endif %}">{{ run.passed }}</div></div>
+  <div class="tile"><div class="tile-label">Failed</div><div class="tile-num{% if run.failed %} tile-num--failed{% endif %}">{{ run.failed }}</div></div>
   <div class="tile"><div class="tile-label">Skipped / healed</div><div class="tile-num">{{ run.skipped }} / {{ run.healed }}</div></div>
   <div class="tile"><div class="tile-label">Success rate</div>
     {% if rate is none %}<div class="tile-num">-</div><div class="subtle">no passed or failed step</div>
@@ -46,7 +46,6 @@
 </section>
 {% endif %}
 
-{% macro badge(status) %}{% set ss = STATUSES.get(status, (status, "")) %}<span class="badge badge--{{ status }}"><span aria-hidden="true">{{ ss[1] }}</span> {{ ss[0] }}</span>{% endmacro %}
 {% macro shot_url(name) %}/runs/{{ run.run_id | urlencode }}/screenshots/{{ name | urlencode }}{% endmacro %}
 <div class="run-body{% if not run.screenshots %} run-body--noshots{% endif %}" id="run-body">
 <section class="panel" aria-label="Steps and flow">
