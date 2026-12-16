@@ -189,3 +189,35 @@ def test_ui_is_a_command_and_max_parallel_is_one_to_eight(capsys):
     assert parser.parse_args(["ui", "--max-parallel", "8"]).max_parallel == 8
     with pytest.raises(SystemExit):
         parser.parse_args(["ui", "--open", "--stop"])
+
+
+def test_open_ui_foreground_serves_in_this_process_when_none_runs(home, opened, monkeypatch):
+    calls: list[dict] = []
+    monkeypatch.setattr(server, "_spawn", lambda directory: pytest.fail("spawned a child"))
+    monkeypatch.setattr(server, "serve", lambda **kw: calls.append(kw) or 0)
+    assert server.open_ui(state_dir=home, foreground=True) == 0
+    assert calls == [{"open_browser": True, "state_dir": home}]
+
+
+def test_open_ui_foreground_opens_a_running_server_without_serving(running, home, opened, monkeypatch):
+    monkeypatch.setattr(server, "serve", lambda **kw: pytest.fail("served a second one"))
+    opened.clear()
+    assert server.open_ui(state_dir=home, foreground=True) == 0
+    assert len(opened) == 1 and "/?code=" in opened[0]
+
+
+def test_the_state_file_names_the_install_that_serves(running):
+    state, _, _ = running
+    assert state["version"] and state["install"].endswith("stepper")
+    assert not server._stale(state)
+
+
+def test_open_ui_stops_a_server_from_another_install_and_starts_its_own(running, home, opened, monkeypatch):
+    state, _, thread = running
+    monkeypatch.setattr(server, "_install", lambda: {"version": "9.9.9", "install": "/elsewhere"})
+    started: list[dict] = []
+    monkeypatch.setattr(server, "serve", lambda **kw: started.append(kw) or 0)
+    assert server.open_ui(state_dir=home, foreground=True) == 0
+    thread.join(20)
+    assert not thread.is_alive(), "the stale server was not stopped"
+    assert started == [{"open_browser": True, "state_dir": home}]

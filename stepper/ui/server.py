@@ -19,11 +19,9 @@ from stepper.engine.transport import UrllibTransport
 
 STATE_FILE = "ui.json"
 LOG_FILE = "ui.log"
-# How long `--open` (and so the launcher app) waits for the server it started.
-# The first start after `pipx install` / `pipx upgrade` compiles every module
-# to bytecode and imports Playwright; on a Mac that took longer than the old
-# 15 s, so the app gave up and exited with the server still coming up and no
-# page opened. The wait still ends as soon as the child exits.
+# How long `--open` waits for the server it started in the background. A cold
+# first start after an install compiles every module; the wait still ends as
+# soon as the child exits.
 START_WAIT_S = 60
 STOP_WAIT_S = 15
 CALL_TIMEOUT_S = 5
@@ -94,6 +92,38 @@ def _healthy(state: dict | None) -> bool:
     return got is not None and got.status == 200
 
 
+def _install() -> dict:
+    """Which Stepper this process runs: its version and where it is installed."""
+    from importlib import metadata
+
+    import stepper
+    try:
+        version = metadata.version("playwright-stepper-framework")
+    except metadata.PackageNotFoundError:
+        version = "unknown"
+    return {"version": version, "install": str(Path(stepper.__file__).resolve().parent)}
+
+
+def _stale(state: dict) -> bool:
+    """A server another Stepper started: an older version, or an environment
+    that `pipx upgrade` or a reinstall has since replaced. Such a server keeps
+    answering but its static files are gone, so the page comes up unstyled."""
+    mine = _install()
+    return any(state.get(k) != v for k, v in mine.items())
+
+
+def _retire_stale(directory: Path, state: dict | None) -> dict | None:
+    """The healthy state to reuse, or None after stopping a stale server."""
+    if not _healthy(state):
+        return None
+    if not _stale(state):
+        return state
+    print(f"stopping the Stepper UI of {state.get('version') or 'an older version'} "
+          f"on port {state['port']}")
+    stop_ui(state_dir=directory)
+    return None
+
+
 def _code_url(state: dict) -> str | None:
     got = _call(state, "POST", "/api/open-code")
     if got is None or got.status != 200:
@@ -109,7 +139,7 @@ def _code_url(state: dict) -> str | None:
 def serve(*, port: int = 0, max_parallel: int = 3, open_browser: bool = True,
           state_dir=None) -> int:
     directory = _dir(state_dir)
-    if _healthy(read_state(directory)):
+    if _retire_stale(directory, read_state(directory)):
         print("stepper ui is already running; open it with `stepper ui --open`")
         return 1
     try:
@@ -147,7 +177,8 @@ def serve(*, port: int = 0, max_parallel: int = 3, open_browser: bool = True,
         project = find_project()
         state = {"pid": pid, "port": port, "token": token,
                  "project": str(project) if project else None,
-                 "started_at": datetime.now().isoformat(timespec="seconds")}
+                 "started_at": datetime.now().isoformat(timespec="seconds"),
+                 **_install()}
         _write_state(directory, state)
         print(f"Stepper is running at http://127.0.0.1:{port}/  (Ctrl-C or `stepper ui --stop` ends it)",
               flush=True)
@@ -209,12 +240,22 @@ def _show(state: dict) -> int:
     return 0
 
 
-def open_ui(*, state_dir=None) -> int:
+def open_ui(*, state_dir=None, foreground: bool = False) -> int:
+    """Open the running server, or start one.
+
+    `foreground` serves in this process instead of a detached child, and only
+    returns when the server stops. The macOS launcher app needs it: when an app
+    opened from Finder or the Dock exits, macOS ends every process it started,
+    the detached child included, so `--open` left a browser tab on a server
+    that had just been killed.
+    """
     directory = _dir(state_dir)
-    state = read_state(directory)
-    if _healthy(state):
+    state = _retire_stale(directory, read_state(directory))
+    if state:
         return _show(state)
     _remove_state(directory)
+    if foreground:
+        return serve(open_browser=True, state_dir=state_dir)
     child = _spawn(directory)
     deadline = time.monotonic() + START_WAIT_S
     while time.monotonic() < deadline:

@@ -460,7 +460,9 @@ def cmd_ui(args, pipeline) -> int:
     if args.stop:
         return server.stop_ui()
     if args.open:
-        return server.open_ui()
+        return server.open_ui(foreground=args.foreground)
+    if args.foreground:
+        raise CommandError("--foreground goes with --open")
     return server.serve(port=args.port, max_parallel=args.max_parallel,
                         open_browser=not args.no_browser)
 
@@ -1122,6 +1124,9 @@ def build_parser() -> argparse.ArgumentParser:
                       help="Runs going at once, 1 to 8 (default 3)")
     ui_p.add_argument("--no-browser", action="store_true",
                       help="Do not open the browser")
+    ui_p.add_argument("--foreground", action="store_true",
+                      help="With --open: when no server runs, serve in this process "
+                           "(until it stops) instead of in the background")
     ui_mode = ui_p.add_mutually_exclusive_group()
     ui_mode.add_argument("--open", action="store_true",
                          help="Open the running server, starting one in the background if needed")

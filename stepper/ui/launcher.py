@@ -65,8 +65,10 @@ def build_launcher(system: str, dest, *, python, workdir, icon=None) -> list[Pat
             "CFBundleName": "Stepper", "CFBundleIdentifier": BUNDLE_ID,
             "CFBundlePackageType": "APPL", "CFBundleExecutable": "Stepper",
             "CFBundleIconFile": "Stepper"})
+        # --foreground: macOS ends what an app started once the app exits, so
+        # the app has to be the server rather than start one and leave.
         script = (f"#!/bin/sh\ncd {shlex.quote(workdir)} || exit 1\n"
-                  f"exec {shlex.quote(python)} -m stepper ui --open\n")
+                  f"exec {shlex.quote(python)} -m stepper ui --open --foreground\n")
         return [_write(contents / "Info.plist", plist.decode()),
                 _write(contents / "MacOS" / "Stepper", script, 0o755),
                 _copy(STATIC / "icon-1024.png", contents / "Resources" / "icon-1024.png")]

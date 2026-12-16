@@ -39,6 +39,7 @@ stepper ui --stop           # stop the running server
 | `--max-parallel N` | Runs going at once, 1 to 8. Default 3. |
 | `--no-browser` | Do not open the browser. |
 | `--open` | Open the running server, or start one in the background. |
+| `--foreground` | With `--open`: when none runs, serve in this process until it stops. |
 | `--stop` | Stop the running server. |
 | `--install-launcher` | Install a "Stepper" app that runs `stepper ui --open`. |
 | `--uninstall-launcher` | Remove that app. |
@@ -193,6 +194,20 @@ banner.
 Stepper icon, that runs `<this python> -m stepper ui --open` in the folder you
 ran the install from. It uses the Python that ran the command, so install it
 from the environment where Stepper is installed.
+
+The macOS app runs `--open --foreground`: macOS ends every process an app
+started once the app exits, so an app that started the server in the
+background and left would leave a browser tab on a server that was already
+gone. The app is the server instead. It stays in the Dock while the UI runs,
+and quitting it stops the UI. If a UI is already running, it opens that one and
+exits. After upgrading from 0.1.3 or earlier, run `stepper ui --install-launcher`
+again so the app gets the new command.
+
+`stepper ui` and `--open` stop a running UI that another Stepper started (another
+version, or an environment `pipx upgrade` has replaced) and start their own: an
+old server keeps answering after an upgrade, but its static files are gone and
+the page comes up unstyled. A server started by hand on another port, before
+0.1.4, is not in the state file and needs stopping by hand.
 
 | Platform | What it makes | Where |
 |---|---|---|
