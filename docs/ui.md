@@ -203,6 +203,12 @@ and quitting it stops the UI. If a UI is already running, it opens that one and
 exits. After upgrading from 0.1.3 or earlier, run `stepper ui --install-launcher`
 again so the app gets the new command.
 
+`stepper ui` and `--open` stop a running UI that another Stepper started (another
+version, or an environment `pipx upgrade` has replaced) and start their own: an
+old server keeps answering after an upgrade, but its static files are gone and
+the page comes up unstyled. A server started by hand on another port, before
+0.1.4, is not in the state file and needs stopping by hand.
+
 | Platform | What it makes | Where |
 |---|---|---|
 | macOS | `Stepper.app` | `~/Applications/` |

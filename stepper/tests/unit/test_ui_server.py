@@ -204,3 +204,20 @@ def test_open_ui_foreground_opens_a_running_server_without_serving(running, home
     opened.clear()
     assert server.open_ui(state_dir=home, foreground=True) == 0
     assert len(opened) == 1 and "/?code=" in opened[0]
+
+
+def test_the_state_file_names_the_install_that_serves(running):
+    state, _, _ = running
+    assert state["version"] and state["install"].endswith("stepper")
+    assert not server._stale(state)
+
+
+def test_open_ui_stops_a_server_from_another_install_and_starts_its_own(running, home, opened, monkeypatch):
+    state, _, thread = running
+    monkeypatch.setattr(server, "_install", lambda: {"version": "9.9.9", "install": "/elsewhere"})
+    started: list[dict] = []
+    monkeypatch.setattr(server, "serve", lambda **kw: started.append(kw) or 0)
+    assert server.open_ui(state_dir=home, foreground=True) == 0
+    thread.join(20)
+    assert not thread.is_alive(), "the stale server was not stopped"
+    assert started == [{"open_browser": True, "state_dir": home}]
