@@ -6,6 +6,13 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `stepper ui --open` in a project folder opened a server that was already running for a
+  different folder, often one with no project at all, so the Flows page said "No Stepper
+  project here". It now replaces that server with one for this project, unless the server is
+  running flows, in which case it says so and leaves it. `/api/health` reports `busy`.
+
 ## [0.1.6] - 2026-12-16
 
 ### Added
