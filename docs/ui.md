@@ -22,6 +22,16 @@ up the new version.
 
 Without them, `stepper ui` stops and prints that line.
 
+## The browser notice
+
+Web flows need a browser. When none is installed, the Flows page shows a notice
+that says why, with an **Install browser** button. The button runs
+`stepper install-browser` (the same command, with the Python that runs the UI),
+and the page follows its output until it ends. One install runs at a time; a
+second press while one runs is refused. The button is a POST behind the same
+one-time sign-in as every other action, and it takes no input: the command is
+fixed. Quitting the server stops a running install.
+
 ## Start, open, stop
 
 ```bash

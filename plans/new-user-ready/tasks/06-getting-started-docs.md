@@ -1,7 +1,7 @@
 # Write docs/getting-started.md with real UI screenshots, and fix the install lines in the docs
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02, 03, 04, 05, 08
 Test first: no
 Level: 1
@@ -83,3 +83,15 @@ prints passed
   `stepper/ui/server.py` (`serve`, `_code_url`)
 
 ## Answer
+
+**Built**: `docs/getting-started.md` (new); `docs/images/getting-started-flows.png`, `getting-started-live.png`, `getting-started-report.png` (new, 2x, 1280x800 viewport, 198-251 KB each); `README.md` (guide link at line 38, `stepper install-browser` in the package section and the pipx paragraph, `stepper --version`, CHANGELOG link); `docs/ui.md` (a "The browser notice" section); `CLAUDE.md` (`stepper --version`, `stepper install-browser`, `bash scripts/clean_install_check.sh`, the guide and the script in the tree).
+
+**Proof**: each `check` command run now: the grep count printed 6 (exit 0); the forbidden-words grep printed nothing (exit 1); `docs/images` holds 3 PNGs; `images 3 missing []`; the README grep in `head -60` printed 1; the PIPX_HOME grep printed nothing (exit 1); `test_doc_paths_exist.py` with the one deselect: `36 passed, 1 deselected`.
+
+**Decisions**: the images came from a wheel built with `pip wheel --no-deps`, installed into a venv (system site packages), `stepper init --no-browser` under `/tmp/gs`, `BROWSER_EXECUTABLE_PATH=/opt/pw-browsers/chromium`, `stepper ui --no-browser` and a headless Playwright page opened at `server._code_url`'s sign-in URL, so the Flows page shows 5 flows, not the checkout's 32. The Flows shot is the list view: in cards view the `web` group is below the fold, and the Last run tile names hello_stepper. The browser notice is not pictured (it needs the preflight faked); ticket allowed three images. The capture script is in `/tmp/gs`, outside the repo.
+
+**Shortcuts taken**: the `stepper install-browser` download itself was not run (cdn.playwright.dev is blocked); the guide's statements about it come from `stepper/bootstrap/browser.py` and `--help`. Screenshots are retaken by hand.
+
+**For later tickets**: CHANGELOG's Unreleased entry for the guide already exists (ticket 04). Ticket 07 should re-run the doc-path test.
+
+Handoff: the guide, three real screenshots and the README/ui.md/CLAUDE.md fixes are in; no code changed.

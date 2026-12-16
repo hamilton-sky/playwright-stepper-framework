@@ -42,6 +42,10 @@ on and hands it that domain's session — a Playwright `Page`, a `sqlite3`
 connection, whatever a domain you add opens. Sessions open on first use, so a
 workflow with no browser steps never launches one.
 
+**New here?** Follow **[docs/getting-started.md](docs/getting-started.md)**: install,
+`stepper init`, `stepper install-browser`, a first passing run and the UI. Releases are
+listed in [CHANGELOG.md](CHANGELOG.md); `stepper --version` prints the one you have.
+
 ---
 
 ## Quick Start
@@ -89,11 +93,12 @@ Everything that is yours lives in a **project folder**, never inside the package
 
 ```bash
 pip install "playwright-stepper-framework[all] @ git+https://github.com/hamilton-sky/playwright-stepper-framework"
-playwright install chromium
+stepper --version
 
 stepper init ~/my-tests        # or just `stepper run …` at a terminal: it offers to make one
+stepper install-browser        # once per machine; `init` offers it too (--browser / --no-browser)
 cd ~/my-tests
-stepper run db_smoke
+stepper run hello_stepper
 ```
 
 ```
@@ -167,9 +172,8 @@ stepper ui --install-launcher                    # add a "Stepper" app you can c
 Run the last two inside your project folder (`stepper init` makes one): the UI
 and the app serve the project they were started in. pipx puts `stepper` on your
 PATH in its own environment, so it works from any terminal with nothing to
-activate. A new machine also needs a browser once, installed by the
-Playwright in Stepper's own environment:
-`"$(pipx environment --value PIPX_HOME)/venvs/playwright-stepper-framework/bin/python" -m playwright install chromium`. To update later:
+activate. A new machine also needs a browser once: run `stepper install-browser`
+(or press **Install browser** on the Flows page). To update later:
 `pipx upgrade playwright-stepper-framework`, then run `stepper ui --stop` so the
 next start uses the new version.
 
