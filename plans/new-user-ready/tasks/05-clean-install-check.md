@@ -109,6 +109,12 @@ needs network (PyPI) and a chromium binary at /opt/pw-browsers/chromium
 
 Handoff: the clean-install script and CI job exist and pass here with the pre-installed chromium; no trips were found on the path.
 
+**Review fixes** (round 1, gate failures in test_layout_pinned and test_run_config): cause was test pollution from `test_init_browser_offer.py::test_first_run_prompt_asks_the_same_question`. `_ensure_project` writes `os.environ[STEPPER_HOME]` itself; the test's `finally: monkeypatch.delenv` recorded that value and restored it at teardown, leaving a temp project mounted for later tests. Fixed by `monkeypatch.setenv(ENV_VAR, "")` before the call (teardown now removes it) and dropping the try/finally.
+Extra file: stepper/tests/unit/test_init_browser_offer.py - the leaking test lives there (ticket 08's file)
+Also: the script now remembers any `build/` or `*.egg-info` in the checkout before the wheel build and removes only what it made, in the EXIT trap, and `cd`s to the repo first so cleanup prints no getcwd errors (last line stays `CLEAN INSTALL OK`).
+Proof: `pytest test_init_browser_offer.py test_layout_pinned.py -p no:randomly` 31 passed; the script exits with last line `CLEAN INSTALL OK` and leaves no build/ or egg-info; the full unit suite in the gate order: `3223 passed, 1 skipped, 1 deselected`.
+
+Handoff: the clean-install script and CI job exist and pass here with the pre-installed chromium; no trips were found on the path.
 
 ## Review findings (round 1, gate (full))
 

@@ -105,10 +105,10 @@ def test_first_run_prompt_asks_the_same_question(install, terminal, monkeypatch,
     monkeypatch.chdir(here)
     monkeypatch.setattr(project, "is_source_checkout", lambda: False)
     asked = terminal(["", answer])
-    try:
-        assert cli._ensure_project(project) is True
-    finally:
-        monkeypatch.delenv(project.ENV_VAR, raising=False)
+    # _ensure_project sets STEPPER_HOME itself; have monkeypatch own the variable
+    # so teardown removes it instead of restoring the project folder it made.
+    monkeypatch.setenv(project.ENV_VAR, "")
+    assert cli._ensure_project(project) is True
     assert asked[-1] == "Install the browser now? [Y/n] " and len(asked) == 2
     assert marker.exists() is installs
 

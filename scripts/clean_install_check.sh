@@ -8,15 +8,22 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 STEPPER=""
+# The wheel build may leave build/ and *.egg-info in the checkout; remember what
+# was there so only what this script made is removed.
+PRE_EXISTING="$(cd "$REPO" && ls -d build ./*.egg-info 2>/dev/null || true)"
 
 step() { printf '\n== %s\n' "$1"; }
 
 cleanup() {
     status=$?
+    cd "$REPO"
     if [ -n "$STEPPER" ]; then
         (cd "$TMP" && HOME="$TMP/home" "$STEPPER" ui --stop >/dev/null 2>&1) || true
     fi
     rm -rf "$TMP"
+    for leftover in $(cd "$REPO" && ls -d build ./*.egg-info 2>/dev/null || true); do
+        case "$PRE_EXISTING" in *"$leftover"*) ;; *) rm -rf "${REPO:?}/$leftover" ;; esac
+    done
     if [ "$status" -ne 0 ]; then
         echo "CLEAN INSTALL FAILED (exit $status)" >&2
     fi

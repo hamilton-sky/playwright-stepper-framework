@@ -8,3 +8,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 (03) UI tests that load /flows must replace stepper.domains.web.launch.browser_preflight, or the notice depends on the host's browsers.
 (08) Acceptance story 1's first-run prompt test answers Enter and does not replace install_command, so it would really download chromium; deselect it. Its validate test fails regardless (fake pipeline lacks build_settings).
 (05) clean_install_check.sh passes on this host with BROWSER_EXECUTABLE_PATH=/opt/pw-browsers/chromium (needs PyPI); the install-browser download branch cannot run here (cdn.playwright.dev blocked).
+(05) A test that sets os.environ[STEPPER_HOME] via code under test must own it with monkeypatch.setenv first; monkeypatch.delenv after the fact restores the leaked value at teardown.
