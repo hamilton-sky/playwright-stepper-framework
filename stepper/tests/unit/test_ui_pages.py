@@ -38,6 +38,12 @@ def _db_smoke_run(home, run_id=RUN_ID):
     (run / "logs" / "run.log").write_text("line 1\nline 2\n")
 
 
+@pytest.fixture(autouse=True)
+def browser_present(monkeypatch):
+    """The Flows page asks whether a browser is installed; these tests do not depend on the host."""
+    monkeypatch.setattr("stepper.domains.web.launch.browser_preflight", lambda *a, **k: [])
+
+
 @pytest.fixture
 def secret():
     return secrets.token_urlsafe(32)

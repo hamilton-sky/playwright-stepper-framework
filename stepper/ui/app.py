@@ -444,7 +444,7 @@ async def _tick_loop(queue):
 
 
 def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=None,
-               codes=None):
+               codes=None, browser_install=None):
     try:
         from starlette.applications import Starlette
         from starlette.middleware import Middleware
@@ -465,6 +465,10 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
 
         queue = RunQueue(stepper_root=stepper_root)
     codes = codes if codes is not None else CodeBook()
+    if browser_install is None:
+        from stepper.ui.browser_install import BrowserInstall
+
+        browser_install = BrowserInstall()
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     templates.env.filters.update(ago=ago, absolute=absolute, duration=duration,
                             until=until, clock=clock)
@@ -489,7 +493,9 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
 
     def flows_page(request):
         from stepper import agent_api
+        from stepper.domains.web import launch
 
+        browser_reasons = launch.browser_preflight()    # a sync handler: already off the loop
         root = request.app.state.stepper_root
         no_project = "error" in agent_api.list_runs(limit=1, stepper_root=root)
         groups = [] if no_project else _flow_view(
@@ -500,7 +506,9 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
                      total=sum(len(g["flows"]) for g in groups), overrides=overrides,
                      settings_error=settings_error, view=view,
                      summary=_flow_summary(groups) if groups else None,
-                     cards_href="/flows", list_href="/flows?view=list")
+                     cards_href="/flows", list_href="/flows?view=list",
+                     browser_reasons=browser_reasons,
+                     browser_install=request.app.state.browser_install.status())
 
     def reports_page(request):
         from stepper import agent_api
@@ -1090,6 +1098,11 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             return error_page(request, 400, str(answer.get("error") or _MESSAGES[400]))
         return RedirectResponse("/schedules", status_code=303)
 
+    async def install_browser_route(request):
+        if not request.app.state.browser_install.start():
+            return error_page(request, 409, "A browser install is already running.")
+        return RedirectResponse("/flows", status_code=303)
+
     async def quit_server(request):
         from starlette.background import BackgroundTask
 
@@ -1109,6 +1122,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             with contextlib.suppress(asyncio.CancelledError):
                 await ticker
             await asyncio.to_thread(app.state.queue.shutdown)
+            await asyncio.to_thread(app.state.browser_install.stop)
 
     app = Starlette(
         routes=[
@@ -1141,6 +1155,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/flows/{name}/delete", delete_flow_route, methods=["POST"]),
             Route("/flows/{name}", flow_page, methods=["GET"]),
             Route("/runs/{run_id}/screenshots/{name}", screenshot_file, methods=["GET"]),
+            Route("/browser/install", install_browser_route, methods=["POST"]),
             Route("/quit", quit_server, methods=["POST"]),
             Route("/api/health", health, methods=["GET"]),
             Route("/api/open-code", open_code, methods=["POST"]),
@@ -1156,5 +1171,6 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
     app.state.stepper_root = stepper_root
     app.state.on_quit = on_quit
     app.state.codes = codes
+    app.state.browser_install = browser_install
     app.state.templates = templates
     return app

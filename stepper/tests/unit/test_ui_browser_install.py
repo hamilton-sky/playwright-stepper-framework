@@ -169,7 +169,7 @@ def test_nothing_shows_when_the_check_reports_none(ui, monkeypatch):
 
 def test_the_notice_shows_on_a_project_with_no_flows(ui, monkeypatch):
     monkeypatch.setattr(PREFLIGHT, _missing)
-    monkeypatch.setattr("stepper.agent_api.list_flows", lambda **k: [])
+    monkeypatch.setattr("stepper.agent_api.list_flows", lambda **k: {"flows": []})
     assert "Install browser" in ui.get("/flows").text
 
 

@@ -1,7 +1,7 @@
 # Show a "browser missing" notice with an Install browser button in the UI
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01
 Test first: yes
 Level: 3
@@ -91,3 +91,18 @@ prints passed
   `test_ui_live.py` (how a signed-in POST is made in tests)
 
 ## Answer
+
+**Built**: `stepper/ui/browser_install.py` (new: `BrowserInstall` with `start`, `status`, `stop`); `stepper/ui/app.py` (`create_app(..., browser_install=None)` keeps one on `app.state.browser_install` and stops it in the lifespan shutdown; `POST /browser/install`; `flows_page` passes `browser_reasons` and `browser_install`); `stepper/ui/templates/flows.html` (notice, button, running, installed and failed states; meta refresh in `{% block head %}`); `stepper/ui/templates/base.html` (empty `{% block head %}`); `stepper/tests/unit/test_ui_browser_install.py` (new, committed first as `c272ef8`; one later fix: the no-flows test's fake `list_flows` returns `{"flows": []}`); `stepper/tests/unit/test_ui_pages.py` (autouse fixture replacing `browser_preflight`). No CSS change: the existing `callout`, `callout--warn`, `callout--ok` styles were enough.
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_ui_browser_install.py -q`: `19 passed` (it failed first on the missing `stepper.ui.browser_install`).
+- `python3 -m pytest stepper/tests/unit/test_ui_pages.py stepper/tests/unit/test_ui_security.py -q`: passed; run together with the new tests and acceptance story 4: `97 passed`. All `-k ui` unit tests: `379 passed`.
+- `pyrepnix check --changed origin/main`: `0 findings (0 new, 0 in baseline)`. Whole Test command: left to the conductor's gate.
+
+**Decisions**: `flows_page` stays a sync handler (Starlette runs it in a thread pool already), so `launch.browser_preflight()` is called directly there, still through the module at call time; an `asyncio.to_thread` wrapper would need the handler made async, which would put its other blocking calls on the event loop. `stop()` terminates the child, waits 5 s, then kills it; a stop that arrives before the child exists terminates it as soon as `on_start` fires. An exception from `install_browser` ends as `failed` with one tail line. After a failed install the page shows the failure, the reason(s) and the button again. The route is covered by `LocalOnly` with no change to `security.py`.
+
+**Shortcuts taken**: `stop()` ends the `python -m playwright` process only, not a node grandchild it may have started; if an install is left running after shutdown, `runs.py`'s `_kill_tree` approach (process group) is the upgrade. The state resets on the next `start()`, so "Browser installed" stays on the page until the UI restarts or a new install starts.
+
+**For later tickets**: ticket 06 owns `docs/ui.md` wording for the notice. Screenshots of the notice for the docs can be taken with `browser_preflight` faked.
+
+Handoff: Flows page shows the notice and an Install browser button that POSTs to `/browser/install`, runs `stepper.bootstrap.browser.install_browser`, and follows it with a 2 s meta refresh; the app stops a running install at shutdown. The story `first-run` tickets 01-03 are resolved; init's flags and prompt are ticket 08.
