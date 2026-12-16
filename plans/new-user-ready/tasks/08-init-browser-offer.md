@@ -1,7 +1,7 @@
 # Give `stepper init` the browser offer, and make its "Next" lines and help name hello_stepper
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: 01, 02
 Test first: yes
 Level: 2
@@ -85,3 +85,50 @@ exit nonzero
 
 Handoff: both init paths now offer the install and name hello_stepper; `cli._offer_browser` is the one place the install question lives. Acceptance story 1's first-run prompt test needs `install_command` replaced before it is safe to run.
 
+
+## Review findings (round 2, checkpoint, acceptance tests)
+
+the acceptance tests its `Acceptance:` line maps to it fail at the checkpoint, with every ticket since the last one built.
+
+the acceptance tests this ticket's `Acceptance:` line maps to it fail: `python3 -m pytest plans/new-user-ready/acceptance/test_story_1_a_first_flow_that_passes.py plans/new-user-ready/acceptance/test_story_2_install_the_browser_without_a_path.py -q`. the tester wrote them from spec.md, so make them pass; you cannot change them. if one asks for something spec.md does not say, add `## Ask: po` naming the test and the spec line, and stop. the last lines:
+
+plans/new-user-ready/acceptance/conftest.py:39: in go
+    code = run_cli_in_process(argv)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+plans/new-user-ready/acceptance/conftest.py:22: in run_cli_in_process
+    return run_cli(pipeline, argv=list(argv))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+stepper/cli.py:1322: in run_cli
+    return args.func(args, pipeline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+args = Namespace(command='validate', workflows=['hello_stepper'], json=False, func=<function cmd_validate at 0x7fbb1895a520>, quiet=True)
+pipeline = namespace(load_env=<function run_cli_in_process.<locals>.<lambda> at 0x7fbb18a022a0>, _stepper_root=PosixPath('/home/claude/playwright-stepper-framework/stepper'))
+
+    def cmd_validate(args, pipeline) -> int:
+        from stepper.engine.planner.validator import PlanValidationError
+    
+        if args.json:
+            return _validate_json(args, pipeline)
+    
+        root = pipeline._stepper_root
+        if args.workflows:
+            targets = [resolve_workflow(w, root) for w in args.workflows]
+        else:
+            targets = [p for group in workflow_files(root).values() for p in group]
+            _out(f"Validating all {len(targets)} workflows...\n")
+    
+        width  = max(len(p.stem) for p in targets)
+        failed = 0
+    
+        # Load settings once: each load re-emits the provider-key warnings, and
+        # only storage_state_path varies between workflows.
+>       base = pipeline.build_settings(pipeline.RunConfig(workflow_path=str(targets[0])))
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'build_settings'
+
+stepper/cli.py:254: AttributeError
+=========================== short test summary info ============================
+FAILED plans/new-user-ready/acceptance/test_story_1_a_first_flow_that_passes.py::test_validate_reports_the_flow_valid
+1 failed, 25 passed in 5.56s
