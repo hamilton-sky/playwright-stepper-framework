@@ -7,3 +7,4 @@ ticket number. Never edit or delete another line. Keep it short; a human prunes 
 (01) `stepper --version` shows `unknown (not installed)` in this checkout; tests fake importlib.metadata.version. Acceptance story 2's init tests fail until ticket 08.
 (03) UI tests that load /flows must replace stepper.domains.web.launch.browser_preflight, or the notice depends on the host's browsers.
 (08) Acceptance story 1's first-run prompt test answers Enter and does not replace install_command, so it would really download chromium; deselect it. Its validate test fails regardless (fake pipeline lacks build_settings).
+(05) clean_install_check.sh passes on this host with BROWSER_EXECUTABLE_PATH=/opt/pw-browsers/chromium (needs PyPI); the install-browser download branch cannot run here (cdn.playwright.dev blocked).

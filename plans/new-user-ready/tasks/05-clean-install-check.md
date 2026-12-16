@@ -1,7 +1,7 @@
 # Add scripts/clean_install_check.sh and a CI job that runs it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02, 03, 04, 08
 Test first: no
 Level: 3
@@ -92,3 +92,20 @@ needs network (PyPI) and a chromium binary at /opt/pw-browsers/chromium
   (`serve`, `stop_ui`)
 
 ## Answer
+
+**Built**: `scripts/clean_install_check.sh` (new) and a `clean-install` job in `.github/workflows/ci.yml`. No product fix was needed, so no `test_clean_install_fixes.py`.
+
+**Proof**:
+- `bash -n scripts/clean_install_check.sh` exit 0.
+- `BROWSER_EXECUTABLE_PATH=/opt/pw-browsers/chromium bash scripts/clean_install_check.sh` exit 0; last line `CLEAN INSTALL OK`; the run printed `Result: 5/5 passed  (0 failed)` and `stepper ui stopped`. Run twice (once piped to `tail`, once to a file with `$?` read).
+- yaml check printed `['clean-install', 'integration-tests', 'unit-tests'] True`.
+- `pytest test_packaging.py test_install_browser.py test_domain_preflight.py`: all passed. The whole suite is left to the conductor's gate.
+
+**Decisions**: the script unsets `XDG_CONFIG_HOME`, `PLAYWRIGHT_BROWSERS_PATH` and `STEPPER_HOME` so the empty HOME is the only source of state (the UI state file honours XDG_CONFIG_HOME). The job sets `BROWSER_EXECUTABLE_PATH: ""`; the script tests it with `-n`, so empty means unset and `stepper install-browser` runs.
+
+**Shortcuts taken**: the `stepper install-browser` branch (no `BROWSER_EXECUTABLE_PATH`) could not be run here, since cdn.playwright.dev is blocked; only CI exercises it. The script does not check that `--version` matches pyproject.
+
+**For later tickets**: ticket 06 can name `bash scripts/clean_install_check.sh`; it needs PyPI, and a chromium (or `stepper install-browser`).
+
+Handoff: the clean-install script and CI job exist and pass here with the pre-installed chromium; no trips were found on the path.
+

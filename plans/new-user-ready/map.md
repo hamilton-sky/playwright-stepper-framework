@@ -89,3 +89,4 @@ feature adds or changes (spec.md § Decisions). Ticket 07 runs it.
 - The 0.1.3 CHANGELOG entry's date: ticket 04 uses PR 73's merge date if it has merged by
   then, otherwise writes the entry without a date and says so in its Answer.
 08 — `init` takes --browser/--no-browser; one `_offer_browser` helper serves `init` and the first-run prompt; Next lines and help name hello_stepper.
+05 — scripts/clean_install_check.sh and a ci.yml clean-install job added; the script found no trips, so no product fix.
