@@ -1,7 +1,7 @@
 # Add CHANGELOG.md and a test that holds it to pyproject's version
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 1
@@ -72,7 +72,7 @@ prints 7
 
 **Shortcuts taken**: none. No compare links (the repo has no tags).
 
-**Review fixes**: the one finding (round 1) was the check wanting `5` from `grep -c '^## \[' CHANGELOG.md`. The plan was repaired (commit `plan(new-user-ready): repair the plan`) and the check now wants 7, which CHANGELOG.md already has. No change to CHANGELOG.md. Re-run: `python3 -m pytest stepper/tests/unit/test_changelog.py -q` prints `5 passed`; the grep prints `7`.
+**Review fixes**: the one finding (round 1) was the check wanting `5` from `grep -c '^## \[' CHANGELOG.md`. The plan was repaired (commit `plan(new-user-ready): repair the plan`) and the check now wants 7, which CHANGELOG.md already has. Round 3 reported the same stale 5; the ticket text at HEAD already says 7 and CHANGELOG.md has 7 headings, so nothing changed in CHANGELOG.md. Re-run (round 3): `python3 -m pytest stepper/tests/unit/test_changelog.py -q` prints `5 passed`; the grep prints `7`.
 
 **For later tickets**: ticket 05's CI job and ticket 06's guide are listed under Unreleased by name; if either is dropped or renamed, edit that line. Pyproject is now 0.1.5, so the clean-install wheel is `...-0.1.5-...whl`.
 
