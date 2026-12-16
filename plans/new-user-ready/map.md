@@ -78,6 +78,7 @@ feature adds or changes (spec.md § Decisions). Ticket 07 runs it.
 - plan — `pyrepnix check` on the untouched base here: `151 findings (91 new, 60 in baseline,
   3 resolved)`; the baseline's bandit entries cover `poms/` only.
 - 01 — `stepper.bootstrap.browser` (`install_command`, `install_browser(on_line, on_start)`), `stepper install-browser` and `stepper --version` exist; the preflight message names `stepper install-browser`; `pipeline.py.orig` removed.
+- 02 — `starter.HELLO_HTML`/`hello_flow(page_url)`; `init_project` writes `examples/hello.html` and `domains/web/workflows/hello_stepper.json` (never overwriting); the project README names `stepper run hello_stepper` and `stepper install-browser`.
 
 ## Open questions
 

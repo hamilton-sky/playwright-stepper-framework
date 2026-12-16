@@ -1,7 +1,7 @@
 # Make `stepper init` write the hello_stepper example and a README that names it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 3
@@ -91,3 +91,18 @@ needs a chromium binary at /opt/pw-browsers/chromium
   (`_ensure_project`; read only)
 
 ## Answer
+
+**Built**: `stepper/bootstrap/starter.py` (new: `HELLO_HTML`, `hello_flow`); `stepper/bootstrap/project.py` (`init_project` writes `examples/hello.html` and `domains/web/workflows/hello_stepper.json` when absent and lists them in `made`; `_README` rewritten; `import json` added); `stepper/tests/unit/test_init_example.py` (new, committed first as `40e75bd`).
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_init_example.py -q`: `11 passed` (it failed first on the missing `starter` import).
+- Fresh project from `init_project` under a tmp dir: `STEPPER_HOME=<it> python3 stepper/main.py list` printed `hello_stepper    5 steps   Hello Stepper`; with `BROWSER_EXECUTABLE_PATH=/opt/pw-browsers/chromium`, `run hello_stepper` printed `Result: 5/5 passed  (0 failed)`.
+- Existing tests: whole unit suite run once with the one known deselect: all passed, and `test_project_folder.py` alone: passes (it still pins init's "playwright install chromium" "Next" text, which is ticket 08's). `pyrepnix check --changed origin/main`: `0 findings (0 new, 0 in baseline)`.
+
+**Decisions**: the flow JSON is written with `indent=2` and a trailing newline. `starter` is imported inside `init_project` to keep project.py's import list as it was. Both files are written only when `Path.exists()` is false; folders are made with `mkdir(parents=True, exist_ok=True)`.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: ticket 08 changes init's "Next" text and `test_project_folder.py:198`, which still say `playwright install chromium`. The README table row for `domains/web/workflows/` is new; ticket 06 docs can name the same layout.
+
+Handoff: every `init_project` call (including `_ensure_project`) now adds the example page and flow without overwriting; `stepper run hello_stepper` passes 5/5 where a browser is available. Init's flags, prompt and "Next" lines are ticket 08.
