@@ -19,11 +19,9 @@ from stepper.engine.transport import UrllibTransport
 
 STATE_FILE = "ui.json"
 LOG_FILE = "ui.log"
-# How long `--open` (and so the launcher app) waits for the server it started.
-# The first start after `pipx install` / `pipx upgrade` compiles every module
-# to bytecode and imports Playwright; on a Mac that took longer than the old
-# 15 s, so the app gave up and exited with the server still coming up and no
-# page opened. The wait still ends as soon as the child exits.
+# How long `--open` waits for the server it started in the background. A cold
+# first start after an install compiles every module; the wait still ends as
+# soon as the child exits.
 START_WAIT_S = 60
 STOP_WAIT_S = 15
 CALL_TIMEOUT_S = 5
@@ -209,12 +207,22 @@ def _show(state: dict) -> int:
     return 0
 
 
-def open_ui(*, state_dir=None) -> int:
+def open_ui(*, state_dir=None, foreground: bool = False) -> int:
+    """Open the running server, or start one.
+
+    `foreground` serves in this process instead of a detached child, and only
+    returns when the server stops. The macOS launcher app needs it: when an app
+    opened from Finder or the Dock exits, macOS ends every process it started,
+    the detached child included, so `--open` left a browser tab on a server
+    that had just been killed.
+    """
     directory = _dir(state_dir)
     state = read_state(directory)
     if _healthy(state):
         return _show(state)
     _remove_state(directory)
+    if foreground:
+        return serve(open_browser=True, state_dir=state_dir)
     child = _spawn(directory)
     deadline = time.monotonic() + START_WAIT_S
     while time.monotonic() < deadline:
