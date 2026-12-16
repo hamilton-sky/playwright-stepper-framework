@@ -163,3 +163,51 @@ FAILED stepper/tests/unit/test_run_config.py::test_artifact_path_lands_in_the_ru
 FAILED stepper/tests/unit/test_run_config.py::test_screenshot_fallback_uses_the_runs_own_site_not_openlibrary
 FAILED stepper/tests/unit/test_run_config.py::test_screenshot_fallback_when_the_reporter_has_no_test_dir
 5 failed, 3218 passed, 1 skipped, 1 deselected in 91.68s (0:01:31)
+
+## Review findings (round 1, gate (full))
+
+gate: output in /home/claude/playwright-stepper-framework/.feature-flow/state/gate-new-user-ready.log
+gate: attempt output in /home/claude/playwright-stepper-framework/.feature-flow/state/gate-attempts/gate-new-user-ready.log.d/tmp77aniikx.log
+gate: Build: python3 -m compileall -q stepper poms
+gate: Test: python3 -m pytest stepper/tests/unit/ -q --deselect "stepper/tests/unit/test_doc_paths_exist.py::test_every_named_path_exists[.claude/skills/feature-flow/SKILL.md]"
+gate: Test failed after 1m34s. the last lines of its output:
+E         Use -v to get more diff
+
+stepper/tests/unit/test_run_config.py:89: AssertionError
+_______ test_screenshot_fallback_uses_the_runs_own_site_not_openlibrary ________
+
+    def test_screenshot_fallback_uses_the_runs_own_site_not_openlibrary():
+        """Regression: the fallback was hardcoded to openlibrary for every site."""
+        cfg = RunConfig(workflow_path="stepper/sites/saucedemo/workflows/sd_happy_path.json")
+    
+        fallback = resolve_screenshots_dir(cfg, None)
+    
+>       assert fallback.parts[-3:] == ("saucedemo", "artifacts", "screenshots")
+E       AssertionError: assert ('artifacts',...'screenshots') == ('saucedemo',...'screenshots')
+E         
+E         At index 0 diff: 'artifacts' != 'saucedemo'
+E         Use -v to get more diff
+
+stepper/tests/unit/test_run_config.py:138: AssertionError
+__________ test_screenshot_fallback_when_the_reporter_has_no_test_dir __________
+
+    def test_screenshot_fallback_when_the_reporter_has_no_test_dir():
+        cfg = RunConfig(workflow_path="stepper/sites/phptravels/workflows/hotel_booking.json")
+        reporter = SimpleNamespace(manager=SimpleNamespace(current_test_dir=None))
+    
+>       assert resolve_screenshots_dir(cfg, reporter).parts[-3:] == (
+            "phptravels", "artifacts", "screenshots"
+        )
+E       AssertionError: assert ('artifacts',...'screenshots') == ('phptravels'...'screenshots')
+E         
+E         At index 0 diff: 'artifacts' != 'phptravels'
+E         Use -v to get more diff
+
+stepper/tests/unit/test_run_config.py:146: AssertionError
+=========================== short test summary info ============================
+FAILED stepper/tests/unit/test_layout_pinned.py::test_every_component_is_discovered
+FAILED stepper/tests/unit/test_layout_pinned.py::test_the_workflow_count_is_exact
+FAILED stepper/tests/unit/test_run_config.py::test_artifact_path_lands_in_the_runs_own_site
+FAILED stepper/tests/unit/test_run_config.py::test_screenshot_fallback_uses_the_runs_own_site_not_openlibrary
+FAILED stepper/tests/unit/test_run_config.py::test_screenshot_fallback_when_the_reporter_has_no_test_dir
+5 failed, 3218 passed, 1 skipped, 1 deselected in 91.68s (0:01:31)
