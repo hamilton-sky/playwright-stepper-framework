@@ -125,7 +125,7 @@ def browser_preflight(cfg_browser: str = "chromium") -> list[str]:
     What would stop launch_browser from working, checked without launching.
 
     This is the web domain's plan-time check (M5). It runs before a workflow
-    starts, so "please run playwright install" arrives instead of a run that
+    starts, so "please install the browser" arrives instead of a run that
     plans, validates, opens reporters and only then dies.
 
     Silence is not a promise that the launch will succeed — it means nothing
@@ -180,7 +180,7 @@ def _missing_browser_build(cfg_browser: str, package_root: Path) -> str | None:
     found = f" (found {', '.join(present)})" if present else ""
     return (
         f"{cfg_browser} build {revision} is not installed in {root}{found} — run "
-        f"`playwright install {cfg_browser}`, or point BROWSER_EXECUTABLE_PATH "
+        f"`stepper install-browser`, or point BROWSER_EXECUTABLE_PATH "
         f"at a binary you already have"
     )
 

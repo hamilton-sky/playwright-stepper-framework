@@ -135,7 +135,7 @@ def test_a_browser_that_is_not_installed_is_reported():
 
     assert len(reasons) == 1
     assert _wanted_revision("chromium") in reasons[0]
-    assert "playwright install chromium" in reasons[0]
+    assert "stepper install-browser" in reasons[0]
 
 
 @needs_playwright

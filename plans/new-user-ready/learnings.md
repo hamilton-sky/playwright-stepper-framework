@@ -4,3 +4,4 @@ Things a fresh worker would otherwise waste time rediscovering: a command that w
 trap, a quirk of the environment. Append one or two lines, newest last, tagged with your
 ticket number. Never edit or delete another line. Keep it short; a human prunes it.
 
+(01) `stepper --version` shows `unknown (not installed)` in this checkout; tests fake importlib.metadata.version. Acceptance story 2's init tests fail until ticket 08.

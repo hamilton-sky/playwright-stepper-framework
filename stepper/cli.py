@@ -36,7 +36,8 @@ from stepper.bootstrap import discovery
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
-             "book", "blocks", "schema", "mcp", "runs", "init", "ui", "schedule", "delete")
+             "book", "blocks", "schema", "mcp", "runs", "init", "ui", "schedule", "delete",
+             "install-browser")
 
 
 class CommandError(Exception):
@@ -424,6 +425,11 @@ def cmd_init(args, pipeline) -> int:
          f"  2. put your logins in {folder / '.env'}\n"
          f"  3. cd {folder} && stepper list     (or set {project.ENV_VAR}={folder})")
     return 0
+
+
+def cmd_install_browser(args, pipeline) -> int:
+    from stepper.bootstrap import browser
+    return browser.install_browser()
 
 
 def cmd_mcp(args, pipeline) -> int:
@@ -858,6 +864,14 @@ Full paths still work everywhere a name is accepted.
 """
 
 
+def _version_text() -> str:
+    from importlib import metadata
+    try:
+        return f"stepper {metadata.version('playwright-stepper-framework')}"
+    except metadata.PackageNotFoundError:
+        return "stepper unknown (not installed)"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="stepper",
@@ -865,6 +879,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    parser.add_argument("--version", action="version", version=_version_text())
     sub = parser.add_subparsers(title="Commands", metavar="<command>", dest="command")
 
     # ── run ───────────────────────────────────────────────────────────────────
@@ -941,6 +956,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     init_p.add_argument("folder", nargs="?", help="Where (default: here)")
     init_p.set_defaults(func=cmd_init, quiet=True)
+
+    # ── install-browser ───────────────────────────────────────────────────────
+    ib_p = sub.add_parser(
+        "install-browser", help="Install the browser web flows run in (chromium)",
+        description="Install chromium with the python that runs Stepper, so no "
+                    "`playwright` command on PATH is needed. Does nothing when "
+                    "BROWSER_EXECUTABLE_PATH names a browser you already have.",
+    )
+    ib_p.set_defaults(func=cmd_install_browser, quiet=True)
 
     # ── list ──────────────────────────────────────────────────────────────────
     list_p = sub.add_parser(

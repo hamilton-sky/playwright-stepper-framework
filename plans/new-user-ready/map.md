@@ -77,6 +77,7 @@ feature adds or changes (spec.md § Decisions). Ticket 07 runs it.
   unit test: `3154 passed, 1 skipped, 1 deselected`.
 - plan — `pyrepnix check` on the untouched base here: `151 findings (91 new, 60 in baseline,
   3 resolved)`; the baseline's bandit entries cover `poms/` only.
+- 01 — `stepper.bootstrap.browser` (`install_command`, `install_browser(on_line, on_start)`), `stepper install-browser` and `stepper --version` exist; the preflight message names `stepper install-browser`; `pipeline.py.orig` removed.
 
 ## Open questions
 
