@@ -6,6 +6,23 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `stepper ui --open` in a project folder opened a server that was already running for a
+  different folder, often one with no project at all, so the Flows page said "No Stepper
+  project here". It now replaces that server with one for this project, unless the server is
+  running flows, in which case it says so and leaves it. `/api/health` reports `busy`.
+
+## [0.1.6] - 2026-12-16
+
+### Added
+
+- Live: click a step to see its own screenshot; click it again, or Back to latest, to follow
+  the run again. The screenshot panel has a fixed height, opens full size on click, and Hide
+  folds it away (the page remembers that).
+
+## [0.1.5] - 2026-12-16
+
 ### Added
 
 - `stepper init` writes a self-contained example flow, `hello_stepper`, with its own page, so a
@@ -24,20 +41,6 @@ All notable changes to Stepper are listed here, newest first. The format follows
 ### Changed
 
 - The message a web run prints when the browser is missing now names `stepper install-browser`.
-
-### Fixed
-
-- `stepper ui --open` in a project folder opened a server that was already running for a
-  different folder, often one with no project at all, so the Flows page said "No Stepper
-  project here". It now replaces that server with one for this project, unless the server is
-  running flows, in which case it says so and leaves it. `/api/health` reports `busy`.
-
-## [0.1.5]
-
-### Changed
-
-- The version is 0.1.5. The first-run work listed under Unreleased ships with it; nothing
-  else changed in this version number.
 
 ## [0.1.4] - 2026-12-16
 

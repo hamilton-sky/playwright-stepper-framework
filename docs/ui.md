@@ -131,6 +131,12 @@ Each job is a normal `stepper` run in its own process, so it writes the usual
 Stop on a job ends that run and everything it started. Quitting the server
 stops the runs it started.
 
+Screenshots: a browser step saves one after it ends (`step_NN_<action>.png`).
+On Live the panel beside the steps shows the newest; click a step to see its
+own, and click it again or "Back to latest" to follow the run again. Click the
+picture to open it full size. "Hide" folds the panel away, and the page
+remembers that. A run report shows each step's screenshots when you open the step.
+
 Two files in a run folder make this work:
 
 - `progress.jsonl`: one line per step, appended the moment the step ends, in

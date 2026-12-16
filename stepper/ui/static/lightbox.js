@@ -50,21 +50,25 @@
     button.focus();
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
+  // Delegated, and the list is read at each click: the Live page adds and changes
+  // its screenshot links after load.
+  function collect() {
     var seen = {};
-    links = Array.prototype.filter.call(document.querySelectorAll("a[data-lightbox]"), function (a) {
+    return Array.prototype.filter.call(document.querySelectorAll("a[data-lightbox]"), function (a) {
       var href = a.getAttribute("href");
-      return !seen[href] && (seen[href] = true);
+      return !a.hidden && href && !seen[href] && (seen[href] = true);
     });
-    Array.prototype.forEach.call(document.querySelectorAll("a[data-lightbox]"), function (a) {
-      a.addEventListener("click", function (e) {
-        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) { return; }
-        e.preventDefault();
-        if (links.indexOf(a) < 0) {
-          a = links.filter(function (l) { return l.getAttribute("href") === a.getAttribute("href"); })[0];
-        }
-        open(a);
-      });
-    });
+  }
+
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest ? e.target.closest("a[data-lightbox]") : null;
+    if (!a || box) { return; }
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) { return; }
+    e.preventDefault();
+    links = collect();
+    if (links.indexOf(a) < 0) {
+      a = links.filter(function (l) { return l.getAttribute("href") === a.getAttribute("href"); })[0];
+    }
+    if (a) { open(a); }
   });
 })();

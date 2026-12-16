@@ -365,9 +365,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .step-num { flex: none; width: 26px; text-align: center; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
 .step-main { flex: 1; min-width: 0; }
 .step-action { font-size: var(--fs-sm); }
-.shot { width: 100%; border: 1px solid var(--border); border-radius: 6px; }
+.shot { display: block; width: 100%; max-height: 360px; object-fit: contain; object-position: top; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; cursor: zoom-in; }
 /* Long lines (paths, logger names) wrap: the log scrolls up and down only. */
 .panel--log pre { margin: 0; max-height: 240px; overflow-x: hidden; overflow-y: auto; font-family: var(--font-mono); font-size: var(--fs-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.panel--shot .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel--shot .panel-head h3 { margin: 0; }
+.panel--shot [data-role="shot-body"] { margin-top: 10px; }
+.step-pick { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.step-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.step-main > span { display: block; }
+.step:hover { border-color: var(--accent); }
+.step.step--picked { border: 2px solid var(--accent); }
 .badge--running { background: var(--healed-bg); color: var(--healed-fg); }
 .badge--stopped, .badge--not_started { background: var(--failed-bg); color: var(--failed-fg); }
 .btn--danger { background: var(--failed-bg); border-color: var(--failed-solid); color: var(--failed-fg); font-weight: 600; }
