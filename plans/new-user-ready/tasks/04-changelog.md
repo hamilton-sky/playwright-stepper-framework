@@ -1,7 +1,7 @@
 # Add CHANGELOG.md and a test that holds it to pyproject's version
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 1
@@ -71,6 +71,8 @@ prints 7
 **Decisions**: 0.1.3, 0.1.4 and 0.1.2 are dated 2026-12-16 (PR 73 merged as `a79eff0`, PR 74 as `7c1c101`, both on 2026-12-16). 0.1.5 has no date: it is not released. Its section says the version bump carries the Unreleased work (the acceptance test needs an Added/Changed/Fixed section there). The 0.1.0 date is 2026-09-22 (`aa348fc`). The 0.1.1 and 0.1.0 entries are summarised from the PR titles in `git log`.
 
 **Shortcuts taken**: none. No compare links (the repo has no tags).
+
+**Review fixes**: the one finding (round 1) was the check wanting `5` from `grep -c '^## \[' CHANGELOG.md`. The plan was repaired (commit `plan(new-user-ready): repair the plan`) and the check now wants 7, which CHANGELOG.md already has. No change to CHANGELOG.md. Re-run: `python3 -m pytest stepper/tests/unit/test_changelog.py -q` prints `5 passed`; the grep prints `7`.
 
 **For later tickets**: ticket 05's CI job and ticket 06's guide are listed under Unreleased by name; if either is dropped or renamed, edit that line. Pyproject is now 0.1.5, so the clean-install wheel is `...-0.1.5-...whl`.
 
