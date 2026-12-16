@@ -282,7 +282,8 @@ def test_lightbox_script_handles_the_keys_and_focus(client):
 
 def test_sidebar_focus_ring_is_light_enough_on_the_dark_sidebar(client):
     css = client.get("/static/app.css").text
-    assert re.search(r"\.sidebar\s+:focus-visible\s*\{[^}]*outline-color:\s*#8aa6f7", css, re.I)
+    assert re.search(r"--sidebar-focus:\s*#8aa6f7", css, re.I)
+    assert re.search(r"\.sidebar\s+:focus-visible\s*\{[^}]*outline-color:\s*var\(--sidebar-focus\)", css, re.I)
 
 
 def test_filters_keep_focus_across_the_reload(client):

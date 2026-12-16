@@ -25,7 +25,7 @@
     {% for f in group.flows %}
     <tr>
       <td class="check-col"><input type="checkbox" name="flow" value="{{ f.name }}" form="run-selected" aria-label="Select {{ f.name }}"{% if f.disabled %} disabled{% endif %}></td>
-      <th scope="row"><a class="mono" href="/flows/{{ f.name | urlencode }}">{{ f.name }}</a>{% set ov = overrides.get(f.name) %}{% if ov %} <a class="rs-src rs-src--flow" href="/settings#ovr-{{ f.name }}" title="{% for it in ov %}{{ it.key }}: {{ it.text }}{% if not loop.last %}, {% endif %}{% endfor %}">{{ ov | length }} setting{{ "" if ov | length == 1 else "s" }}</a>{% endif %}{% if f.title %}<div class="sub">{{ f.title }}</div>{% endif %}</th>
+      <th scope="row"><a class="mono" href="/flows/{{ f.name | urlencode }}">{{ f.name }}</a>{% set ov = overrides.get(f.name) %}{% if ov %} <a class="badge badge--flow" href="/settings#ovr-{{ f.name }}" title="{% for it in ov %}{{ it.key }}: {{ it.text }}{% if not loop.last %}, {% endif %}{% endfor %}">{{ ov | length }} setting{{ "" if ov | length == 1 else "s" }}</a>{% endif %}{% if f.title %}<div class="sub">{{ f.title }}</div>{% endif %}</th>
       <td>{% for d in f.domains or [] %}<span class="chip mono">{{ d }}</span> {% endfor %}</td>
       <td><span class="check check--{{ f.check.kind }}">{{ f.check.text }}</span></td>
       <td>{% if f.last_run %}{{ badge(f.last_run.status, href="/runs/" ~ (f.last_run.run_id | urlencode)) }} <span class="subtle" title="{{ f.last_run.started_at | absolute }}">{{ f.last_run.started_at | ago }}</span>{% else %}<span class="subtle">Never run</span>{% endif %}</td>

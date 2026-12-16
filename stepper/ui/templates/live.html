@@ -45,7 +45,7 @@
     <div class="run-card__now" data-role="now"{% if not c.current %} hidden{% endif %}><span class="lbl">Now</span><span class="txt" data-role="now-text">{{ c.current.description if c.current else "" }}</span></div>
     <p class="run-card__err" data-role="error"{% if not job.error %} hidden{% endif %}>{{ job.error or "" }}</p>
     <div class="run-card__foot">
-      <span class="fail-chip" data-role="fail-chip"{% if not c.failed or job.state != "running" %} hidden{% endif %}><span aria-hidden="true">✕</span> <span data-role="fail-n">{{ c.failed }}</span> step{% if c.failed != 1 %}s{% endif %} failed</span>
+      <span class="badge badge--failed badge--outline" data-role="fail-chip"{% if not c.failed or job.state != "running" %} hidden{% endif %}><span aria-hidden="true">✕</span> <span data-role="fail-n">{{ c.failed }}</span> step{% if c.failed != 1 %}s{% endif %} failed</span>
       <span class="subtle" data-role="foot-text">{% if job.state != "running" %}Finished{% if job.run_id %} &middot; <span aria-hidden="true">Report &rarr;</span>{% endif %}{% endif %}</span>
       {% if job.state == "running" %}<form class="run-card__stop" method="post" action="/jobs/{{ job.job_id | urlencode }}/stop" data-role="stop"><button class="btn btn--sm" type="submit" aria-label="Stop {{ job.flow }}">Stop</button></form>{% endif %}
     </div>

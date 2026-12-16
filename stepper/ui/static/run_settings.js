@@ -37,6 +37,31 @@
         opener = from;
         dialog.showModal();
         var title = dialog.querySelector("#rs-title");
+        if (title && title.tagName === "H1") {
+          // The page behind already has its h1: inside the dialog the title is an h2.
+          var h2 = document.createElement("h2");
+          h2.id = title.id;
+          h2.textContent = title.textContent;
+          title.parentNode.replaceChild(h2, title);
+          title = h2;
+        }
+        var head = dialog.querySelector(".rs-head");
+        if (head && !head.querySelector("[data-rs-close]")) {
+          var x = document.createElement("button");
+          x.type = "button";
+          x.className = "btn btn--ghost btn--icon";
+          x.setAttribute("data-rs-close", "");
+          x.setAttribute("aria-label", "Close");
+          var NS = "http://www.w3.org/2000/svg";
+          var svg = document.createElementNS(NS, "svg");
+          svg.setAttribute("class", "icon");
+          svg.setAttribute("aria-hidden", "true");
+          var use = document.createElementNS(NS, "use");
+          use.setAttribute("href", "#i-x");
+          svg.appendChild(use);
+          x.appendChild(svg);
+          head.appendChild(x);
+        }
         if (title) { title.setAttribute("tabindex", "-1"); title.focus(); }
         dialog.querySelectorAll("[data-rs-close]").forEach(function (c) {
           c.addEventListener("click", function (e) { e.preventDefault(); close(dialog); });

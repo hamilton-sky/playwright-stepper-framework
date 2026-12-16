@@ -19,7 +19,7 @@
     {% else %}<form method="post" action="/runs"><button class="btn btn--primary" type="submit" name="flow" value="{{ flow_name }}"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run</button></form>{% endif %}
     {% if not row.disabled %}<a class="btn" href="/run-settings?flow={{ flow_name | urlencode }}" data-run-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Run settings</a>{% endif %}
     <a class="btn" href="/reports?flow={{ flow_name | urlencode }}">All runs</a>
-    {% if overrides %}<a class="rs-src rs-src--flow" href="/settings#ovr-{{ flow_name }}" title="{% for it in overrides %}{{ it.key }}: {{ it.text }}{% if not loop.last %}, {% endif %}{% endfor %}">{{ overrides | length }} own setting{{ "" if overrides | length == 1 else "s" }}</a>{% endif %}
+    {% if overrides %}<a class="badge badge--flow" href="/settings#ovr-{{ flow_name }}" title="{% for it in overrides %}{{ it.key }}: {{ it.text }}{% if not loop.last %}, {% endif %}{% endfor %}">{{ overrides | length }} own setting{{ "" if overrides | length == 1 else "s" }}</a>{% endif %}
   </div>
 </header>
 

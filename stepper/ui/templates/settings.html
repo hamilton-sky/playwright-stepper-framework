@@ -23,7 +23,7 @@
   <ul class="rs-overrides">
   {% for flow, items in overrides.items() %}
     <li id="ovr-{{ flow }}"><a class="mono" href="/flows/{{ flow | urlencode }}">{{ flow }}</a>{% if flow in orphans %} <span class="chip">no such flow</span>{% endif %}
-      <span class="rs-chips">{% for it in items %}<span class="rs-src rs-src--flow">{{ it.key }}: {{ it.text }}</span> {% endfor %}</span>
+      <span class="rs-chips">{% for it in items %}<span class="badge badge--flow">{{ it.key }}: {{ it.text }}</span> {% endfor %}</span>
       <span class="btn-row">{% if flow not in orphans %}<a class="btn btn--sm" href="/run-settings?flow={{ flow | urlencode }}">Edit</a>{% endif %}
       <form class="inline-form" method="post" action="/settings/flows/{{ flow | urlencode }}/delete"><button class="btn btn--sm" type="submit" aria-label="Clear {{ flow }}'s own settings">Clear</button></form></span></li>
   {% endfor %}
