@@ -85,11 +85,31 @@ def _call(state: dict, method: str, path: str):
         return None
 
 
-def _healthy(state: dict | None) -> bool:
+def _health(state: dict | None) -> dict | None:
+    """What the server the state file names says about itself; None when nothing answers."""
     if not state:
-        return False
+        return None
     got = _call(state, "GET", "/api/health")
-    return got is not None and got.status == 200
+    if got is None or got.status != 200:
+        return None
+    try:
+        body = json.loads(got.body)
+    except (ValueError, TypeError):
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _healthy(state: dict | None) -> bool:
+    return _health(state) is not None
+
+
+def _project_here() -> str | None:
+    """The project this command was started for: STEPPER_HOME, or a stepper.toml at or
+    above the current folder."""
+    from stepper.bootstrap.project import find_project
+
+    project = find_project()
+    return str(project) if project else None
 
 
 def _install() -> dict:
@@ -112,14 +132,37 @@ def _stale(state: dict) -> bool:
     return any(state.get(k) != v for k, v in mine.items())
 
 
-def _retire_stale(directory: Path, state: dict | None) -> dict | None:
-    """The healthy state to reuse, or None after stopping a stale server."""
-    if not _healthy(state):
+BUSY = "busy"   # _retire_stale: a server to replace is running flows, so it was left alone
+
+
+def _retire_stale(directory: Path, state: dict | None) -> dict | str | None:
+    """The healthy state to reuse, or None after stopping a server this command
+    should replace, or BUSY when that server is running flows.
+
+    Replaced: a server from another install (see _stale), and a server serving a
+    different project than the one this command was started for. Only one server
+    runs at a time, and without the second rule `stepper ui --open` in a project
+    folder silently opened whatever server ran already, even one started in a
+    folder with no project, and the Flows page came up empty. A command started
+    outside any project still opens whatever runs.
+    """
+    health = _health(state)
+    if health is None:
         return None
-    if not _stale(state):
-        return state
-    print(f"stopping the Stepper UI of {state.get('version') or 'an older version'} "
-          f"on port {state['port']}")
+    if _stale(state):
+        what = f"the Stepper UI of {state.get('version') or 'an older version'}"
+    else:
+        here = _project_here()
+        serves = state.get("project")     # what it found as it started, in its own folder
+        if here is None or serves == here:
+            return state
+        what = f"the Stepper UI serving {serves or 'no project'}"
+        if health.get("busy"):
+            print(f"{what} on port {state['port']} is running flows, so it was left running.\n"
+                  f"This folder's project is {here}. Run this again when they finish, "
+                  f"or end it first with `stepper ui --stop`.")
+            return BUSY
+    print(f"stopping {what} on port {state['port']}")
     stop_ui(state_dir=directory)
     return None
 
@@ -139,7 +182,10 @@ def _code_url(state: dict) -> str | None:
 def serve(*, port: int = 0, max_parallel: int = 3, open_browser: bool = True,
           state_dir=None) -> int:
     directory = _dir(state_dir)
-    if _retire_stale(directory, read_state(directory)):
+    kept = _retire_stale(directory, read_state(directory))
+    if kept == BUSY:
+        return 1
+    if kept:
         print("stepper ui is already running; open it with `stepper ui --open`")
         return 1
     try:
@@ -251,6 +297,8 @@ def open_ui(*, state_dir=None, foreground: bool = False) -> int:
     """
     directory = _dir(state_dir)
     state = _retire_stale(directory, read_state(directory))
+    if state == BUSY:
+        return 1
     if state:
         return _show(state)
     _remove_state(directory)

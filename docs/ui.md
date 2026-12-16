@@ -68,6 +68,14 @@ The server serves the project it was started in (see "Installed as a package:
 your project folder" in the README): flows, `reports/` and `.env` come from
 there.
 
+So `stepper ui` and `--open`, run in a project folder (or with `STEPPER_HOME`
+set), stop a running server that serves a different project, or none, and
+start one for this project. A server that is running flows is left alone:
+the command says so and exits 1, and you run it again once they finish or end
+that server with `--stop`. Run outside any project, `--open` opens whatever
+server runs. A server from another Stepper install (an older version, or one
+`pipx upgrade` replaced) is always replaced.
+
 ## The state file
 
 A running server records itself in `ui.json`, which `--open` and `--stop` read

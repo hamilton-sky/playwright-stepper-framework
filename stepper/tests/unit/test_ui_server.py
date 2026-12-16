@@ -221,3 +221,71 @@ def test_open_ui_stops_a_server_from_another_install_and_starts_its_own(running,
     thread.join(20)
     assert not thread.is_alive(), "the stale server was not stopped"
     assert started == [{"open_browser": True, "state_dir": home}]
+
+
+def test_health_names_the_project_and_whether_flows_run(running):
+    state, _, _ = running
+    body = json.loads(_get(state, "/api/health").body)
+    assert body["project"] == str(Path(os.environ["STEPPER_HOME"]).resolve())
+    assert body["busy"] is False
+
+
+def _elsewhere(tmp_path, monkeypatch, name="other"):
+    other = tmp_path / name
+    other.mkdir()
+    (other / "stepper.toml").write_text("version = 1\n")
+    monkeypatch.setenv("STEPPER_HOME", str(other))
+    return other
+
+
+def test_open_ui_replaces_a_server_that_serves_another_project(running, home, opened,
+                                                                  monkeypatch, tmp_path, capsys):
+    # The bug: a server started outside the project kept winning, and Flows came up empty.
+    state, _, thread = running
+    _elsewhere(tmp_path, monkeypatch)
+    started: list[dict] = []
+    monkeypatch.setattr(server, "serve", lambda **kw: started.append(kw) or 0)
+    assert server.open_ui(state_dir=home, foreground=True) == 0
+    thread.join(20)
+    assert not thread.is_alive(), "the server for the other project was not stopped"
+    assert started == [{"open_browser": True, "state_dir": home}]
+    assert f"serving {state['project']}" in capsys.readouterr().out
+
+
+def test_open_ui_leaves_a_server_for_another_project_alone_while_it_runs_flows(
+        running, home, opened, monkeypatch, tmp_path, capsys):
+    state, _, thread = running
+    real = server._health
+    monkeypatch.setattr(server, "_health", lambda s: {**(real(s) or {}), "busy": True}
+                        if real(s) is not None else None)
+    other = _elsewhere(tmp_path, monkeypatch)
+    monkeypatch.setattr(server, "serve", lambda **kw: pytest.fail("replaced a busy server"))
+    opened.clear()
+    assert server.open_ui(state_dir=home, foreground=True) == 1
+    assert thread.is_alive() and not opened
+    out = capsys.readouterr().out
+    assert "running flows" in out and str(other.resolve()) in out and "--stop" in out
+
+
+def test_open_ui_outside_any_project_still_opens_the_running_server(running, home, opened,
+                                                                    monkeypatch, tmp_path):
+    _, _, thread = running
+    monkeypatch.delenv("STEPPER_HOME")
+    nowhere = tmp_path / "nowhere"
+    nowhere.mkdir()
+    monkeypatch.chdir(nowhere)
+    monkeypatch.setattr(server, "serve", lambda **kw: pytest.fail("served a second one"))
+    opened.clear()
+    assert server.open_ui(state_dir=home) == 0
+    assert thread.is_alive() and len(opened) == 1
+
+
+def test_a_second_serve_for_another_project_replaces_the_first(running, home, opened,
+                                                                 monkeypatch, tmp_path):
+    _, _, thread = running
+    _elsewhere(tmp_path, monkeypatch)
+    monkeypatch.setattr(server, "socket", None)      # stop right after deciding to start
+    with pytest.raises(AttributeError):
+        server.serve(port=0, state_dir=home)
+    thread.join(20)
+    assert not thread.is_alive()

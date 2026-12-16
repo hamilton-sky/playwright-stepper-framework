@@ -482,7 +482,8 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
 
         project = find_project()
         return JSONResponse({"ok": True, "pid": os.getpid(),
-                             "project": str(project) if project else None})
+                             "project": str(project) if project else None,
+                             "busy": request.app.state.queue.active()})
 
     async def open_code(request):
         code = request.app.state.codes.mint()
