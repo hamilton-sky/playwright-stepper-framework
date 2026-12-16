@@ -189,11 +189,16 @@ def test_run_flow_runs_in_the_project_and_reports_there(home):
     assert Path(got["report_dir"]).parent == home / "reports"
 
 
-def test_init_tells_the_user_to_install_the_browser(tmp_path, capsys):
+def test_init_tells_the_user_to_install_the_browser(tmp_path, capsys, monkeypatch):
     from types import SimpleNamespace
+    from stepper.bootstrap import browser
     from stepper.cli import run_cli
+    monkeypatch.setattr(browser, "install_command",
+                        lambda: [sys.executable, "-c", "raise SystemExit(0)"])
     pipeline = SimpleNamespace(load_env=lambda: None, _stepper_root=project.PACKAGE_ROOT)
-    assert run_cli(pipeline, argv=["init", str(tmp_path / "p")]) == 0
+    assert run_cli(pipeline, argv=["init", str(tmp_path / "p"), "--no-browser"]) == 0
     out = capsys.readouterr().out
-    assert "playwright install chromium" in out
+    assert "stepper install-browser" in out
+    assert "stepper run hello_stepper" in out
+    assert "playwright install" not in out
     assert ".env" in out
