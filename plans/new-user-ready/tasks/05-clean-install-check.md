@@ -1,7 +1,7 @@
 # Add scripts/clean_install_check.sh and a CI job that runs it
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02, 03, 04, 08
 Test first: no
 Level: 3
