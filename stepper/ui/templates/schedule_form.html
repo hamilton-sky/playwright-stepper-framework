@@ -7,7 +7,7 @@
   <div class="field"><label for="f-label">Label (optional)</label>
     <input class="input" id="f-label" type="text" name="label" value="{{ form.label }}" maxlength="60"></div>
   <fieldset class="field"><legend>Flows</legend>
-    <div class="checks">{% for n in flow_names %}<label class="check-line"><input type="checkbox" name="flow" value="{{ n }}"{% if n in form.flows %} checked{% endif %}><span class="mono">{{ n }}</span></label>
+    <div class="checks checks--grid">{% for n in flow_names %}<label class="check-line"><input type="checkbox" name="flow" value="{{ n }}"{% if n in form.flows %} checked{% endif %}><span class="mono">{{ n }}</span></label>
     {% endfor %}</div></fieldset>
   <fieldset class="field"><legend>Runs</legend>
     <div class="checks">

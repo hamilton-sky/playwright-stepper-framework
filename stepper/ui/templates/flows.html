@@ -29,10 +29,10 @@
       <td><span class="check check--{{ f.check.kind }}">{{ f.check.text }}</span></td>
       <td>{% if f.last_run %}{% set st = STATUSES.get(f.last_run.status, (f.last_run.status, "")) %}<a class="badge badge--{{ f.last_run.status }}" href="/runs/{{ f.last_run.run_id }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</a> <span class="subtle" title="{{ f.last_run.started_at | absolute }}">{{ f.last_run.started_at | ago }}</span>{% else %}<span class="subtle">Never run</span>{% endif %}</td>
       <td class="run-col"><div class="row-actions">
-        {% if f.disabled %}<button class="btn btn--sm" type="button" aria-disabled="true" aria-label="Run {{ f.name }}, unavailable" aria-describedby="why-{{ gi }}-{{ loop.index }}" title="{{ f.disabled }}">Run</button><span class="visually-hidden" id="why-{{ gi }}-{{ loop.index }}">{{ f.disabled }}</span>
-        {% else %}<form method="post" action="/runs"><button class="btn btn--sm" type="submit" name="flow" value="{{ f.name }}" aria-label="Run {{ f.name }}">Run</button></form>
-        <a class="btn btn--sm btn--icon" href="/run-settings?flow={{ f.name | urlencode }}" data-run-settings aria-label="Run {{ f.name }} with settings" title="Run with settings"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></a>{% endif %}
-        {% if f.own %}<form class="inline-form" method="post" action="/flows/{{ f.name | urlencode }}/delete"><button class="btn btn--sm btn--danger" type="submit" aria-label="Delete flow {{ f.name }}">Delete</button></form>{% endif %}
+        {% if f.disabled %}<button class="btn btn--sm act-run" type="button" aria-disabled="true" aria-label="Run {{ f.name }}, unavailable" aria-describedby="why-{{ gi }}-{{ loop.index }}" title="{{ f.disabled }}">Run</button><span class="visually-hidden" id="why-{{ gi }}-{{ loop.index }}">{{ f.disabled }}</span>
+        {% else %}<form class="act-run" method="post" action="/runs"><button class="btn btn--sm" type="submit" name="flow" value="{{ f.name }}" aria-label="Run {{ f.name }}">Run</button></form>
+        <a class="btn btn--sm btn--icon act-settings" href="/run-settings?flow={{ f.name | urlencode }}" data-run-settings aria-label="Run {{ f.name }} with settings" title="Run with settings"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></a>{% endif %}
+        {% if f.own %}<form class="inline-form act-delete" method="post" action="/flows/{{ f.name | urlencode }}/delete"><button class="btn btn--sm btn--danger" type="submit" aria-label="Delete flow {{ f.name }}">Delete</button></form>{% endif %}
       </div></td>
     </tr>
     {% endfor %}

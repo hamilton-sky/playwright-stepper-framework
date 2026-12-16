@@ -138,7 +138,7 @@ code, .mono { font-family: var(--font-mono); font-size: 13px; }
 .sidebar a { color: var(--sidebar-text); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 20px; font-weight: 700; font-size: 16px; color: #FFFFFF !important; }
 /* The logo is the sidebar toggle: a button that looks like the brand. */
-button.brand { width: 100%; margin: 0 0 16px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
+button.brand { width: 100%; margin: 0 0 16px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
 button.brand:hover { background: var(--sidebar-active); }
 .nav { display: flex; flex-direction: column; gap: 4px; }
 .nav a {
@@ -148,9 +148,9 @@ button.brand:hover { background: var(--sidebar-active); }
 .nav a:hover { background: var(--sidebar-active); text-decoration: none; }
 .nav a[aria-current="page"] { background: var(--sidebar-active); color: #FFFFFF; font-weight: 600; }
 .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; font-size: 12px; color: #A1A1AA; }
-.server { padding: 0 8px; }
+.server { padding: 0 12px; }
 .tools { display: flex; flex-direction: column; gap: 4px; }
-.sidebar .btn--ghost { color: var(--sidebar-text); border-color: transparent; background: transparent; justify-content: flex-start; width: 100%; }
+.sidebar .btn--ghost { padding: 0 11px; font-size: 14px; color: var(--sidebar-text); border-color: transparent; background: transparent; justify-content: flex-start; width: 100%; }
 .sidebar .btn--ghost:hover { background: var(--sidebar-active); }
 .icon { width: 20px; height: 20px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -351,7 +351,11 @@ legend { padding: 0; }
 /* Run, Run-with-settings and Delete mix <form>, <a> and <button>: inline boxes
    line up on their text baselines, and the icon button has none, so it sat
    higher than the others. One flex row centres all three on the same line. */
-.run-col .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.run-col .row-actions { display: grid; grid-template-columns: 52px 38px 70px; gap: 8px; justify-content: end; align-items: center; }
+.row-actions > * { justify-self: start; }
+.row-actions .act-run { grid-column: 1; }
+.row-actions .act-settings { grid-column: 2; }
+.row-actions .act-delete { grid-column: 3; }
 .gallery li form { margin-top: 6px; }
 .confirm-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .plain { list-style: none; margin: 8px 0; padding: 0; overflow-wrap: anywhere; }
@@ -365,8 +369,10 @@ legend { padding: 0; }
 .sched-title { font-weight: 600; overflow-wrap: anywhere; }
 .sched-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .sched-actions form { margin: 0; }
+.sched-actions form:has([aria-label^="Pause"], [aria-label^="Resume"]) .btn { min-width: 72px; justify-content: center; }
 .sched-form { max-width: 640px; }
 .sched-form .checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.sched-form .checks--grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; }
 .check-line { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 400; }
 .check-line input { width: 20px; height: 20px; flex: none; }
 
@@ -409,7 +415,7 @@ legend { padding: 0; }
 .run-body > .panel { min-width: 0; }
 .rail { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: hidden; }
 .rail-list { list-style: none; margin: 0 -4px; padding: 4px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; overscroll-behavior: contain; }
-.rail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin-top: -4px; }
 @media (max-width: 1100px) {
   .run-body { grid-template-columns: minmax(0, 1fr); }
   .rail { position: static; max-height: none; }
@@ -431,6 +437,7 @@ legend { padding: 0; }
 .t--steps { min-width: 640px; }
 .t--steps td, .t--steps th { padding-top: 10px; padding-bottom: 10px; }
 .num-col { width: 64px; white-space: nowrap; }
+.shot-col .icon { width: 16px; height: 16px; vertical-align: -3px; }
 .shot-col { width: 72px; white-space: nowrap; color: var(--text-3); font-size: 13px; }
 .time-col { width: 84px; }
 .status-col { width: 110px; }
@@ -861,4 +868,12 @@ a.rs-src:hover { text-decoration: underline; }
   .rs-control select.input, .rs-custom { min-width: 0; width: 100%; }
   .rs-dialog { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
   .rs-actions .btn { flex: 1 1 100%; }
+}
+
+/* very narrow phones: the top bar keeps one row */
+@media (max-width: 480px) {
+  .sidebar { flex-wrap: nowrap; gap: 2px; }
+  .brand .label { display: none; }
+  .sidebar-foot { gap: 0; }
+  .sidebar .nav a { padding: 0 10px; }
 }
