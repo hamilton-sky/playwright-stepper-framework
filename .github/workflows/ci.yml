@@ -337,3 +337,31 @@ jobs:
         with:
           name: ci-summaries
           path: reports/ci-*.json
+
+  # ── Clean install: the first minute of a stranger, from a built wheel ─────
+  # Builds the wheel, installs it with [ui] into a fresh venv with an empty HOME
+  # and runs init, list, install-browser, run hello_stepper and ui. The OS
+  # libraries come from the same install the integration job uses; the venv's
+  # own Playwright then downloads its chromium through `stepper install-browser`
+  # (BROWSER_EXECUTABLE_PATH stays unset).
+  clean-install:
+    name: Clean Install
+    runs-on: ubuntu-24.04  # Playwright has no chromium build for ubuntu-latest (26.04)
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install the OS libraries Chromium needs
+        run: |
+          pip install -r requirements.txt
+          playwright install chromium --with-deps
+
+      - name: Run the clean install check
+        env:
+          BROWSER_EXECUTABLE_PATH: ""
+        run: bash scripts/clean_install_check.sh

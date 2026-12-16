@@ -3,12 +3,24 @@
 {% from "_ui.html" import badge %}
 {% from "_cards.html" import flow_card, flow_actions, view_switch %}
 {% block title %}Flows{% endblock %}
+{% block head %}{% if not no_project and browser_install.state == "running" %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
 {% block content %}
 <header class="page-head"><div><h1>Flows</h1>
 {% if not no_project %}<p class="lede">{{ total }} workflow{{ "" if total == 1 else "s" }}, checked by <code>validate</code> on load</p>{% endif %}</div></header>
 {% if no_project %}
 {{ empty_no_project() }}
 {% else %}
+{% if browser_install.state == "running" %}
+<div class="callout callout--warn" role="status"><div class="callout-main"><p><strong>Installing the browser...</strong></p>{% if browser_install.tail %}<pre class="mono">{{ browser_install.tail | join("\n") }}</pre>{% endif %}</div></div>
+{% elif browser_install.state == "passed" and not browser_reasons %}
+<div class="callout callout--ok" role="status"><div class="callout-main"><p><strong>Browser installed</strong></p>{% if browser_install.tail %}<pre class="mono">{{ browser_install.tail | join("\n") }}</pre>{% endif %}</div></div>
+{% elif browser_reasons or browser_install.state == "failed" %}
+<div class="callout callout--warn" role="status"><div class="callout-main">
+{% if browser_install.state == "failed" %}<p><strong>Browser install failed</strong> (exit code {{ browser_install.exit_code }})</p>{% if browser_install.tail %}<pre class="mono">{{ browser_install.tail | join("\n") }}</pre>{% endif %}{% endif %}
+{% for reason in browser_reasons %}<p>{{ reason }}</p>{% endfor %}
+{% if browser_installable %}<form method="post" action="/browser/install"><button class="btn btn--primary" type="submit">Install browser</button></form>{% endif %}
+</div></div>
+{% endif %}
 <form id="run-selected" method="post" action="/runs"></form>
 <p class="visually-hidden" id="run-note" role="status" aria-live="polite"></p>
 {% if settings_error %}<div class="callout callout--bad" role="alert"><div class="callout-main"><p class="errtext">{{ settings_error }}</p><p>Runs cannot start until it is fixed. <a href="/settings">Open Settings</a></p></div></div>{% endif %}

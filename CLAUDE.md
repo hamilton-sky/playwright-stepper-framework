@@ -96,6 +96,7 @@ playwright-stepper-framework/
 │       └── tests/test_openlibrary_flows.py
 │
 ├── docs/
+│   ├── getting-started.md            # Install, init, first run, the UI — for a new user
 │   ├── adding-your-app.md            # Point Stepper at your own app — six files
 │   ├── playwright-pitfalls.md        # Seven failure modes and their guards
 │   ├── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
@@ -104,6 +105,7 @@ playwright-stepper-framework/
 │   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
 ├── scripts/
 │   ├── download_models.py            # Pre-cache the ML models into stepper/models/
+│   ├── clean_install_check.sh        # Build the wheel, install it in a fresh venv, run hello_stepper
 │   └── purge-model-history.sh        # Strip the old vendored model from git history
 ├── .github/workflows/                # CI
 ├── pyproject.toml                    # Package + pytest config (unit suite is the default)
@@ -148,6 +150,14 @@ pytest stepper/tests/ --ignore=stepper/tests/unit
 
 # Plain-POM example suite (real browser + OpenLibrary credentials)
 cd examples/plain_pom && pytest tests/
+
+# Installed-package basics: version, and the browser (no `playwright` on PATH needed)
+stepper --version
+stepper install-browser
+
+# Prove the new-user path: builds the wheel, installs it in a fresh venv with an empty
+# HOME, runs hello_stepper and starts the UI. Needs PyPI and a chromium.
+bash scripts/clean_install_check.sh
 
 # Discover what is available
 python stepper/main.py list                  # every workflow, by site

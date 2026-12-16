@@ -36,7 +36,8 @@ from stepper.bootstrap import discovery
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
-             "book", "blocks", "schema", "mcp", "runs", "init", "ui", "schedule", "delete")
+             "book", "blocks", "schema", "mcp", "runs", "init", "ui", "schedule", "delete",
+             "install-browser")
 
 
 class CommandError(Exception):
@@ -383,6 +384,26 @@ def cmd_runs(args, pipeline) -> int:
     return 0
 
 
+def _offer_browser(install: bool | None) -> bool:
+    """
+    Offer the browser install once a project exists. `install` is the flag:
+    True installs, False skips, None asks at a terminal and otherwise skips.
+    Returns whether the browser was installed. A failed install says how to
+    retry; it never fails the caller.
+    """
+    if install is None and sys.stdin.isatty() and sys.stdout.isatty():
+        answer = input("Install the browser now? [Y/n] ").strip().lower()
+        install = answer in ("", "y", "yes")
+    if not install:
+        return False
+    from stepper.bootstrap import browser
+    if browser.install_browser() != 0:
+        print("error: the browser install failed; run `stepper install-browser` "
+              "to try again.", file=sys.stderr)
+        return False
+    return True
+
+
 def _ensure_project(project) -> bool:
     """
     An installed Stepper about to write needs a project folder. Offer to make
@@ -408,6 +429,7 @@ def _ensure_project(project) -> bool:
     os.environ[project.ENV_VAR] = str(folder)
     _out(f"Project folder: {folder}  (made: {', '.join(made) or 'nothing new'})")
     _out(f"Put your logins in {folder / '.env'}.")
+    _offer_browser(None)
     return True
 
 
@@ -419,11 +441,21 @@ def cmd_init(args, pipeline) -> int:
         _out(f"  + {name}")
     if not made:
         _out("  (already a project; nothing changed)")
-    _out("\nNext:\n"
-         "  1. playwright install chromium     (once per machine; web flows need it)\n"
-         f"  2. put your logins in {folder / '.env'}\n"
-         f"  3. cd {folder} && stepper list     (or set {project.ENV_VAR}={folder})")
+    installed = _offer_browser(True if args.browser else False if args.no_browser else None)
+    steps = []
+    if not installed:
+        steps.append("stepper install-browser     (once per machine; web flows need it)")
+    steps += [f"put your logins in {folder / '.env'}",
+              f"cd {folder}",
+              "stepper run hello_stepper",
+              "stepper ui"]
+    _out("\nNext:\n" + "\n".join(f"  {i}. {step}" for i, step in enumerate(steps, 1)))
     return 0
+
+
+def cmd_install_browser(args, pipeline) -> int:
+    from stepper.bootstrap import browser
+    return browser.install_browser()
 
 
 def cmd_mcp(args, pipeline) -> int:
@@ -843,8 +875,8 @@ def cmd_schedule_fire(args, pipeline) -> int:
 _EPILOG = """\
 Examples
   list                             show every workflow
-  run sd_happy_path --show         run one with a visible browser
-  run sd_happy_path --heal 2       let the healer fix broken selectors
+  run hello_stepper --show         run one with a visible browser
+  run hello_stepper --heal 2       let the healer fix broken selectors
   validate                         check every workflow, no browser
   actions --site sd                what SauceDemo can do
   heal apply sd_full_heal_flow     review and apply heal suggestions
@@ -853,9 +885,17 @@ Examples
   schedule add --flow db_smoke --daily 09:00   run a flow every day, started by the OS
   schedule add --flow db_smoke --weekly mon,fri --at 07:30   or on chosen days
 
-Workflows are named, not pathed: 'sd_happy_path' resolves across all sites.
+Workflows are named, not pathed: 'hello_stepper' resolves across all sites.
 Full paths still work everywhere a name is accepted.
 """
+
+
+def _version_text() -> str:
+    from importlib import metadata
+    try:
+        return f"stepper {metadata.version('playwright-stepper-framework')}"
+    except metadata.PackageNotFoundError:
+        return "stepper unknown (not installed)"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -865,6 +905,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    parser.add_argument("--version", action="version", version=_version_text())
     sub = parser.add_subparsers(title="Commands", metavar="<command>", dest="command")
 
     # ── run ───────────────────────────────────────────────────────────────────
@@ -872,14 +913,14 @@ def build_parser() -> argparse.ArgumentParser:
         "run", help="Run a workflow file or a natural-language task",
         description="Run a workflow, or plan one from a natural-language task.",
         epilog="Examples\n"
-               "  run sd_happy_path\n"
+               "  run hello_stepper\n"
                "  run ol_search_and_add --vars '{\"query\":\"Dune\"}'\n"
                "  run ol_data_driven --data testdata.json\n"
                "  run --task 'log in and add Dune to my reading list'\n",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     run_p.add_argument("workflow", nargs="?", metavar="WORKFLOW",
-                       help="Workflow name (sd_happy_path) or path to a JSON file")
+                       help="Workflow name (hello_stepper) or path to a JSON file")
     run_p.add_argument("--workflow", dest="workflow_flag", help=argparse.SUPPRESS)
     run_p.add_argument("--task", metavar="TEXT",
                        help="Natural-language task for the AI planner instead of a workflow")
@@ -940,7 +981,21 @@ def build_parser() -> argparse.ArgumentParser:
                     "and artifacts/. Never overwrites a file.",
     )
     init_p.add_argument("folder", nargs="?", help="Where (default: here)")
+    browser_group = init_p.add_mutually_exclusive_group()
+    browser_group.add_argument("--browser", action="store_true",
+                               help="Install the browser (chromium) after making the project")
+    browser_group.add_argument("--no-browser", action="store_true",
+                               help="Do not install the browser, and do not ask")
     init_p.set_defaults(func=cmd_init, quiet=True)
+
+    # ── install-browser ───────────────────────────────────────────────────────
+    ib_p = sub.add_parser(
+        "install-browser", help="Install the browser web flows run in (chromium)",
+        description="Install chromium with the python that runs Stepper, so no "
+                    "`playwright` command on PATH is needed. Does nothing when "
+                    "BROWSER_EXECUTABLE_PATH names a browser you already have.",
+    )
+    ib_p.set_defaults(func=cmd_install_browser, quiet=True)
 
     # ── list ──────────────────────────────────────────────────────────────────
     list_p = sub.add_parser(
@@ -1054,7 +1109,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "any workflow is invalid, so it works as a CI gate.",
         epilog="Examples\n"
                "  validate                    every workflow\n"
-               "  validate sd_happy_path      just this one\n",
+               "  validate hello_stepper      just this one\n",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     validate_p.add_argument("workflows", nargs="*", metavar="WORKFLOW",
