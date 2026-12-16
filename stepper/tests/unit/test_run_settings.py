@@ -398,7 +398,7 @@ def test_run_settings_page_shows_values_and_their_sources(ui):
     text = ui.get("/run-settings?flow=db_smoke").text
     assert 'id="rs-form"' in text and 'action="/runs"' in text
     assert "Keep: Phone 390×844" in text and "Keep: 2 attempts" in text
-    assert "rs-src--global" in text and "rs-src--flow" in text
+    assert "badge--global" in text and "badge--flow" in text
     assert "Save as this flow&#39;s defaults" in text or "Save as this flow's defaults" in text
 
 
