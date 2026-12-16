@@ -1,7 +1,7 @@
 # Run the bar end to end and record the results
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02, 03, 04, 05, 06, 08
 Test first: no
 Level: 1
@@ -46,3 +46,14 @@ needs network (PyPI) and a chromium binary at /opt/pw-browsers/chromium
 - map.md § Destination (the bar), spec.md § Goal and the bar, commands.md
 
 ## Answer
+
+**Built**: nothing; this ticket only runs the bar. Run at 049b6b8.
+
+**Proof**:
+1. `BROWSER_EXECUTABLE_PATH=/opt/pw-browsers/chromium bash scripts/clean_install_check.sh` exited 0. Last lines: `Result: 5/5 passed  (0 failed)` (hello_stepper, run report under the temp project), report-saving INFO lines, `== stepper ui answers`, `stepper ui stopped`, `CLEAN INSTALL OK`. Met.
+2. `python3 -m pytest stepper/tests/unit/ -q`: `1 failed, 3223 passed, 1 skipped in 97.73s`. The one failure is the known `test_doc_paths_exist.py::test_every_named_path_exists[.claude/skills/feature-flow/SKILL.md]` (it names `docs/brainstorm.md`, which this repo lacks). No other failure. Met.
+3. `pyrepnix check` (0.2.2): `Result: healthy - 60 findings (0 new, 60 in baseline, 3 resolved)`. This host reports 0 new, not the 91 the plan saw on the untouched base, so the "no more than 91" half is met. For the second half, `pyrepnix check --details` shows every finding marked `(baseline)` (Ruff 21 listed, all baseline), so none is in a file this feature added or changed (97 files in `git diff --name-only main...HEAD`). Met.
+
+**Decisions**: none. **Shortcuts taken**: none.
+**For later tickets**: the 91-finding figure in map.md/commands.md no longer matches this host (0 new now); likely the baseline or pyrepnix state differs from planning time.
+Handoff: the bar is met on all three parts; the acceptance tests are the conductor's next step.
