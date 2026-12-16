@@ -295,7 +295,7 @@ def test_filters_keep_focus_across_the_reload(client):
 def test_toggles_keep_a_constant_accessible_name(client):
     text = client.get("/flows").text
     assert re.search(r'id="theme-toggle"[^>]*aria-label="Dark theme"[^>]*aria-pressed', text)
-    assert re.search(r'id="sidebar-toggle"[^>]*aria-label="Sidebar"[^>]*aria-expanded', text)
+    assert re.search(r'id="sidebar-toggle"[^>]*aria-label="Stepper sidebar"[^>]*aria-expanded', text)
     js = client.get("/static/shell.js").text
     assert "Expand sidebar" not in js and "Collapse sidebar" not in js
 
