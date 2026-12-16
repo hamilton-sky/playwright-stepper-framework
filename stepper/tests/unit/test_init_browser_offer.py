@@ -3,7 +3,6 @@
 No test here downloads a browser: each replaces `browser.install_command`.
 """
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest

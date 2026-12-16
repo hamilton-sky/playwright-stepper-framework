@@ -88,3 +88,4 @@ feature adds or changes (spec.md § Decisions). Ticket 07 runs it.
   ticket as `Security: pyrepnix check --changed origin/main`; the baseline is not rewritten here.
 - The 0.1.3 CHANGELOG entry's date: ticket 04 uses PR 73's merge date if it has merged by
   then, otherwise writes the entry without a date and says so in its Answer.
+08 — `init` takes --browser/--no-browser; one `_offer_browser` helper serves `init` and the first-run prompt; Next lines and help name hello_stepper.

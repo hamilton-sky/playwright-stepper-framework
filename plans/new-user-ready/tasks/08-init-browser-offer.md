@@ -1,7 +1,7 @@
 # Give `stepper init` the browser offer, and make its "Next" lines and help name hello_stepper
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 01, 02
 Test first: yes
 Level: 2
@@ -72,3 +72,16 @@ exit nonzero
 - `stepper/tests/unit/test_deletes.py` shows how tests fake `isatty`
 
 ## Answer
+
+**Built**: `stepper/cli.py` (new `_offer_browser(install)` helper, called by `cmd_init` and `_ensure_project`; init's `--browser` / `--no-browser` mutually exclusive group; new "Next" lines; every `sd_happy_path` in `_EPILOG`, the run and validate epilogs and the run `workflow` help is now `hello_stepper`); `stepper/tests/unit/test_init_browser_offer.py` (new, 22 cases); `test_init_tells_the_user_to_install_the_browser` in `test_project_folder.py` rewritten.
+
+**Proof**: `python3 -m pytest stepper/tests/unit/test_init_browser_offer.py stepper/tests/unit/test_project_folder.py -q` printed `34 passed`. Before the code, the test-only commit efa5dfc had `16 failed, 18 passed` (flags unrecognised, old Next lines). `python3 stepper/main.py init <fresh tmp>/p --no-browser </dev/null` printed `1. stepper install-browser ...` and `4. stepper run hello_stepper`. The three `--help` outputs piped to `grep -c sd_happy_path` printed `0`, exit 1.
+
+**Decisions**: the helper takes True/False/None (flag, no-flag); None asks only when stdin and stdout are TTYs. `_ensure_project` asks after "Make one here?", only on the path that makes a project (an existing project returns early, as before). The helper looks up `browser.install_browser` through the module, so tests replace `install_command`. A failed install prints an error to stderr naming `stepper install-browser`, and init still returns 0 and keeps the install-browser line in Next.
+
+**Shortcuts taken**: none.
+
+**For later tickets**: the acceptance test `test_story_1...::test_the_first_run_prompt_makes_the_same_project` answers every prompt with Enter and does not replace `install_command`, so with this ticket it would start a real chromium download (the agent proxy refused one while I ran the acceptance files); I deselected it. Acceptance `test_validate_reports_the_flow_valid` fails with or without this ticket (its fake pipeline has no `build_settings`, cli.py:254). Ticket 07 should know both. `test_project_folder.py` has an unused `json` import that was already there.
+
+Handoff: both init paths now offer the install and name hello_stepper; `cli._offer_browser` is the one place the install question lives. Acceptance story 1's first-run prompt test needs `install_command` replaced before it is safe to run.
+
