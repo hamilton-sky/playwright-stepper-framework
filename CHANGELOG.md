@@ -6,6 +6,16 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-16
+
+### Added
+
+- Live: click a step to see its own screenshot; click it again, or Back to latest, to follow
+  the run again. The screenshot panel has a fixed height, opens full size on click, and Hide
+  folds it away (the page remembers that).
+
+## [0.1.5] - 2026-12-16
+
 ### Added
 
 - `stepper init` writes a self-contained example flow, `hello_stepper`, with its own page, so a
@@ -24,13 +34,6 @@ All notable changes to Stepper are listed here, newest first. The format follows
 ### Changed
 
 - The message a web run prints when the browser is missing now names `stepper install-browser`.
-
-## [0.1.5]
-
-### Changed
-
-- The version is 0.1.5. The first-run work listed under Unreleased ships with it; nothing
-  else changed in this version number.
 
 ## [0.1.4] - 2026-12-16
 
