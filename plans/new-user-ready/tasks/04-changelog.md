@@ -1,7 +1,7 @@
 # Add CHANGELOG.md and a test that holds it to pyproject's version
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 Test first: yes
 Level: 1
@@ -59,3 +59,19 @@ prints 5
 - `pyproject.toml` (`[project] version`), `git log --oneline`
 
 ## Answer
+
+**Built**: `CHANGELOG.md` (new, Keep a Changelog 1.1.0: Unreleased, 0.1.5, 0.1.4, 0.1.3, 0.1.2, 0.1.1, 0.1.0); `stepper/tests/unit/test_changelog.py` (new); `pyproject.toml` version 0.1.4 -> 0.1.5.
+
+**Proof**:
+- `python3 -m pytest stepper/tests/unit/test_changelog.py -q`: `5 passed` (it failed first, 2 failed on the missing CHANGELOG.md, in commit `test(new-user-ready): 04 failing test`).
+- Unlisted version: `test_an_unlisted_version_fails_naming_it` passes; a scratch call with `version = "0.9.9"` printed `CHANGELOG.md has no '## [0.9.9]' heading, but pyproject.toml says version 0.9.9: add an entry for it`.
+- `grep -c '^## \[' CHANGELOG.md` prints 7, not the 5 the ticket's Done when says. The ticket's own list has seven headings and the acceptance test requires them (`heads[:7] == ["Unreleased", 0.1.5 ... 0.1.0]`), so the "5" is a stale number in the ticket. I followed the list and the acceptance test.
+- `python3 -m pytest plans/new-user-ready/acceptance/test_story_5_a_changelog_kept_per_release.py -q`: `4 passed`.
+
+**Decisions**: 0.1.3, 0.1.4 and 0.1.2 are dated 2026-12-16 (PR 73 merged as `a79eff0`, PR 74 as `7c1c101`, both on 2026-12-16). 0.1.5 has no date: it is not released. Its section says the version bump carries the Unreleased work (the acceptance test needs an Added/Changed/Fixed section there). The 0.1.0 date is 2026-09-22 (`aa348fc`). The 0.1.1 and 0.1.0 entries are summarised from the PR titles in `git log`.
+
+**Shortcuts taken**: none. No compare links (the repo has no tags).
+
+**For later tickets**: ticket 05's CI job and ticket 06's guide are listed under Unreleased by name; if either is dropped or renamed, edit that line. Pyproject is now 0.1.5, so the clean-install wheel is `...-0.1.5-...whl`.
+
+Handoff: CHANGELOG.md and its test exist and pass; pyproject is 0.1.5. A release must keep a `## [<version>]` heading, and move Unreleased items under it.

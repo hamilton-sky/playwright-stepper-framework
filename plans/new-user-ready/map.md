@@ -80,6 +80,7 @@ feature adds or changes (spec.md § Decisions). Ticket 07 runs it.
 - 01 — `stepper.bootstrap.browser` (`install_command`, `install_browser(on_line, on_start)`), `stepper install-browser` and `stepper --version` exist; the preflight message names `stepper install-browser`; `pipeline.py.orig` removed.
 - 02 — `starter.HELLO_HTML`/`hello_flow(page_url)`; `init_project` writes `examples/hello.html` and `domains/web/workflows/hello_stepper.json` (never overwriting); the project README names `stepper run hello_stepper` and `stepper install-browser`.
 - 03 — `stepper/ui/browser_install.py` `BrowserInstall`; `POST /browser/install` (303, 409 while running); the Flows page shows a notice from `launch.browser_preflight()` with a meta-refresh while installing.
+- 04 — CHANGELOG.md (Keep a Changelog, 7 headings: Unreleased + 0.1.5..0.1.0) and test_changelog.py; pyproject is 0.1.5; the ticket's "grep -c prints 5" was stale (7 is right).
 
 ## Open questions
 
