@@ -219,6 +219,8 @@
     });
     var wrap = part(banner, "failed-wrap");
     if (wrap) { wrap.hidden = !n.failed; }
+    var ow = part(banner, "overall-wrap");
+    if (ow) { ow.hidden = !total; }
     var text = part(banner, "overall-text");
     if (text) { text.textContent = done + " of " + total + " steps"; }
     var fill = part(banner, "overall");

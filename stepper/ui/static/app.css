@@ -161,7 +161,8 @@ button.brand:hover { background: var(--sidebar-active); }
 
 .main { flex: 1 1 auto; min-width: 0; }
 .content { max-width: 1280px; padding: 32px 40px; display: flex; flex-direction: column; gap: 20px; }
-.page-head h1 { font-size: 28px; font-weight: 700; }
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.page-head h1 { font-size: var(--fs-xl); line-height: 1.2; font-weight: 700; }
 .lede { margin-top: 6px; color: var(--text-2); }
 
 /* ---- controls ---- */
@@ -171,11 +172,13 @@ button.brand:hover { background: var(--sidebar-active); }
   background: var(--surface); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; white-space: nowrap;
 }
 .btn:hover { text-decoration: none; border-color: var(--text-2); }
+.btn--ghost { background: transparent; border-color: transparent; }
+.btn--ghost:hover { background: var(--chip); border-color: transparent; }
 .btn--sm { min-height: 36px; padding: 0 12px; font-size: 13px; }
 .btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
 .btn--primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn[aria-disabled="true"] { color: var(--text-3); border-style: dashed; cursor: not-allowed; }
-.toolbar { display: flex; gap: 8px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 /* One row of buttons: wraps, centres, no stray form margins. */
 .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .btn-row--center { justify-content: center; }
@@ -199,6 +202,9 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 38px; 
 legend { padding: 0; }
 .hint { font-size: var(--fs-sm); color: var(--text-2); margin: 0; }
 
+/* checkboxes and radios: themed, one size */
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; flex: none; }
+
 /* ---- table ---- */
 .table-wrap { position: relative; overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .t { width: 100%; min-width: 860px; border-collapse: collapse; }
@@ -208,7 +214,6 @@ legend { padding: 0; }
 .t th[scope="row"] { font-weight: 500; }
 .t .group th { background: var(--surface-sub); font-size: 12px; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
 .check-col { width: 44px; }
-.check-col input { width: 20px; height: 20px; }
 .run-col { text-align: right; white-space: nowrap; }
 .sub { font-weight: 400; color: var(--text-3); font-size: 12px; margin-top: 2px; }
 .chip { display: inline-block; background: var(--chip); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
@@ -232,7 +237,7 @@ legend { padding: 0; }
 .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .segmented { display: inline-flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 0; padding: 0; }
 .segmented label { position: relative; }
-.segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.segmented input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .segmented span {
   display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px;
   border: 1px solid var(--border-control); border-radius: 999px; background: var(--surface); font-size: 13px;
@@ -240,7 +245,7 @@ legend { padding: 0; }
 .segmented input:checked + span { background: var(--text); border-color: var(--text); color: var(--bg); }
 .segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 .runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.run {
+.list-row {
   display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 18px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
 }
@@ -285,9 +290,7 @@ legend { padding: 0; }
 
 /* Run report */
 .crumbs { font-size: 13px; color: var(--text-3); }
-.run-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .run-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.run-title h1 { font-size: 26px; }
 .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .badge--skipped { background: var(--skipped-bg); color: var(--skipped-fg); }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -345,9 +348,7 @@ legend { padding: 0; }
 .btn--danger { background: var(--failed-bg); border-color: var(--failed-solid); color: var(--failed-fg); font-weight: 600; }
 .btn--danger:hover { background: var(--failed-solid); border-color: var(--failed-solid); color: #fff; }
 .btn--danger:focus-visible { outline: 2px solid var(--failed-solid); outline-offset: 2px; }
-.head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
-.head-actions form, .run-col form.inline-form, .gallery li form { margin: 0; }
-.run-col form { display: inline-block; margin: 0; }
+.gallery li form, .inline-form { margin: 0; }
 /* Run, Run-with-settings and Delete mix <form>, <a> and <button>: inline boxes
    line up on their text baselines, and the icon button has none, so it sat
    higher than the others. One flex row centres all three on the same line. */
@@ -357,24 +358,19 @@ legend { padding: 0; }
 .row-actions .act-settings { grid-column: 2; }
 .row-actions .act-delete { grid-column: 3; }
 .gallery li form { margin-top: 6px; }
-.confirm-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.confirm-actions { margin-top: 16px; }
 .plain { list-style: none; margin: 8px 0; padding: 0; overflow-wrap: anywhere; }
-.run-check { width: 20px; height: 20px; flex: none; }
-.runs .run form { margin: 0; }
+.list-row form { margin: 0; }
 
 /* ---- schedules ---- */
-.head-split { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .sched { align-items: flex-start; }
 .sched-main { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .sched-title { font-weight: 600; overflow-wrap: anywhere; }
-.sched-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.sched-actions form { margin: 0; }
-.sched-actions form:has([aria-label^="Pause"], [aria-label^="Resume"]) .btn { min-width: 72px; justify-content: center; }
+.btn-row form:has([aria-label^="Pause"], [aria-label^="Resume"]) .btn { min-width: 72px; justify-content: center; }
 .sched-form { max-width: 640px; }
 .sched-form .checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .sched-form .checks--grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; }
 .check-line { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 400; }
-.check-line input { width: 20px; height: 20px; flex: none; }
 
 /* ==========================================================================
    Flow JSON + expandable steps: additions to stepper/ui/static/app.css.
@@ -619,8 +615,6 @@ a.step-tag:hover { text-decoration: none; filter: brightness(1.08); }
    app.css as-is. No new colours. One new token block: none needed.
    ========================================================================== */
 
-/* ---- head row: title left, view switch right ---- */
-.head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* Cards | List: two real links, ?view=card / ?view=list. aria-current marks the one shown. */
 .view-switch { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border-control); border-radius: 10px; background: var(--surface); }
@@ -658,7 +652,7 @@ a.tile .tile-more { margin-top: auto; font-size: 12px; color: var(--link); }
 .banner-empty { padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; color: var(--text-2); }
 
 /* ---- the run list's tools row: Delete selected · Showing 1–24 of 312 ---- */
-.list-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.list-bar { justify-content: space-between; gap: 8px 16px; }
 .list-bar .subtle { font-size: 13px; }
 
 /* ---- day groups ---- */
@@ -723,7 +717,7 @@ a.tile .tile-more { margin-top: auto; font-size: 12px; color: var(--link); }
   display: flex; align-items: center; justify-content: center; border-radius: 8px;
   background: var(--surface); border: 1px solid var(--border-control); cursor: pointer;
 }
-.run-card__check input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.run-card__check input { cursor: pointer; }
 .run-card__check:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .run-card__body { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; min-width: 0; }
@@ -782,7 +776,7 @@ a.tile .tile-more { margin-top: auto; font-size: 12px; color: var(--link); }
 .live-counts b { font-weight: 700; }
 .live-counts .sep { color: var(--text-3); }
 .live-counts .is-running b { color: var(--healed-fg); }
-.live-counts a.is-failed { color: var(--failed-fg); font-weight: 600; }
+.live-counts .is-failed { color: var(--failed-fg); font-weight: 600; }
 .live-overall { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .live-overall .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-2); }
 .live-overall .meter { height: 8px; border-radius: 4px; margin: 2px 0 0; }
@@ -794,7 +788,6 @@ a.tile .tile-more { margin-top: auto; font-size: 12px; color: var(--link); }
 
 /* ---- paging ---- */
 .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
-.pager .links { display: flex; gap: 8px; }
 
 /* ---- breakpoints ---- */
 @media (max-width: 1180px) {
@@ -808,7 +801,7 @@ a.tile .tile-more { margin-top: auto; font-size: 12px; color: var(--link); }
   .banner-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .banner-tiles .tile--wide { grid-column: 1 / -1; }
   .card-grid, .card-grid--live { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .head-row { align-items: flex-start; }
+  .toolbar { align-items: flex-start; }
 }
 
 /* Pre-existing: at 390 px the top bar's four labelled links overflow and Live is cut off.
@@ -855,7 +848,6 @@ a.rs-src:hover { text-decoration: underline; }
 .rs-overrides li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
 .rs-overrides li:first-child { border-top: 0; }
 .rs-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; flex: 1 1 240px; }
-.rs-ovr-actions { display: inline-flex; gap: 6px; }
 .callout--ok { background: var(--passed-bg, var(--chip)); color: var(--passed-fg, inherit); border-color: var(--passed-fg, var(--border)); }
 .btn--icon { padding-left: 8px; padding-right: 8px; }
 .rs-dialog { width: min(760px, calc(100vw - 32px)); max-height: min(880px, calc(100vh - 32px)); padding: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--bg, var(--surface)); color: inherit; overflow: auto; }

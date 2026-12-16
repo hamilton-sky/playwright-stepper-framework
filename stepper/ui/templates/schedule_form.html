@@ -22,6 +22,6 @@
     {% endfor %}</div></fieldset>
   <div class="field"><label for="f-every">Every (hours, for every N hours only)</label>
     <select class="input" id="f-every" name="every_hours">{% for n in every_hours %}<option value="{{ n }}"{% if form.every_hours == n | string %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
-  <div class="confirm-actions"><button class="btn btn--primary" type="submit">Save schedule</button><a class="btn" href="/schedules">Cancel</a></div>
+  <div class="btn-row confirm-actions"><button class="btn btn--primary" type="submit">Save schedule</button><a class="btn" href="/schedules">Cancel</a></div>
 </form>
 {% endblock %}

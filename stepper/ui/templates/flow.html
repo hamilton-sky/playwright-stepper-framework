@@ -1,19 +1,20 @@
 {% extends "base.html" %}
+{% from "_ui.html" import badge %}
 {% block title %}{{ flow_name }}{% endblock %}
 {% block content %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/flows">Flows</a> / <span class="mono" aria-current="page">{{ flow_name }}</span></nav>
-<header class="page-head run-head">
+<header class="page-head">
   <div>
     <div class="run-title"><h1 class="mono">{{ flow_name }}</h1></div>
     {% if flow.name and flow.name != flow_name %}<p class="lede">{{ flow.name }}</p>{% elif row.title %}<p class="lede">{{ row.title }}</p>{% endif %}
     <div class="meta">
-      {% if row.component %}<span class="chip">{{ row.component }}</span>{% endif %}
+      {% if row.component and row.component not in (row.domains or []) %}<span class="chip">{{ row.component }}</span>{% endif %}
       {% for d in row.domains or [] %}<span class="chip mono">{{ d }}</span>{% endfor %}
       <span class="chip">{{ steps | length }} step{{ "" if steps | length == 1 else "s" }}</span>
       {% if row.check %}<span class="check check--{{ row.check.kind }}">{{ row.check.text }}</span>{% endif %}
     </div>
   </div>
-  <div class="head-actions">
+  <div class="btn-row">
     {% if row.disabled %}<button class="btn btn--primary" type="button" aria-disabled="true" aria-describedby="why-run" title="{{ row.disabled }}"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run</button><span class="visually-hidden" id="why-run">{{ row.disabled }}</span>
     {% else %}<form method="post" action="/runs"><button class="btn btn--primary" type="submit" name="flow" value="{{ flow_name }}"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run</button></form>{% endif %}
     {% if not row.disabled %}<a class="btn" href="/run-settings?flow={{ flow_name | urlencode }}" data-run-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Run settings</a>{% endif %}
@@ -24,8 +25,8 @@
 
 {% if recent %}
 <div class="recent" aria-label="Recent runs"><span class="subtle">Recent runs</span>
-  {% for r in recent %}{% set st = STATUSES.get(r.status, (r.status, "")) %}
-  <a class="run-pill" href="/runs/{{ r.run_id | urlencode }}"><span class="badge badge--{{ r.status }}"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</span><span title="{{ r.started_at | absolute }}">{{ r.started_at | ago }}</span></a>
+  {% for r in recent %}
+  <a class="run-pill" href="/runs/{{ r.run_id | urlencode }}">{{ badge(r.status) }}<span title="{{ r.started_at | absolute }}">{{ r.started_at | ago }}</span></a>
   {% endfor %}
 </div>
 {% endif %}

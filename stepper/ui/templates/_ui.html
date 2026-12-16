@@ -1,0 +1,6 @@
+{# Shared bits of markup. A status badge is written once, here; live.js rewrites the
+   same shape when a job changes state (class "badge badge--<state>", glyph + label). #}
+{% macro badge(status, href=None, states=None, role=None) -%}
+{% set ss = (states or STATUSES).get(status, (status, "")) -%}
+{% if href %}<a class="badge badge--{{ status }}" href="{{ href }}"{% if role %} data-role="{{ role }}"{% endif %}>{% else %}<span class="badge badge--{{ status }}"{% if role %} data-role="{{ role }}"{% endif %}>{% endif %}<span aria-hidden="true">{{ ss[1] }}</span> {{ ss[0] }}{% if href %}</a>{% else %}</span>{% endif %}
+{%- endmacro %}

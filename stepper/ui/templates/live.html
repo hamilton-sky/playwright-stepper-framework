@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% from "_ui.html" import badge %}
+{% from "_empty.html" import empty %}
 {% block title %}Live{% endblock %}
 {% block content %}
 {% if mode == "detail" %}<a class="back-link" href="/live"><svg class="icon" aria-hidden="true"><use href="#i-chev"/></svg>All live runs{% if others %} ({{ others }}){% endif %}</a>{% endif %}
@@ -6,21 +8,18 @@
 <p class="lede">{% if mode == "detail" %}One run, as it happens. See the report opens its report at any time.{% elif mode == "grid" %}Runs that are queued or running. Click one to follow it step by step; a finished run moves to Reports after two minutes.{% else %}Runs that are queued or running. Steps tick over as the runner reports them; a finished run moves to Reports after two minutes.{% endif %}</p></div></header>
 <p class="visually-hidden" id="live-status" role="status" aria-live="polite"></p>
 {% if not jobs %}
-<div class="empty" id="live-empty">
-  <h2>Nothing running</h2>
-  <p>Start one from the Flows page and its steps appear here as they finish. Finished runs are on Reports.</p>
-  <a class="btn btn--primary" href="/flows">Go to Flows</a> <a class="btn" href="/reports">See Reports</a>
-</div>
+{% call empty("Nothing running", "Start one from the Flows page and its steps appear here as they finish. Finished runs are on Reports.", icon="live", id="live-empty") %}<a class="btn btn--primary" href="/flows">Go to Flows</a><a class="btn" href="/reports">See Reports</a>{% endcall %}
 {% endif %}
 {% if mode == "grid" %}
 <section class="live-banner" aria-label="Live summary" id="live-banner">
-  <p class="live-counts"><span class="is-running"><b data-count="running">{{ counts.running }}</b> running</span><span class="sep" aria-hidden="true">&middot;</span><span><b data-count="queued">{{ counts.queued }}</b> queued</span><span class="sep" aria-hidden="true">&middot;</span><span><b data-count="finished">{{ counts.finished }}</b> finished</span><span data-role="failed-wrap"{% if not counts.failed %} hidden{% endif %}><span class="sep" aria-hidden="true">&middot;</span> <span class="is-failed" style="color:var(--failed-fg);font-weight:600"><span aria-hidden="true">✕</span> <span data-count="failed">{{ counts.failed }}</span> failed</span></span></p>
-  <div class="live-overall">
+  <p class="live-counts"><span class="is-running"><b data-count="running">{{ counts.running }}</b> running</span><span class="sep" aria-hidden="true">&middot;</span><span><b data-count="queued">{{ counts.queued }}</b> queued</span><span class="sep" aria-hidden="true">&middot;</span><span><b data-count="finished">{{ counts.finished }}</b> finished</span><span data-role="failed-wrap"{% if not counts.failed %} hidden{% endif %}><span class="sep" aria-hidden="true">&middot;</span> <span class="is-failed"><span aria-hidden="true">✕</span> <span data-count="failed">{{ counts.failed }}</span> failed</span></span></p>
+  <div class="live-overall" data-role="overall-wrap"{% if not overall.total %} hidden{% endif %}>
     <div class="row"><span>Running now</span><span class="mono" data-role="overall-text">{{ overall.done }} of {{ overall.total }} steps</span></div>
     <div class="meter meter--live" role="progressbar" aria-label="Progress of running runs" aria-valuemin="0" aria-valuemax="{{ overall.total }}" aria-valuenow="{{ overall.done }}"><i data-role="overall" style="width:{{ (100 * overall.done / overall.total) | round | int if overall.total else 0 }}%"></i></div>
   </div>
   {% if max_parallel %}<span class="live-cap">Up to {{ max_parallel }} at a time</span>{% endif %}
 </section>
+<h2 class="visually-hidden">Runs</h2>
 <ul class="card-grid card-grid--live" id="cards" aria-label="Live runs" data-stream="{{ stream }}">
 {% for job in jobs %}
 {% set c = job.card %}{% set st = STATES.get(job.state, (job.state, "")) %}
@@ -34,7 +33,7 @@
   </div>
   {% endif %}
   <div class="run-card__body">
-    <div class="run-card__top"><span class="badge badge--{{ job.state }}" data-role="badge"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</span><h3 class="run-card__title" id="t-{{ job.job_id }}"><a data-role="link" href="{{ c.href }}">{{ job.flow }}</a></h3></div>
+    <div class="run-card__top">{{ badge(job.state, states=STATES, role="badge") }}<h3 class="run-card__title" id="t-{{ job.job_id }}"><a data-role="link" href="{{ c.href }}">{{ job.flow }}</a></h3></div>
     {% if queued %}
     <div class="run-card__foot"><span class="queue-pos" data-role="queue">Queued{% if job.queue_pos %}, <b>{{ job.queue_pos }}{{ {1: "st", 2: "nd", 3: "rd"}.get(job.queue_pos if job.queue_pos < 20 else job.queue_pos % 10, "th") }} in line</b>{% endif %}</span>
       <form class="run-card__stop" method="post" action="/jobs/{{ job.job_id | urlencode }}/stop" data-role="stop"><button class="btn btn--sm" type="submit" aria-label="Remove {{ job.flow }} from the queue">Stop</button></form></div>
@@ -61,15 +60,15 @@
 {% set st = STATES.get(job.state, (job.state, "")) %}
 <section class="job" data-job="{{ job.job_id }}" data-state="{{ job.state }}" aria-label="Run of {{ job.flow }}">
   <div class="job-head">
-    <div class="run-title"><span class="badge badge--{{ job.state }}" data-role="badge"><span aria-hidden="true">{{ st[1] }}</span> {{ st[0] }}</span><h2 class="mono">{{ job.flow }}</h2></div>
-    <div class="toolbar">
+    <div class="run-title">{{ badge(job.state, states=STATES, role="badge") }}<h2 class="mono">{{ job.flow }}</h2></div>
+    <div class="btn-row">
       <a class="btn btn--sm" data-role="report" href="{% if job.run_id %}/runs/{{ job.run_id | urlencode }}{% endif %}"{% if not job.run_id %} hidden{% endif %}>See the report</a>
       {% if job.state in ("queued", "running") %}<form method="post" action="/jobs/{{ job.job_id | urlencode }}/stop" data-role="stop"><button class="btn btn--sm" type="submit" aria-label="Stop {{ job.flow }}">Stop</button></form>{% endif %}
     </div>
   </div>
   <p class="errtext" data-role="error"{% if not job.error %} hidden{% endif %}>{{ job.error or "" }}</p>
   {% set done = job.plan | selectattr("row") | list | length %}
-  <div class="meter" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="{{ job.plan | length }}" aria-valuenow="{{ done }}"><span data-role="meter" style="display:block;height:100%;background:var(--accent);width:{{ (100 * done / (job.plan | length)) | round | int if job.plan else 0 }}%"></span></div>
+  <div class="meter meter--live" role="progressbar" aria-label="Run progress" aria-valuemin="0" aria-valuemax="{{ job.plan | length }}" aria-valuenow="{{ done }}"><i data-role="meter" style="width:{{ (100 * done / (job.plan | length)) | round | int if job.plan else 0 }}%"></i></div>
   <div class="job-body">
     <ol class="steps" aria-label="Steps">
       {% for s in job.plan %}{% set ss = STATES.get(s.state, (s.state, "")) %}
@@ -77,7 +76,7 @@
         <span class="step-num">{{ s.num }}</span>
         <div class="step-main"><div class="mono step-action">{{ s.action }}</div><div class="subtle" data-role="desc">{{ s.description }}</div></div>
         <span class="mono subtle" data-role="time">{% if s.row %}{{ s.row.duration_ms | duration }}{% endif %}</span>
-        <span class="badge badge--{{ s.state }}" data-role="badge"><span aria-hidden="true">{{ ss[1] }}</span> {{ ss[0] }}</span>
+        {{ badge(s.state, states=STATES, role="badge") }}
       </li>
       {% endfor %}
     </ol>
