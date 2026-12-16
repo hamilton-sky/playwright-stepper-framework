@@ -313,7 +313,11 @@ button.brand:hover { background: var(--sidebar-active); }
 .btn--danger:focus-visible { outline: 2px solid var(--failed-solid); outline-offset: 2px; }
 .head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
 .head-actions form, .run-col form.inline-form, .gallery li form { margin: 0; }
-.run-col form { display: inline-block; }
+.run-col form { display: inline-block; margin: 0; }
+/* Run, Run-with-settings and Delete mix <form>, <a> and <button>: inline boxes
+   line up on their text baselines, and the icon button has none, so it sat
+   higher than the others. One flex row centres all three on the same line. */
+.run-col .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .gallery li form { margin-top: 6px; }
 .confirm-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .plain { list-style: none; margin: 8px 0; padding: 0; overflow-wrap: anywhere; }
@@ -330,8 +334,8 @@ button.brand:hover { background: var(--sidebar-active); }
 .sched-form { max-width: 640px; }
 .sched-form .field { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .sched-form legend, .sched-form label { font-weight: 500; }
-.sched-form .input { min-height: 44px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; font: inherit; background: var(--surface); color: var(--text); max-width: 100%; }
-.sched-form .input:focus-visible, .sched-form .check-line input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sched-form .input, .rs-control .input { min-height: 44px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; font: inherit; background: var(--surface); color: var(--text); max-width: 100%; }
+.sched-form .input:focus-visible, .rs-control .input:focus-visible, .sched-form .check-line input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .sched-form .checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .check-line { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-weight: 400; }
 .check-line input { width: 20px; height: 20px; flex: none; }
@@ -806,7 +810,7 @@ a.rs-src:hover { text-decoration: underline; }
 .rs-control select.input { min-width: 220px; }
 .rs-custom { width: 230px; }
 .rs-num { width: 110px; }
-.rs-control textarea.input { width: 100%; min-height: 64px; }
+.rs-control textarea.input { width: 100%; min-height: 64px; padding: 8px 10px; }
 .rs-control .subtle { margin: 0; }
 .rs-vars { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; width: 100%; }
 .rs-actions { margin-top: 6px; }
@@ -827,4 +831,18 @@ a.rs-src:hover { text-decoration: underline; }
   .rs-control select.input, .rs-custom { min-width: 0; width: 100%; }
   .rs-dialog { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
   .rs-actions .btn { flex: 1 1 100%; }
+}
+
+/* Every dropdown in the UI draws its own chevron. The native arrow sits
+   wherever the browser puts it (Safari: hard against the right border) and
+   ignores padding, so it is turned off and replaced by one 14px in from the
+   edge, with room reserved so a long option never runs under it. Last in the
+   file, and qualified, so the `background` / `padding` shorthands of
+   .sched-form .input and friends cannot reset it. */
+.select select, select.input, .sched-form select.input, .rs-control select.input {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 38px;
+  background-image: url("chevron.svg");  /* a file: the CSP allows no data: images */
+  background-repeat: no-repeat; background-position: right 14px center; background-size: 12px 8px;
+  cursor: pointer;
 }
