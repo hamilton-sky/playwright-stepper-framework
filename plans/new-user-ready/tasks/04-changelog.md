@@ -1,7 +1,7 @@
 # Add CHANGELOG.md and a test that holds it to pyproject's version
 
 Type: task
-Status: resolved
+Status: open
 Blocked by: —
 Test first: yes
 Level: 1
@@ -79,6 +79,16 @@ prints 7
 Handoff: CHANGELOG.md and its test exist and pass; pyproject is 0.1.5. A release must keep a `## [<version>]` heading, and move Unreleased items under it.
 
 ## Review findings (round 1, checkpoint, done when)
+
+its Done when checks failed at the checkpoint, with every ticket since the last one built.
+
+$ grep -c '^## \[' CHANGELOG.md
+  wanted: exit 0 and output containing '5'
+  got: exit 0
+  the last lines of its output:
+7
+
+## Review findings (round 3, checkpoint, done when)
 
 its Done when checks failed at the checkpoint, with every ticket since the last one built.
 
