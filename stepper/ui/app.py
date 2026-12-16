@@ -170,6 +170,25 @@ def _flow_view(answer):
     return [{"name": k, "flows": v} for k, v in sorted(groups.items())]
 
 
+def _flow_summary(groups):
+    """The numbers in the Flows banner, read off the rows `_flow_view` made."""
+    rows = [f for g in groups for f in g["flows"]]
+    bad = [f for f in rows if f["check"]["kind"] == "bad"]
+    warn = [f for f in rows if f["check"]["kind"] == "warn"]
+    ran = [f for f in rows if f.get("last_run")]
+    passed = [f for f in ran if f["last_run"]["status"] in ("passed", "healed")]
+    failing = [f for f in ran if f["last_run"]["status"] == "failed"]
+    latest = max(ran, key=lambda f: f["last_run"]["started_at"] or "", default=None)
+    attention = [(f["name"], "last run failed") for f in failing]
+    attention += [(f["name"], "invalid") for f in bad]
+    attention += [(f["name"], "not ready") for f in warn]
+    return {"total": len(rows), "valid": len(rows) - len(bad), "ready": len(rows) - len(bad) - len(warn),
+            "invalid": len(bad), "not_ready": len(warn), "ran": len(ran), "never": len(rows) - len(ran),
+            "passed": len(passed), "failed": len(failing), "attention": attention,
+            "pass_pct": round(100 * len(passed) / len(ran)) if ran else None,
+            "last": {**latest["last_run"], "flow": latest["name"]} if latest else None}
+
+
 def _flow_overrides(root) -> tuple[dict, str | None]:
     """Each flow's own run settings, for chips; and the error when the file is unusable."""
     from stepper import run_settings as rs
@@ -476,9 +495,12 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         groups = [] if no_project else _flow_view(
             agent_api.list_flows(stepper_root=root))
         overrides, settings_error = _flow_overrides(root)
+        view = "list" if request.query_params.get("view") == "list" else "cards"
         return _page(request, "flows.html", "flows", groups=groups, no_project=no_project,
                      total=sum(len(g["flows"]) for g in groups), overrides=overrides,
-                     settings_error=settings_error)
+                     settings_error=settings_error, view=view,
+                     summary=_flow_summary(groups) if groups else None,
+                     cards_href="/flows", list_href="/flows?view=list")
 
     def reports_page(request):
         from stepper import agent_api

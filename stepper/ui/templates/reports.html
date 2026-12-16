@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_empty.html" import no_project as empty_no_project %}
-{% from "_cards.html" import run_card, stepbar %}
+{% from "_cards.html" import run_card, stepbar, view_switch %}
 {% from "_ui.html" import badge %}
 {% from "_empty.html" import empty %}
 {% block title %}Reports{% endblock %}
@@ -50,10 +50,7 @@
     </select></label>
   <noscript><button class="btn" type="submit">Apply</button></noscript>
 </form>
-  <nav class="view-switch" aria-label="View">
-    <a href="{{ cards_href }}"{% if view == "cards" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Cards</a>
-    <a href="{{ list_href }}"{% if view == "list" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>List</a>
-  </nav>
+  {{ view_switch(cards_href, list_href, view) }}
 </div>
 {% if runs %}
 <form id="delete-selected" method="post" action="/reports/delete"></form>

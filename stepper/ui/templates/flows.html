@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_empty.html" import no_project as empty_no_project %}
 {% from "_ui.html" import badge %}
+{% from "_cards.html" import flow_card, flow_actions, view_switch %}
 {% block title %}Flows{% endblock %}
 {% block content %}
 <header class="page-head"><div><h1>Flows</h1>
@@ -11,8 +12,46 @@
 <form id="run-selected" method="post" action="/runs"></form>
 <p class="visually-hidden" id="run-note" role="status" aria-live="polite"></p>
 {% if settings_error %}<div class="callout callout--bad" role="alert"><div class="callout-main"><p class="errtext">{{ settings_error }}</p><p>Runs cannot start until it is fixed. <a href="/settings">Open Settings</a></p></div></div>{% endif %}
-<div class="btn-row"><button class="btn btn--primary" type="submit" form="run-selected"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run selected</button>
-<button class="btn" type="submit" form="run-selected" formmethod="get" formaction="/run-settings" data-run-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Run selected with settings…</button></div>
+{% if summary and summary.total %}
+<section class="banner" aria-labelledby="banner-cap">
+  <h2 class="banner-cap" id="banner-cap">Your flows <span class="subtle">checked on load, last runs from Reports</span></h2>
+  <div class="banner-tiles">
+    <div class="tile"><div class="tile-label">Flows</div><div class="tile-num">{{ summary.total }}</div>
+      <div class="subtle">{{ summary.ready }} ready to run{% if summary.not_ready %} &middot; {{ summary.not_ready }} not ready{% endif %}{% if summary.invalid %} &middot; {{ summary.invalid }} invalid{% endif %}</div></div>
+    <div class="tile"><div class="tile-label">Passed last run</div>
+      {% if summary.ran %}<div class="tile-num{% if summary.pass_pct >= 80 %} tile-num--passed{% elif summary.pass_pct < 50 %} tile-num--failed{% endif %}">{{ summary.passed }}<span class="tile-of"> of {{ summary.ran }}</span></div>
+      <div class="meter" aria-hidden="true"><i style="width:{{ summary.pass_pct }}%"></i></div>
+      {% else %}<div class="tile-num">&ndash;</div>{% endif %}
+      <div class="subtle">{{ summary.never }} never run</div></div>
+    {% if summary.failed %}<a class="tile tile--alert" href="/reports?status=failed"><div class="tile-label">Failed last run</div><div class="tile-num tile-num--failed">{{ summary.failed }}</div><span class="tile-more">See failed runs &rarr;</span></a>
+    {% else %}<div class="tile"><div class="tile-label">Failed last run</div><div class="tile-num">0</div><div class="subtle">nothing failed</div></div>{% endif %}
+    <div class="tile tile--wide"><div class="tile-label">Needs attention</div>
+      {% if summary.attention %}<ul class="tile-flows" aria-label="Flows that need attention">
+        {% for n, why in summary.attention[:4] %}<li><span class="glyph" aria-hidden="true">&#10005;</span><a href="/flows/{{ n | urlencode }}">{{ n }}</a><span class="subtle">{{ why }}</span></li>{% endfor %}
+        {% if summary.attention | length > 4 %}<li class="subtle">and {{ summary.attention | length - 4 }} more</li>{% endif %}
+      </ul>{% else %}<div class="subtle">Every flow is valid and its last run passed.</div>{% endif %}</div>
+    <div class="tile tile--wide"><div class="tile-label">Last run</div>
+      {% if summary.last %}<div class="tile-last">{{ badge(summary.last.status) }}<a href="/runs/{{ summary.last.run_id | urlencode }}">{{ summary.last.flow }}</a></div>
+      <div class="subtle" title="{{ summary.last.started_at | absolute }}">{{ summary.last.started_at | clock }} &middot; {{ summary.last.started_at | ago }}</div>
+      {% else %}<div class="subtle">No flow has run yet.</div>{% endif %}</div>
+  </div>
+</section>
+{% endif %}
+<div class="toolbar">
+  <div class="btn-row"><button class="btn btn--primary" type="submit" form="run-selected"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run selected</button>
+  <button class="btn" type="submit" form="run-selected" formmethod="get" formaction="/run-settings" data-run-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Run selected with settings…</button></div>
+  {{ view_switch(cards_href, list_href, view) }}
+</div>
+{% if view == "cards" %}
+{% for group in groups %}{% set gi = loop.index %}
+<section class="day" aria-labelledby="g-{{ gi }}">
+  <h2 class="day-head" id="g-{{ gi }}">{{ group.name }} <span class="n">{{ group.flows | length }} flow{% if group.flows | length != 1 %}s{% endif %}</span></h2>
+  <ul class="card-grid card-grid--flows" aria-label="Flows, {{ group.name }}">
+    {% for f in group.flows %}{{ flow_card(f, "fc-" ~ gi ~ "-" ~ loop.index, overrides.get(f.name)) }}{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% else %}
 <div class="table-wrap">
 <table class="t">
   <thead><tr>
@@ -29,18 +68,14 @@
       <td>{% for d in f.domains or [] %}<span class="chip mono">{{ d }}</span> {% endfor %}</td>
       <td><span class="check check--{{ f.check.kind }}">{{ f.check.text }}</span></td>
       <td>{% if f.last_run %}{{ badge(f.last_run.status, href="/runs/" ~ (f.last_run.run_id | urlencode)) }} <span class="subtle" title="{{ f.last_run.started_at | absolute }}">{{ f.last_run.started_at | ago }}</span>{% else %}<span class="subtle">Never run</span>{% endif %}</td>
-      <td class="run-col"><div class="row-actions">
-        {% if f.disabled %}<button class="btn btn--sm act-run" type="button" aria-disabled="true" aria-label="Run {{ f.name }}, unavailable" aria-describedby="why-{{ gi }}-{{ loop.index }}" title="{{ f.disabled }}">Run</button><span class="visually-hidden" id="why-{{ gi }}-{{ loop.index }}">{{ f.disabled }}</span>
-        {% else %}<form class="act-run" method="post" action="/runs"><button class="btn btn--sm" type="submit" name="flow" value="{{ f.name }}" aria-label="Run {{ f.name }}">Run</button></form>
-        <a class="btn btn--sm btn--icon act-settings" href="/run-settings?flow={{ f.name | urlencode }}" data-run-settings aria-label="Run {{ f.name }} with settings" title="Run with settings"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></a>{% endif %}
-        {% if f.own %}<form class="inline-form act-delete" method="post" action="/flows/{{ f.name | urlencode }}/delete"><button class="btn btn--sm btn--danger" type="submit" aria-label="Delete flow {{ f.name }}">Delete</button></form>{% endif %}
-      </div></td>
+      <td class="run-col"><div class="row-actions">{{ flow_actions(f, "why-" ~ gi ~ "-" ~ loop.index) }}</div></td>
     </tr>
     {% endfor %}
   </tbody>
   {% endfor %}
 </table>
 </div>
+{% endif %}
 <p class="subtle">"Not ready" means the flow is valid but a domain it uses cannot open on this machine. The Run button says what is missing.</p>
 {% endif %}
 {% endblock %}
