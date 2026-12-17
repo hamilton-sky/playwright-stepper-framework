@@ -51,7 +51,8 @@ def test_linux_desktop_entry_quotes_a_space_and_a_dollar(tmp_path):
     first, rest = fields["Exec"].split('" ', 1)
     assert re.sub(r"\\([\"`$\\])", r"\1", first[1:]) == py
     assert rest == "-m stepper ui --open"
-    assert fields["Path"] == str(work)
+    # Desktop-entry values escape a backslash, which a Windows temp path has.
+    assert re.sub(r"\\(.)", r"\1", fields["Path"]) == str(work)
     assert Path(fields["Icon"]).is_absolute()
     assert fields["Terminal"] == "false" and fields["Categories"] == "Development;"
     assert fields["X-Stepper-Launcher"] == "1"
@@ -93,6 +94,7 @@ def test_install_then_uninstall_leaves_the_home_as_it_was(tmp_path, monkeypatch,
     (data / "applications").mkdir(parents=True)
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("XDG_DATA_HOME", str(data))
     before = _tree(tmp_path)
     assert launcher.install_launcher() == 0
@@ -112,6 +114,7 @@ def test_a_foreign_desktop_file_is_left_alone(tmp_path, monkeypatch, capsys):
     foreign = data / "applications" / "stepper.desktop"
     foreign.write_text("[Desktop Entry]\nName=Mine\n")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(data))
     assert launcher.install_launcher() == 1
     assert launcher.uninstall_launcher() == 1
@@ -123,6 +126,7 @@ def test_a_foreign_desktop_file_is_left_alone(tmp_path, monkeypatch, capsys):
 def test_the_cli_flags_run_the_launcher(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher.platform, "system", lambda: "Linux")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     for flag, code in (("--install-launcher", 0), ("--uninstall-launcher", 0)):
         args = cli.build_parser().parse_args(["ui", flag])
@@ -161,6 +165,7 @@ def _linux_home(tmp_path, monkeypatch):
     data = tmp_path / "data"
     (data / "applications").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(data))
     return data
 
@@ -179,6 +184,7 @@ def test_a_users_own_icon_is_neither_overwritten_nor_removed(tmp_path, monkeypat
 def test_a_mac_app_that_is_not_ours_or_is_a_symlink_is_left_alone(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher.platform, "system", lambda: "Darwin")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     apps = tmp_path / "Applications"
     foreign = apps / "Stepper.app" / "Contents"
     foreign.mkdir(parents=True)
@@ -198,6 +204,7 @@ def test_a_mac_app_that_is_not_ours_or_is_a_symlink_is_left_alone(tmp_path, monk
 def test_a_mac_app_of_ours_is_removed(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher.platform, "system", lambda: "Darwin")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     launcher.build_launcher("Darwin", tmp_path / "Applications", python="/p", workdir="/w")
     assert launcher.uninstall_launcher() == 0
     assert not (tmp_path / "Applications" / "Stepper.app").exists()
@@ -225,5 +232,6 @@ def test_a_failed_windows_install_leaves_no_marker(tmp_path, monkeypatch):
 def test_a_relative_appdata_is_ignored(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", "relative/dir")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     folder, lnk = launcher._windows_dirs()
     assert folder.is_absolute() and lnk.is_absolute()

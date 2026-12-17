@@ -69,3 +69,4 @@ def no_embedding_model_loads(monkeypatch):
     monkeypatch.setattr(
         "stepper.engine.resolvers.strategies.SemanticResolver._load", _refuse
     )
+

@@ -9,12 +9,14 @@ from pathlib import Path
 
 import pytest
 
+from stepper.tests.unit.fake_tools import install_fake_tool
+
 from stepper.bootstrap import project
 
 _FAKE = """#!{python}
 import json, os, sys
 d = os.environ["FAKE_DIR"]
-name = os.path.basename(sys.argv[0])
+name = os.path.splitext(os.path.basename(sys.argv[0]))[0]
 args = sys.argv[1:]
 stdin = "" if sys.stdin.isatty() else sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
 with open(os.path.join(d, name + ".calls"), "a") as f:
@@ -51,9 +53,10 @@ def env(tmp_path, monkeypatch):
     fake.mkdir()
     bindir.mkdir()
     for tool in ("crontab", "launchctl", "schtasks"):
-        path = bindir / tool
-        path.write_text(_FAKE.format(python=sys.executable))
-        path.chmod(0o755)
+        install_fake_tool(bindir, tool, _FAKE.format(python=sys.executable))
+    # launchd is macOS-only; its tests check the plist and the launchctl argv,
+    # which name the user's uid, and Windows has no os.getuid.
+    monkeypatch.setattr(os, "getuid", getattr(os, "getuid", lambda: 501), raising=False)
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))

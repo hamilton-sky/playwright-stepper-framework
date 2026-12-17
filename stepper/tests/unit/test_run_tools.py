@@ -206,8 +206,13 @@ def test_screenshots_go_into_the_report_folder():
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         rep = Reporter(tmp)
-        shots = resolve_screenshots_dir(RunConfig(workflow_path="x.json"), rep)
-        assert shots == rep.manager.current_test_dir / "screenshots"
+        try:
+            shots = resolve_screenshots_dir(RunConfig(workflow_path="x.json"), rep)
+            assert shots == rep.manager.current_test_dir / "screenshots"
+        finally:
+            # The open report holds run.lock; Windows will not delete a file
+            # that is still open, so release it before the folder goes.
+            rep.inner.release()
 
 
 def test_report_metadata_says_headless_when_the_run_was(tmp_path):

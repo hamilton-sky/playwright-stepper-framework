@@ -6,11 +6,12 @@ folders, and the OS is pretended to be Linux.
 import json
 import re
 import secrets
-import stat
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+
+from stepper.tests.unit.fake_tools import install_fake_tool
 from starlette.testclient import TestClient
 
 from stepper import agent_api
@@ -22,16 +23,17 @@ PORT = 8765
 ORIGIN = f"http://127.0.0.1:{PORT}"
 RUN_A = "2026-12-14_15-28-03_db_smoke_001"
 
-_CRONTAB = """#!/bin/sh
-case "$1" in
-  -l)
-    if [ -f "$CRONTAB_FILE" ]; then cat "$CRONTAB_FILE"; else echo "no crontab for tester" >&2; exit 1; fi
-    ;;
-  *)
-    cat > "$CRONTAB_FILE.tmp"
-    mv "$CRONTAB_FILE.tmp" "$CRONTAB_FILE"
-    ;;
-esac
+_CRONTAB = """import os, sys
+table = os.environ["CRONTAB_FILE"]
+if sys.argv[1:2] == ["-l"]:
+    if not os.path.exists(table):
+        sys.stderr.write("no crontab for tester\\n")
+        sys.exit(1)
+    sys.stdout.write(open(table).read())
+else:
+    data = sys.stdin.read()
+    open(table + ".tmp", "w").write(data)
+    os.replace(table + ".tmp", table)
 """
 
 
@@ -43,13 +45,11 @@ def env(tmp_path, monkeypatch):
     folder, _ = project.init_project(tmp_path / "proj")
     fake = tmp_path / "bin"
     fake.mkdir()
-    tool = fake / "crontab"
-    tool.write_text(_CRONTAB)
-    tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+    install_fake_tool(fake, "crontab", _CRONTAB)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("STEPPER_HOME", str(folder))
-    monkeypatch.setenv("PATH", f"{fake}:{__import__('os').environ['PATH']}")
+    monkeypatch.setenv("PATH", f"{fake}{__import__('os').pathsep}{__import__('os').environ['PATH']}")
     monkeypatch.setenv("CRONTAB_FILE", str(tmp_path / "crontab.table"))
     monkeypatch.setattr(platform, "system", lambda: "Linux")
     return SimpleNamespace(tmp=tmp_path, proj=folder, table=tmp_path / "crontab.table")

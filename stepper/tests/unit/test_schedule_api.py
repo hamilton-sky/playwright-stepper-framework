@@ -5,10 +5,11 @@ HOME and STEPPER_HOME are temp folders.
 """
 import json
 import os
-import stat
 import sys
 
 import pytest
+
+from stepper.tests.unit.fake_tools import install_fake_tool
 
 from stepper import agent_api
 from stepper.bootstrap import project
@@ -39,9 +40,7 @@ else:
 def env(tmp_path, monkeypatch):
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    tool = bindir / "crontab"
-    tool.write_text(_CRONTAB.format(python=sys.executable))
-    tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+    install_fake_tool(bindir, "crontab", _CRONTAB.format(python=sys.executable))
     home = tmp_path / "home"
     home.mkdir()
     folder, _ = project.init_project(tmp_path / "proj")

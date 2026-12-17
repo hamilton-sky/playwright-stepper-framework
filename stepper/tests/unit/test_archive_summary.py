@@ -424,7 +424,7 @@ def test_windows_junction_to_another_run_is_never_followed(archive, tmp_path, ca
     assert (junction / "summary.json").read_bytes() == b'{"passed":100}'
 
     _assert_kept(archive)
-    assert _warning(caplog).endswith("unsafe summary path")
+    assert _warning(caplog).endswith("unsafe run directory")
 
 
 @windows_only
