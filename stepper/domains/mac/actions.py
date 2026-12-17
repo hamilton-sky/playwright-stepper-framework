@@ -33,7 +33,10 @@ raw.
 from __future__ import annotations
 
 import logging
+import shutil
+import tempfile
 import time
+from pathlib import Path
 
 from stepper.engine.interfaces import (
     ActionStrategy, ExecutionContext, StepConfig, StepResult,
@@ -443,10 +446,18 @@ class MacActions(PageModule):
                            context: ExecutionContext,
                            behaviour=None) -> StepResult:
             path = str(step.extra.get("path", "")).strip()
-            if not path:
-                path = f"/tmp/mac_screenshot_{int(time.time())}.png"
-            ok, out = page.run_screenshot(path, _timeout_s(step))
+            timeout = _timeout_s(step)
+            capture_dir = None
+            try:
+                if not path:
+                    capture_dir = tempfile.mkdtemp(prefix="stepper-capture-")
+                    path = str(Path(capture_dir) / "screenshot.png")
+                ok, out = page.run_screenshot(path, timeout)
+            except OSError as exc:
+                ok, out = False, str(exc)
             if not ok:
+                if capture_dir:
+                    shutil.rmtree(capture_dir)
                 return StepResult(step=step, status="failed",
                                   error=f"mac_screenshot: {out}")
             logger.info("mac_screenshot: %s", path)

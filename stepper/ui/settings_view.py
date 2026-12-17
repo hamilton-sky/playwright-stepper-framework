@@ -75,16 +75,9 @@ def parse(fields: list[tuple[str, str]], mode: str) -> dict:
     flag("heal_cache", "Heal cache")
     flag("video", "Record video")
 
-    custom = form.get("viewport_custom", "")
-    viewport = form.get("viewport", "")
-    if custom:
-        viewport = custom
-    if viewport == "default":
-        block["viewport"] = ""
-    elif viewport:
-        block["viewport"] = viewport
-    elif not inherit:
-        block["viewport"] = ""
+    viewport = form.get("viewport_custom") or form.get("viewport", "")
+    if viewport or not inherit:
+        block["viewport"] = "" if viewport == "default" else viewport
 
     heal = form.get("heal", "")
     if heal or not inherit:

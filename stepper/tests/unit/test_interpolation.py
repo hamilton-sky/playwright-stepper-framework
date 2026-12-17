@@ -22,6 +22,7 @@ answer.
 """
 from __future__ import annotations
 
+import json
 import pytest
 
 from stepper.engine.interfaces import ExecutionContext, StepConfig
@@ -375,3 +376,39 @@ async def test_continue_on_failure_still_applies_to_an_unresolved_reference(cont
     ], context)
 
     assert [r.status for r in results] == ["failed", "passed"]
+
+
+def test_loop_binds_only_item_fields_later_and_only_inside_children(context):
+    context.store("index", 70)
+    original = _step(action="for_each_item", description="{{index}}", extra={
+        "steps": [{"action": "noop_set", "description": "{{index}} {{item.query}} {{gap}}",
+                   "extra": {"key": "{{item_url}}", "value": "{{book_url}}"}}],
+        "other": "{{item.query}}",
+    })
+    step, missing = _resolve_context_vars(original, context)
+    assert step.description == 70
+    assert step.extra["steps"][0]["description"] == "{{index}} {{item.query}} 3"
+    assert step.extra["steps"][0]["extra"] == original.extra["steps"][0]["extra"]
+    assert missing == ["item.query"]
+
+
+def test_loop_does_not_hide_an_unknown_non_item_reference(context):
+    step = _step(action="for_each_item", extra={"steps": [
+        {"action": "noop_set", "description": "{{item.query}} {{unknown}}"},
+    ]})
+    assert _resolve_context_vars(step, context)[1] == ["unknown"]
+
+
+@pytest.mark.parametrize("nested", [True, False])
+def test_planner_keeps_loop_bindings_in_the_child_scope(tmp_path, nested):
+    from stepper.engine.planner.planner import JsonFilePlanner
+
+    child = {"action": "noop_set", "description": "{{index}} {{item.name}} {{shared}}"}
+    step = {"action": "for_each_item", "description": "{{index}}"}
+    step["extra" if nested else "steps"] = {"steps": [child]} if nested else [child]
+    path = tmp_path / "loop.json"
+    path.write_text(json.dumps({"steps": [step]}), encoding="utf-8")
+    variables = {"index": 9, "item.name": "default", "shared": "shared"}
+    planned, = JsonFilePlanner(str(path), variables).plan()
+    assert planned.description == 9
+    assert planned.extra["steps"][0]["description"] == "{{index}} {{item.name}} shared"

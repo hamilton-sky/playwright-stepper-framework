@@ -12,6 +12,8 @@ from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
 from stepper.engine.params import Param
+from stepper.engine.reporter.redact import context_value_for_log
+
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +84,7 @@ class PathlySettings(PageModule):
                 # into output, so it also reaches results.json. StoreAction does
                 # both for the same reason; a read nobody can reach is a log line.
                 context.store(key, engine)
-                logger.info("✓ pathly_read_routing: %s=%r", key, engine)
+                logger.info("✓ pathly_read_routing: %s=%r", key, context_value_for_log(key, engine))
                 return StepResult(step=step, status="passed", output={key: engine})
             except Exception as e:
                 logger.error("pathly_read_routing failed: %s", e)

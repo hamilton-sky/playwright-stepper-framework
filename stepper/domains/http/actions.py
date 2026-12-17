@@ -37,6 +37,8 @@ from stepper.engine.runner.interpolation import resolve_strict
 from stepper.domains.http.json_path import as_int, lookup, same
 from stepper.domains.http.session import NOT_JSON, HttpRequestError
 from stepper.engine.params import Param
+from stepper.engine.reporter.redact import context_value_for_log
+
 
 logger = logging.getLogger(__name__)
 
@@ -383,7 +385,7 @@ class HttpActions(PageModule):
                 return _failed(step, f"{name}: {_where(path)} is not in the body "
                                      f"{_excerpt(page.last.text)!r}, so nothing was stored")
             _remember(context, key, value)
-            logger.info(f"{name}: {key}={value!r}")
+            logger.info("%s: %s=%r", name, key, context_value_for_log(key, value))
             return StepResult(step=step, status="passed", output={key: value})
 
     @classmethod

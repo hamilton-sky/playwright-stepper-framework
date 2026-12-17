@@ -211,3 +211,32 @@ def test_ax_child_argument_parsing():
     for bad in ([], ["find"], ["frame", "--bogus", "x"], ["find", "--text", "a", "--match", "fuzzy"]):
         with pytest.raises(ValueError):
             _ax_child.parse_args(bad)
+
+
+def test_screenshots_with_no_path_get_private_unique_destinations(tmp_path, monkeypatch):
+    from pathlib import Path
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(_Handle, "run_screenshot", lambda *args: (True, ""), raising=False)
+    action = MacActions.MacScreenshotAction()
+    paths = [Path(_run(action, {})[0].output["path"]) for _ in range(2)]
+    assert len(set(paths)) == 2
+    for path in paths:
+        assert path.parent.parent == tmp_path
+        assert path.suffix == ".png"
+        if sys.platform != "win32":
+            assert path.parent.stat().st_mode & 0o077 == 0
+    destination = str(tmp_path / "explicit.png")
+    result, _ = _run(action, {"path": destination})
+    assert result.output == {"path": destination}
+
+
+def test_unsuccessful_mac_capture_leaves_no_temporary_output(tmp_path, monkeypatch):
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(_Handle, "run_screenshot", lambda *args: (False, "no display"), raising=False)
+    result, _ = _run(MacActions.MacScreenshotAction(), {})
+    assert result.status == "failed" and "no display" in result.error
+    assert not list(tmp_path.iterdir())

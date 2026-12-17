@@ -28,12 +28,14 @@ import logging
 import re
 from pathlib import Path
 
+from poms.shared.diagnostics import safe_fill_failure
 from stepper.engine.interfaces import (
     ActionStrategy, StepConfig, StepResult, ExecutionContext,
     CONFIDENCE_AUTO, CONFIDENCE_WARN,
 )
 from stepper.engine.actions._common import _wait_for, _checked_input_value, _strict
 from stepper.engine.params import Param
+from stepper.engine.reporter.redact import MASK, redact_element, register_form_value
 
 logger = logging.getLogger(__name__)
 
@@ -176,6 +178,7 @@ class FillAction(ActionStrategy):
         if err:
             return err
 
+        register_form_value(value)
         result = await resolver.resolve(page, step.element, step.description,
                                         action="fill", strict=_strict(step))
 
@@ -184,10 +187,19 @@ class FillAction(ActionStrategy):
                               error=f"Element not found → {result.method}")
 
         await result.locator.scroll_into_view_if_needed()
-        await result.locator.fill(value, timeout=5_000)
+        try:
+            await result.locator.fill(value, timeout=5_000)
+        except Exception as exc:
+            element = redact_element(step.element or {})
+            locator = element.get("css") or element.get("xpath") or repr(element)
+            failure = safe_fill_failure(exc, locator, operation="Locator.fill")
+        else:
+            failure = None
+        if failure is not None:
+            raise failure from None
         if step.extra.get("press_enter", False):
             await result.locator.press("Enter")
-        logger.info(f"✓ fill '{value}' via {result.method}")
+        logger.info("✓ fill '%s' via %s", MASK, result.method)
 
         if step.wait_for:
             await _wait_for(page, step.wait_for)

@@ -47,10 +47,12 @@ bad key instead of a run silently doing the wrong thing.
 
 from __future__ import annotations
 
+from functools import partial
 import logging
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Iterator
 
-from stepper.engine.interfaces import ExecutionContext
+from stepper.engine.interfaces import ExecutionContext, StepConfig, StepResult
+from stepper.engine.runner.interpolation import REFERENCE
 
 logger = logging.getLogger(__name__)
 
@@ -60,10 +62,19 @@ COMBINATORS = ("not", "all", "any")
 #: An evaluator: (session, spec, context) -> bool. `session` is whatever the
 #: domain opened — a Page for the web domain — and most evaluators ignore it.
 ConditionEvaluator = Callable[[object, object, ExecutionContext], Awaitable[bool]]
+ConditionCheck = Callable[[object, bool], str | None]
 
 
 class UnknownConditionError(ValueError):
     """Raised when a `when` clause names a condition no domain registered."""
+
+
+class InvalidConditionError(ValueError):
+    """Raised when a `when` clause has an invalid shape."""
+
+
+class GuardFailure(StepResult):
+    """A failed step whose action was never dispatched."""
 
 
 class ConditionRegistry:
@@ -87,21 +98,23 @@ class ConditionRegistry:
     """
 
     def __init__(self, evaluators: dict[str, ConditionEvaluator] | None = None):
-        # name -> (evaluator, domain). A plain dict of evaluators registers
-        # them all as domain-free, which is what the core predicates are.
-        self._evaluators: dict[str, tuple[ConditionEvaluator, str | None]] = {
-            name: (fn, None) for name, fn in (evaluators or {}).items()
+        # A plain dict of evaluators registers them all as domain-free.
+        self._evaluators: dict[
+            str, tuple[ConditionEvaluator, str | None, ConditionCheck | None]
+        ] = {
+            name: (fn, None, None) for name, fn in (evaluators or {}).items()
         }
 
     def register(self, name: str, evaluator: ConditionEvaluator,
-                 domain: str | None = None) -> "ConditionRegistry":
+                 domain: str | None = None, *,
+                 check: ConditionCheck | None = None) -> "ConditionRegistry":
         """
         Add a condition. `domain` names the session it needs, or None when it
         reads only the ExecutionContext — which every core predicate does.
         """
         if name in COMBINATORS:
             raise ValueError(f"'{name}' is a combinator and cannot be overridden")
-        self._evaluators[name] = (evaluator, domain)
+        self._evaluators[name] = (evaluator, domain, check)
         return self  # fluent, like ActionRegistry.register
 
     def extend(self, other: "ConditionRegistry") -> "ConditionRegistry":
@@ -116,15 +129,15 @@ class ConditionRegistry:
         domain's registry starts from core_conditions(), so merging several
         always re-adds the core predicates.
         """
-        for name, (evaluator, domain) in other._evaluators.items():
+        for name, entry in other._evaluators.items():
             existing = self._evaluators.get(name)
-            if existing is not None and existing != (evaluator, domain):
+            if existing is not None and existing != entry:
                 raise ValueError(
                     f"Condition '{name}' is already registered to domain "
-                    f"{existing[1]!r}; {domain!r} cannot claim it too. "
+                    f"{existing[1]!r}; {entry[1]!r} cannot claim it too. "
                     f"Condition names share one namespace across every domain."
                 )
-            self._evaluators[name] = (evaluator, domain)
+            self._evaluators[name] = entry
         return self
 
     def domain_of(self, name: str) -> str | None:
@@ -139,7 +152,7 @@ class ConditionRegistry:
     def describe(self) -> dict[str, dict]:
         """name -> {domain, doc}: the first paragraph of each evaluator's docstring."""
         out = {}
-        for name, (evaluator, domain) in self._evaluators.items():
+        for name, (evaluator, domain, _) in self._evaluators.items():
             doc = (evaluator.__doc__ or "").strip().split("\n\n")[0]
             out[name] = {"domain": domain, "doc": " ".join(doc.split())}
         return out
@@ -148,29 +161,40 @@ class ConditionRegistry:
         return name in self._evaluators or name in COMBINATORS
 
     def unknown_keys(self, condition) -> list[str]:
-        """
-        Every key in a condition tree that no evaluator and no combinator
-        claims. Used by PlanValidator; returns [] for a well-formed condition.
+        """Every key in a condition tree that no evaluator or combinator claims."""
+        return [detail for _, code, detail in self.problems(condition)
+                if code == "unknown_condition"]
 
-        Reports *all* unrecognised keys, including one sitting alongside a
-        recognised one. At runtime the recognised key would win and the typo
-        would be ignored silently, which is exactly the failure worth catching.
-        """
+    def problems(self, condition, path: str = "when", *,
+                 allow_references: bool = False) -> Iterator[tuple[str, str, str]]:
+        """Check the whole tree, including branches evaluation can short-circuit."""
+        if _is_reference(condition, allow_references):
+            return
         if not isinstance(condition, dict):
-            return []
-        unknown: list[str] = []
+            yield path, "bad_type", f"when must be an object (got {type(condition).__name__})"
+            return
         for key, value in condition.items():
+            where = f"{path}.{key}"
             if key == "not":
-                unknown.extend(self.unknown_keys(value))
+                yield from self.problems(value, where, allow_references=allow_references)
             elif key in ("all", "any"):
-                if isinstance(value, list):
-                    for sub in value:
-                        unknown.extend(self.unknown_keys(sub))
+                if _is_reference(value, allow_references):
+                    continue
+                if not isinstance(value, list):
+                    yield where, "bad_type", f"when.{key} must be a list of condition objects"
+                    continue
+                for i, sub in enumerate(value):
+                    yield from self.problems(sub, f"{where}[{i}]",
+                                             allow_references=allow_references)
             elif key not in self._evaluators:
-                unknown.append(key)
-        return unknown
+                yield where, "unknown_condition", key
+            else:
+                check = self._evaluators[key][2]
+                problem = check(value, allow_references) if check is not None else None
+                if problem:
+                    yield where, "bad_type", f"when.{key} {problem}"
 
-    async def evaluate(self, condition: dict, context: ExecutionContext,
+    async def evaluate(self, condition: dict | None, context: ExecutionContext,
                        sessions=None) -> bool:
         """
         True → run the step. False → skip it.
@@ -181,45 +205,53 @@ class ConditionRegistry:
 
         An empty or absent condition is vacuously true, as it always was.
         """
-        if not condition:
+        if condition is None:
             return True
+
+        for path, code, detail in self.problems(condition):
+            if code == "unknown_condition":
+                raise UnknownConditionError(
+                    f"{path}: Unknown when-condition {detail!r}. Registered: {self.names()}"
+                )
+            raise InvalidConditionError(f"{path}: {detail}")
 
         from stepper.engine.session import SessionSet
         if not isinstance(sessions, SessionSet):
             sessions = SessionSet.single(sessions)
+        return await self._evaluate(condition, context, sessions)
 
-        for name, (evaluator, domain) in self._evaluators.items():
+    async def _evaluate(self, condition: dict, context: ExecutionContext, sessions) -> bool:
+        if not condition:
+            return True
+
+        for name, (evaluator, domain, _) in self._evaluators.items():
             if name in condition:
                 session = await sessions.get(domain)
                 result = await evaluator(session, condition[name], context)
+                if not isinstance(result, bool):
+                    raise TypeError(f"when.{name} returned {type(result).__name__} instead of bool")
                 logger.debug(f"when.{name} → {result}")
                 return result
 
         if "not" in condition:
-            result = not await self.evaluate(condition["not"], context, sessions)
+            result = not await self._evaluate(condition["not"], context, sessions)
             logger.debug(f"when.not → {result}")
             return result
 
         if "all" in condition:
             for sub in condition["all"]:
-                if not await self.evaluate(sub, context, sessions):
+                if not await self._evaluate(sub, context, sessions):
                     logger.debug("when.all → False (short-circuit)")
                     return False
             logger.debug("when.all → True")
             return True
 
-        if "any" in condition:
-            for sub in condition["any"]:
-                if await self.evaluate(sub, context, sessions):
-                    logger.debug("when.any → True (short-circuit)")
-                    return True
-            logger.debug("when.any → False")
-            return False
-
-        raise UnknownConditionError(
-            f"Unknown when-condition {list(condition.keys())}. "
-            f"Registered: {self.names()}"
-        )
+        for sub in condition["any"]:
+            if await self._evaluate(sub, context, sessions):
+                logger.debug("when.any → True (short-circuit)")
+                return True
+        logger.debug("when.any → False")
+        return False
 
 
 # ── Core evaluators ───────────────────────────────────────────────────────────
@@ -254,6 +286,37 @@ async def _context_between(session, spec, context: ExecutionContext) -> bool:
     return spec.get("min", 0) <= actual <= spec.get("max", 0)
 
 
+def check_condition_text(spec, _allow_references: bool) -> str | None:
+    return None if isinstance(spec, str) and spec.strip() else "must be a non-empty string"
+
+
+def _is_reference(value, allow_references: bool) -> bool:
+    return allow_references and isinstance(value, str) and bool(REFERENCE.fullmatch(value.strip()))
+
+
+def _context_operands(spec, allow_references: bool, *,
+                      required: tuple[str, ...], numeric: bool = False) -> str | None:
+    if _is_reference(spec, allow_references):
+        return None
+    if not isinstance(spec, dict):
+        return "must be an object"
+    if check_condition_text(spec.get("key"), allow_references):
+        return "needs a non-empty string key"
+    for name in required:
+        if name not in spec:
+            return f"needs a {name!r} field"
+        value = spec[name]
+        if numeric and not _is_reference(value, allow_references):
+            if not isinstance(value, (int, float)) or isinstance(value, bool):
+                return f"{name!r} must be a number"
+    return None
+
+
+_EQUALS_OPERANDS = partial(_context_operands, required=("value",))
+_COMPARISON_OPERANDS = partial(_context_operands, required=("value",), numeric=True)
+_BETWEEN_OPERANDS = partial(_context_operands, required=("min", "max"), numeric=True)
+
+
 def core_conditions() -> ConditionRegistry:
     """
     The conditions every domain has, in the order the old ladder tried them.
@@ -261,13 +324,14 @@ def core_conditions() -> ConditionRegistry:
     A domain with no session to inspect — see stepper/domains/noop/ — needs
     nothing beyond these.
     """
-    return ConditionRegistry({
-        "context_equals":       _context_equals,
-        "context_key_exists":   _context_key_exists,
-        "context_greater_than": _context_greater_than,
-        "context_less_than":    _context_less_than,
-        "context_between":      _context_between,
-    })
+    return (
+        ConditionRegistry()
+        .register("context_equals", _context_equals, check=_EQUALS_OPERANDS)
+        .register("context_key_exists", _context_key_exists, check=check_condition_text)
+        .register("context_greater_than", _context_greater_than, check=_COMPARISON_OPERANDS)
+        .register("context_less_than", _context_less_than, check=_COMPARISON_OPERANDS)
+        .register("context_between", _context_between, check=_BETWEEN_OPERANDS)
+    )
 
 
 async def evaluate_when(condition: dict, context: ExecutionContext, page=None,
@@ -281,3 +345,28 @@ async def evaluate_when(condition: dict, context: ExecutionContext, page=None,
     """
     registry = conditions if conditions is not None else core_conditions()
     return await registry.evaluate(condition, context, page)
+
+
+async def guard_result(step: StepConfig, context: ExecutionContext, sessions=None,
+                       conditions: ConditionRegistry | None = None) -> StepResult | None:
+    """Return a failed or skipped result when the guard prevents dispatch."""
+    if not step.has_when:
+        return None
+    registry = conditions if conditions is not None else core_conditions()
+    try:
+        if step.when is None:
+            raise InvalidConditionError("when must be an object (got null)")
+        allowed = await registry.evaluate(step.when, context, sessions)
+    except Exception as exc:
+        # Driver and plugin exceptions can include selectors, SQL or values
+        # from context. Keep those out of step results and run logs.
+        detail = (str(exc) if isinstance(exc, (UnknownConditionError, InvalidConditionError))
+                  else type(exc).__name__)
+        return GuardFailure(
+            step=step, status="failed",
+            error=f"when could not be evaluated, so the step was not run: {detail}",
+        )
+    if not allowed:
+        return StepResult(step=step, status="skipped",
+                          skip_reason="when evaluated to false")
+    return None

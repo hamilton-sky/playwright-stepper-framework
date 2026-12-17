@@ -3,7 +3,6 @@ import sys
 from pathlib import Path
 
 import pytest
-import pytest_asyncio
 
 # `stepper` and `poms` resolve through the installed package
 # (`pip install -e .`). This one entry lets the suite also run straight from a
@@ -94,38 +93,6 @@ def pytest_generate_tests(metafunc):
 
     ids = [c.get("comment", c.get("query", str(i))) for i, c in enumerate(selected)]
     metafunc.parametrize("test_case", selected, ids=ids)
-
-
-@pytest_asyncio.fixture(scope="session", loop_scope="session") # Add loop_scope here
-async def stepper_browser(request):
-    """
-    One browser for the entire test session.
-
-    async_playwright is imported here rather than at module scope on purpose.
-    pytest loads every ancestor conftest, so a top-level import put Playwright
-    into sys.modules before any unit test ran — which made the unit suite
-    uncollectable without the package installed, and made the one assertion
-    the domain-free work is aimed at ("playwright" not in sys.modules)
-    impossible to write. See docs/universal-runner-plan.md, leak L10.
-    """
-    from playwright.async_api import async_playwright
-
-    try:
-        settings    = load_settings()
-        slow_mo     = settings.slow_mo_ms
-        cfg_browser = settings.browser
-    except Exception:
-        slow_mo     = 0
-        cfg_browser = "chromium"
-
-    headless = not request.config.getoption("--headed")
-    async with async_playwright() as pw:
-        _launchers = {"chromium": pw.chromium, "firefox": pw.firefox, "webkit": pw.webkit}
-        browser = await _launchers.get(cfg_browser, pw.chromium).launch(
-            headless=headless, slow_mo=slow_mo
-        )
-        yield browser
-        await browser.close()
 
 
 @pytest.fixture(scope="session")

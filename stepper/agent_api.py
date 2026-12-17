@@ -30,6 +30,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 _STEPPER_ROOT = Path(__file__).resolve().parent
@@ -347,8 +348,11 @@ def save_flow(flow, name: str, component: str | None = None, *,
     ordered.update({k: v for k, v in data.items() if k not in ordered and k != "steps"})
     ordered["steps"] = data["steps"]
 
+    text = json.dumps(ordered, indent=2, ensure_ascii=False) + "\n"
+    # Check UTF-8 before write_text opens and truncates the target.
+    text.encode("utf-8")
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(ordered, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    target.write_text(text, encoding="utf-8")
     return {"saved": True, "path": str(target), "component": component,
             "domains": result["domains"], "warnings": result["warnings"],
             "run": f"stepper run {name}  (or run_flow)"}
@@ -542,16 +546,19 @@ def _reports(root: Path) -> Path:
     return reports_dir(root)
 
 
-def _run_dirs(root: Path) -> list[Path]:
-    """Every run folder, newest first (the names sort by time). None without a project."""
+def _report_entries(root: Path) -> Iterator[Path]:
     from stepper.bootstrap.project import NoProject
     try:
         base = _reports(root)
     except NoProject:
-        return []
-    if not base.is_dir():
-        return []
-    return sorted((p for p in base.iterdir() if p.is_dir() and _RUN_ID.match(p.name)),
+        return
+    if base.is_dir():
+        yield from base.iterdir()
+
+
+def _run_dirs(root: Path) -> list[Path]:
+    """Every run folder, newest first (the names sort by time). None without a project."""
+    return sorted((p for p in _report_entries(root) if p.is_dir() and _RUN_ID.match(p.name)),
                   key=lambda p: p.name, reverse=True)
 
 
@@ -1109,6 +1116,14 @@ def _run_command(target: str, root: Path, *, variables, heal, viewport, show, he
     return (cmd, child_env, str(home or root.parent)), None
 
 
+def _tag_child_run(child_env: dict) -> str:
+    import uuid
+
+    tag = uuid.uuid4().hex
+    child_env["STEPPER_RUN_TAG"] = tag
+    return tag
+
+
 def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
               viewport: str | None = None, show: bool = False, heal_cache: bool = True,
               env: dict | None = None, video: bool = False, slow_mo_ms: int | None = None,
@@ -1131,7 +1146,6 @@ def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
     import os
     import subprocess  # nosec B404 - runs this package's own CLI as a child
     import tempfile
-    import uuid
 
     root = stepper_root or _STEPPER_ROOT
     path, err = _find_flow(name, root)
@@ -1152,8 +1166,7 @@ def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
     if err:
         return {"started": False, **err}
     cmd, child_env, cwd = parts
-    tag = uuid.uuid4().hex
-    child_env["STEPPER_RUN_TAG"] = tag
+    tag = _tag_child_run(child_env)
     fd, output_path = tempfile.mkstemp(prefix="stepper-run-", suffix=".log")
     flags = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
              else {"start_new_session": True})
@@ -1169,6 +1182,37 @@ def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
             "output_path": output_path}
 
 
+# The reporter writes only a 32-character tag. Leave room for JSON formatting.
+_LAUNCH_METADATA_LIMIT = 16 * 1024
+
+
+def _load_launch(path: Path, *, follow_symlinks: bool = True, limit: int | None = None):
+    import os
+    import stat
+
+    open_flags = getattr(os, "O_NONBLOCK", 0)
+    if not follow_symlinks:
+        open_flags |= getattr(os, "O_NOFOLLOW", 0)
+
+    def open_metadata(filename, flags):
+        return os.open(filename, flags | open_flags)
+
+    try:
+        if not stat.S_ISREG(path.stat(follow_symlinks=follow_symlinks).st_mode):
+            return None
+        # The entry may change between the path check and the open.
+        with open(path, "rb", buffering=0, opener=open_metadata) as launch:
+            if not stat.S_ISREG(os.fstat(launch.fileno()).st_mode):
+                return None
+            data = launch.read(-1 if limit is None else limit + 1)
+        if limit is None or len(data) <= limit:
+            return json.loads(data.decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
+        # Unreadable files, invalid UTF-8 and parser limits make the metadata unusable.
+        return None
+    return None
+
+
 def find_run(name: str, tag: str, *, stepper_root: Path | None = None) -> str | None:
     """
     The run_id of the newest run folder labelled `name` whose launch.json holds
@@ -1179,7 +1223,26 @@ def find_run(name: str, tag: str, *, stepper_root: Path | None = None) -> str | 
     for run in _run_dirs(root):
         if _RUN_ID.match(run.name)["label"] != name:
             continue
-        launch = _load(run / "launch.json")
+        launch = _load_launch(run / "launch.json")
+        if isinstance(launch, dict) and launch.get("tag") == tag:
+            return run.name
+    return None
+
+
+def _find_blocking_run(name: str, tag: str, root: Path, before: set[str]) -> str | None:
+    for run in sorted(_report_entries(root), key=lambda p: p.name, reverse=True):
+        match = _RUN_ID.match(run.name)
+        if run.name in before or match is None or match["label"] != name:
+            continue
+        try:
+            resolved = run.resolve(strict=True)
+            # An archived directory keeps its run ID. An alias cannot claim the report.
+            if resolved.name != run.name or not resolved.is_dir():
+                continue
+        except (OSError, RuntimeError):
+            continue
+        launch = _load_launch(resolved / "launch.json", follow_symlinks=False,
+                              limit=_LAUNCH_METADATA_LIMIT)
         if isinstance(launch, dict) and launch.get("tag") == tag:
             return run.name
     return None
@@ -1199,7 +1262,9 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
     cmd, child_env, cwd = parts
 
     timeout_s = max(5, min(int(timeout_s or 600), 3600))
-    before = {p.name for p in _run_dirs(root)}
+    tag = _tag_child_run(child_env)
+    # An existing ID stays excluded even if its archive becomes accessible after launch.
+    before = {p.name for p in _report_entries(root)}
     try:
         proc = subprocess.run(cmd,  # nosec B603 - argv list, no shell; the target is a validated flow name
                                cwd=cwd, env=child_env,
@@ -1212,15 +1277,14 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
         output = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "")
                          for x in (exc.stdout, exc.stderr))
 
-    new = [p for p in _run_dirs(root)
-           if p.name not in before and _RUN_ID.match(p.name)["label"] == name]
+    run_id = _find_blocking_run(name, tag, root, before)
     tail = output.splitlines()[-30:]
-    if not new:
+    if run_id is None:
         return {"ran": False, "exit_code": code, "timed_out": timed_out,
                 "error": "the run did not start; output_tail says why "
                          "(an unready domain, a bad variable, an invalid flow)",
                 "output_tail": tail}
-    report = read_run(new[0].name, stepper_root=root)
+    report = read_run(run_id, stepper_root=root)
     report.update(ran=True, exit_code=code, timed_out=timed_out)
     if timed_out:
         report["error"] = f"stopped after {timeout_s}s; the report holds the steps that ran"

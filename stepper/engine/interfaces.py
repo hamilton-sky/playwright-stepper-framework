@@ -50,6 +50,7 @@ def _require_class_attrs(cls, *names: str) -> None:
 # Engine-only thresholds are declared here.
 # ──────────────────────────────────────────────────────────
 from stepper.engine.browser.human_behaviour import HumanBehaviour
+from stepper.engine.reporter.redact import register_context_value
 from poms.shared.constants import CONFIDENCE_AUTO, CONFIDENCE_WARN  # noqa: F401  (re-exported)
 
 CONFIDENCE_SEMANTIC:    float = 0.80   # semantic resolver min score to count as match
@@ -83,6 +84,12 @@ class StepConfig:
     heal: bool = True                           # set False to opt this step out of the healing loop
     heal_assert: dict | None = None             # optional post-heal assertion spec (url_contains, element_visible, …)
     domain: str | None = None                   # optional; must match the action's own domain (validated, never routed on)
+    _explicit_when_null: bool = field(default=False, repr=False, kw_only=True)
+
+    @property
+    def has_when(self) -> bool:
+        """Whether this step declares a guard, even if the raw value was null."""
+        return self._explicit_when_null or self.when is not None
 
 
 @dataclass
@@ -176,6 +183,7 @@ class ExecutionContext:
 
     def store(self, key: str, value: Any) -> None:
         self._data[key] = value
+        register_context_value(key, value)
 
     # ── when_eval / backward-compat dict-like API ────────────────────────────
 

@@ -77,9 +77,6 @@ class MeasurePerformanceAction(ActionStrategy):
 
         report = {**metrics, "url": url, "threshold_ms": threshold}
 
-        if metrics["load_time_ms"] > threshold:
-            logger.warning(f"Performance threshold exceeded: {metrics['load_time_ms']}ms > {threshold}ms")
-
         raw_path = Path(step.extra.get("output_path", "artifacts/performance.json"))
         output_path = raw_path if raw_path.is_absolute() else _data_root() / raw_path
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -87,6 +84,11 @@ class MeasurePerformanceAction(ActionStrategy):
             json.dump(report, f, indent=2)
 
         logger.info(f"performance: {metrics} → {output_path}")
+        load_time_ms = metrics["load_time_ms"]
+        if load_time_ms > threshold:
+            reason = f"Performance threshold exceeded: {load_time_ms}ms > {threshold}ms"
+            logger.warning(reason)
+            return StepResult(step=step, status="failed", error=reason)
         return StepResult(step=step, status="passed")
 
 

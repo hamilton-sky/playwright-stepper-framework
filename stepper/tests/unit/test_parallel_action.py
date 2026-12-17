@@ -10,7 +10,6 @@ No browser — page, context and launcher are stubs.
 from __future__ import annotations
 
 import asyncio
-import time
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -56,18 +55,20 @@ def recording_action(name: str, read_only: bool = True,
     return cls()
 
 
-class SlowAction(ActionStrategy):
-    """Sleeps, so concurrency is observable in wall-clock terms."""
-
-    action_name = "slow"
-    domain      = "web"   # these stand in for browser actions
+class RendezvousAction(ActionStrategy):
+    action_name = "rendezvous"
+    domain = "web"
     read_only = True
 
-    def __init__(self, delay=0.05):
-        self._delay = delay
+    def __init__(self):
+        self.arrivals = 0
+        self.all_arrived = asyncio.Event()
 
     async def _execute(self, page, step, resolver, context, behaviour=None):
-        await asyncio.sleep(self._delay)
+        self.arrivals += 1
+        if self.arrivals == 3:
+            self.all_arrived.set()
+        await self.all_arrived.wait()
         return StepResult(step=step, status="passed")
 
 
@@ -227,15 +228,23 @@ def test_every_tab_is_closed_even_when_a_sub_step_raises(page):
 
 
 def test_sub_steps_actually_run_concurrently(page):
-    """Three 50ms sleeps sequentially would be 150ms; concurrently, ~50ms."""
-    action = ParallelAction(FakeFactory({"slow": SlowAction(delay=0.05)}))
+    rendezvous = RendezvousAction()
+    action = ParallelAction(FakeFactory({"rendezvous": rendezvous}))
+    step = parallel_step([{"action": "rendezvous"}] * 3)
 
-    t0 = time.monotonic()
-    result = run(action, page, parallel_step([{"action": "slow"}] * 3))
-    elapsed = time.monotonic() - t0
+    try:
+        result = asyncio.run(asyncio.wait_for(
+            action.execute(page, step, MagicMock(), ExecutionContext()), timeout=5,
+        ))
+    except asyncio.TimeoutError as error:
+        if rendezvous.all_arrived.is_set():
+            raise
+        raise AssertionError(
+            "parallel overlap watchdog expired before all three substeps arrived"
+        ) from error
 
     assert result.status == "passed"
-    assert elapsed < 0.12, f"took {elapsed:.3f}s — sub-steps look sequential"
+    assert rendezvous.arrivals == 3
 
 
 # ── Result aggregation ────────────────────────────────────────────────────────

@@ -5,9 +5,8 @@ Every condition type documented in when_eval.py's module docstring is covered,
 plus the two behaviours workflow authors are most likely to trip over:
 
   - context_key_exists is *truthiness*, not presence: 0, [] and "" all skip.
-  - a broken element_exists selector fails CLOSED (the step is skipped), while
-    an unrecognised condition now RAISES — it used to fail open and run the
-    step it was meant to guard. See docs/universal-runner-plan.md, ticket T4.
+  - a broken selector or an unrecognised condition raises, so neither can
+    permit the guarded step.
 
 Conditions are a per-domain registry now. Most of this file runs against the
 web domain's vocabulary, because url_contains and element_exists are the only
@@ -19,10 +18,12 @@ No browser: page is a stub.
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
+import sqlite3
 
 import pytest
 
 from stepper.domains.web.conditions import web_conditions
+from stepper.domains.db.conditions import db_conditions
 from stepper.engine.interfaces import ExecutionContext
 from stepper.engine.runner.when_eval import (
     UnknownConditionError, core_conditions, evaluate_when,
@@ -149,10 +150,47 @@ async def test_element_exists_false_when_nothing_matches(ctx, page):
     assert not await _web_eval({"element_exists": "input"}, ctx, _with_elements(page, 0))
 
 
-async def test_element_exists_fails_closed_on_error(ctx, page):
-    """Unlike an unknown condition, a broken selector skips the step."""
+@pytest.mark.parametrize("negated", [False, True])
+async def test_element_exists_fails_closed_on_error(ctx, page, negated):
     page.locator.side_effect = RuntimeError("detached frame")
-    assert not await _web_eval({"element_exists": "#gone"}, ctx, page)
+    condition = {"element_exists": "#gone"}
+    with pytest.raises(RuntimeError, match="detached frame"):
+        await _web_eval({"not": condition} if negated else condition, ctx, page)
+
+
+async def test_negated_database_guard_propagates_query_error(ctx):
+    with sqlite3.connect(":memory:") as connection:
+        with pytest.raises(sqlite3.OperationalError, match="no such table"):
+            await db_conditions().evaluate(
+                {"not": {"db_row_exists": "SELECT 1 FROM absent"}}, ctx, connection,
+            )
+
+
+@pytest.mark.parametrize("malformed", [
+    {"not": None},
+    {"all": False},
+    {"element_exists": []},
+    {"context_equals": {"value": 5}},
+    {"context_greater_than": {"key": "count", "value": "four"}},
+])
+async def test_malformed_unreached_condition_is_rejected(ctx, page, malformed):
+    guard = {"any": [{"context_key_exists": "count"}, malformed]}
+    with pytest.raises(ValueError, match="when"):
+        await _web_eval(guard, ctx, page)
+    page.locator.assert_not_called()
+
+
+async def test_valid_short_circuit_avoids_later_operational_failure(ctx, page):
+    page.locator.side_effect = RuntimeError("detached frame")
+    assert await _web_eval({"any": [
+        {"context_key_exists": "count"}, {"element_exists": "#gone"},
+    ]}, ctx, page)
+    page.locator.assert_not_called()
+
+
+@pytest.mark.parametrize(("combinator", "expected"), [("all", True), ("any", False)])
+async def test_empty_combinator_preserves_identity(ctx, page, combinator, expected):
+    assert await _web_eval({combinator: []}, ctx, page) is expected
 
 
 # ── Combinators ───────────────────────────────────────────────────────────────

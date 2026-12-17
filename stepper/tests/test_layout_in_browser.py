@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 
-import pytest
 import pytest_asyncio
 
 from stepper.engine.actions.basic import WebScreenshotAction
@@ -27,7 +26,7 @@ async def make_page():
     from playwright.async_api import async_playwright
     pw = await async_playwright().start()
     browser = await pw.chromium.launch(
-        executable_path=os.environ.get("BROWSER_EXECUTABLE_PATH") or "/opt/pw-browsers/chromium")
+        executable_path=os.environ.get("BROWSER_EXECUTABLE_PATH") or None)
     contexts = []
 
     async def make(viewport=None):

@@ -175,15 +175,13 @@ def test_a_when_clause_skip_is_still_a_skip():
     The other side of the rule. Making not-found fail is only meaningful if
     `skipped` still exists for the case it was meant for.
     """
-    import pathlib
+    from stepper.engine.runner.when_eval import guard_result
 
-    src = (pathlib.Path(__file__).resolve().parents[2]
-           / "engine" / "runner" / "step_runner.py").read_text()
-
-    assert 'status="skipped"' in src, (
-        "nothing produces `skipped` any more — a step a `when:` clause turned "
-        "off should not read as a failure"
-    )
+    step = StepConfig(action="click", when={"context_key_exists": "missing"})
+    result = asyncio.run(guard_result(step, ExecutionContext()))
+    assert result is not None and result.step is step
+    assert result.status == "skipped"
+    assert result.skip_reason and not result.error
 
 
 def test_the_healer_still_fires_on_the_new_status():

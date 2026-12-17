@@ -20,7 +20,7 @@ applying one level down.
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -330,24 +330,19 @@ async def test_a_true_when_runs_the_sub_step():
     assert [d["action"] for d in dispatched] == ["a"]
 
 
-async def test_a_when_that_raises_fails_open(monkeypatch):
-    """
-    Fail-open is the deliberate choice: a broken condition should not silently
-    delete a step from the run. Running it and failing visibly beats skipping it
-    and passing.
-    """
-    async def boom(*a, **kw):
-        raise RuntimeError("bad condition")
-
-    monkeypatch.setattr("stepper.engine.runner.when_eval.evaluate_when", boom)
+async def test_a_when_that_raises_fails_the_sub_step():
     factory, dispatched = _factory()
+    context = ExecutionContext()
+    context.store("count", "text")
 
-    await _Host(factory)._run_sub_steps(
-        [{"action": "a", "when": {"nonsense": True}}],
-        page=MagicMock(), resolver=MagicMock(), context=ExecutionContext(),
+    results = await _Host(factory)._run_sub_steps(
+        [{"action": "a", "when": {"context_greater_than": {"key": "count", "value": 5}}}],
+        page=MagicMock(), resolver=MagicMock(), context=context,
     )
 
-    assert [d["action"] for d in dispatched] == ["a"]
+    assert dispatched == []
+    assert [result.status for result in results] == ["failed"]
+    assert "TypeError" in results[0].error
 
 
 async def test_an_empty_sub_step_list_is_a_no_op():

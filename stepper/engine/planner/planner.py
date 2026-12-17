@@ -14,6 +14,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 
 from stepper.engine.interfaces import StepConfig
+from stepper.engine.runner.interpolation import is_item_binding
 from stepper.engine.utils import dict_to_step_config as _dict_to_step
 
 logger = logging.getLogger(__name__)
@@ -161,6 +162,17 @@ def _substitute(obj, variables: dict):
             obj = obj.replace(f"{{{{{k}}}}}", str(v))
         return obj
     if isinstance(obj, dict):
+        if obj.get("action") == "for_each_item":
+            body = obj.get("extra", obj)
+            if isinstance(body, dict) and "steps" in body:
+                shared = {k: v for k, v in variables.items() if not is_item_binding(k)}
+                children = _substitute(body["steps"], shared)
+                fields = {k: _substitute(v, variables) for k, v in body.items() if k != "steps"}
+                fields["steps"] = children
+                if body is obj:
+                    return fields
+                return {k: fields if k == "extra" else _substitute(v, variables)
+                        for k, v in obj.items()}
         return {k: _substitute(v, variables) for k, v in obj.items()}
     if isinstance(obj, list):
         return [_substitute(item, variables) for item in obj]

@@ -24,7 +24,6 @@ workflow reported every step passed while the database held `{{item}}`.
 """
 from __future__ import annotations
 
-import json
 import sqlite3
 import subprocess
 import sys
@@ -32,7 +31,6 @@ from pathlib import Path
 
 import pytest
 
-from stepper.domains.web.session import get_domain
 from stepper.engine.interfaces import ExecutionContext, StepConfig
 from stepper.engine.session import SessionAdapter
 from stepper.domains.db.params import resolve_params

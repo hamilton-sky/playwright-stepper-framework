@@ -579,18 +579,20 @@ def test_a_condition_nested_in_a_combinator_is_checked(registry):
         PlanValidator.validate([step], registry, _conditions())
 
 
-def test_a_condition_on_a_sub_step_is_checked(registry):
+def test_a_condition_on_a_sub_step_is_checked():
     """
     for_each_item holds its sub-steps as raw dicts in extra, so their `when`
     clauses never reach the validator as StepConfigs of their own.
     """
-    step = StepConfig(action="click", description="loop", extra={
+    from stepper.engine.actions.factory import build_default_registry
+
+    step = StepConfig(action="for_each_item", description="loop", extra={
         "steps": [{"action": "click", "description": "inner",
                    "when": {"bogus_condition": 1}}],
     })
 
     with pytest.raises(PlanValidationError, match="bogus_condition"):
-        PlanValidator.validate([step], registry, _conditions())
+        PlanValidator.validate([step], build_default_registry(), _conditions())
 
 
 def test_a_web_condition_fails_validation_for_a_domain_without_it(registry):

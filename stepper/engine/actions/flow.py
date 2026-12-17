@@ -23,8 +23,10 @@ from stepper.engine.interfaces import (
     ActionStrategy, StepConfig, StepResult, ExecutionContext,
 )
 from stepper.engine.utils import dict_to_step_config as _dict_to_step_config
+from stepper.engine.runner.when_eval import GuardFailure, guard_result
 from stepper.engine.actions.sub_step_mixin import SubStepRunnerMixin
 from stepper.engine.params import Param
+from stepper.engine.session import SessionSet
 
 logger = logging.getLogger(__name__)
 
@@ -221,8 +223,8 @@ class EnsureLoginAction(SubStepRunnerMixin, ActionStrategy):
         if ready_selector:
             try:
                 await page.wait_for_selector(ready_selector, state="visible", timeout=10_000)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Login form readiness check failed (%s)", type(exc).__name__)
 
         try:
             results = await self._run_sub_steps(
@@ -236,10 +238,12 @@ class EnsureLoginAction(SubStepRunnerMixin, ActionStrategy):
 
         for result in results:
             if result.status != "passed":
+                detail = f": {result.error}" if isinstance(result, GuardFailure) else ""
                 return StepResult(
                     step=step,
                     status="failed",
-                    error=f"ensure_login: step '{result.step.description or result.step.action}' {result.status}",
+                    error=(f"ensure_login: step '{result.step.description or result.step.action}' "
+                           f"{result.status}{detail}"),
                 )
 
         if check_url:
@@ -385,7 +389,21 @@ class PaginateAction(ActionStrategy):
             )
 
 
-class ParallelAction(ActionStrategy):
+class _ParallelChildSessions(SessionSet):
+    """Use the worker's tab for web guards and borrow the other run sessions."""
+
+    def __init__(self, tab, sessions: SessionSet):
+        super().__init__()
+        self._tab = tab
+        self._sessions = sessions
+
+    async def get(self, domain: str | None):
+        if domain == "web":
+            return self._tab
+        return await self._sessions.get(domain)
+
+
+class ParallelAction(SubStepRunnerMixin, ActionStrategy):
     """
     Run multiple read-only sub-steps concurrently.
 
@@ -412,8 +430,8 @@ class ParallelAction(ActionStrategy):
         }
       }
 
-    Results: all sub-step results are collected; parallel step passes only if
-    ALL sub-steps pass. First failure is reported as the parallel step error.
+    Results: the parallel step fails if any child fails. A child skipped
+    because its guard is false does not count as a failure.
     """
     action_name   = "parallel"
     params = (
@@ -427,9 +445,10 @@ class ParallelAction(ActionStrategy):
     sub_step_keys = ("steps",)
     sub_steps_read_only = True
 
-    def __init__(self, action_factory, browser_launcher=None):
+    def __init__(self, action_factory, browser_launcher=None, conditions=None):
         self._factory = action_factory
         self._launcher = browser_launcher
+        self._conditions = conditions
 
     async def _execute(self, page, step: StepConfig, resolver,
                        context: ExecutionContext, behaviour=None) -> StepResult:
@@ -513,8 +532,15 @@ class ParallelAction(ActionStrategy):
             errors = "; ".join(r.error for r in failures if r.error)
             return StepResult(step=step, status="failed", error=errors)
 
-        logger.info(f"parallel: {len(results)}/{len(results)} sub-steps passed ({mode})")
+        skipped = sum(result.status == "skipped" for result in results)
+        logger.info("parallel: %d sub-steps, %d skipped (%s)", len(results), skipped, mode)
         return StepResult(step=step, status="passed")
+
+    async def _guard_child(self, sub_step: StepConfig, tab, context: ExecutionContext):
+        if not sub_step.has_when:
+            return None
+        sessions = _ParallelChildSessions(tab, self._sessions) if self._sessions is not None else tab
+        return await guard_result(sub_step, context, sessions, self._conditions)
 
     async def _run_tabs(self, page, sub_steps: list[StepConfig],
                         resolver, context: ExecutionContext,
@@ -525,6 +551,9 @@ class ParallelAction(ActionStrategy):
         async def run_one(sub_step: StepConfig) -> StepResult:
             tab = await browser_context.new_page()
             try:
+                blocked = await self._guard_child(sub_step, tab, context)
+                if blocked is not None:
+                    return blocked
                 action = self._factory.create(sub_step.action)
                 # The gate above allows only this domain or a session-agnostic
                 # action; the latter is handed None like everywhere else.
@@ -544,6 +573,9 @@ class ParallelAction(ActionStrategy):
         async def run_one(sub_step: StepConfig) -> StepResult:
             handle, tab = await self._launcher.create_page()
             try:
+                blocked = await self._guard_child(sub_step, tab, context)
+                if blocked is not None:
+                    return blocked
                 action = self._factory.create(sub_step.action)
                 return await action.execute(tab, sub_step, resolver, context, behaviour)
             except Exception as e:

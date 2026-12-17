@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import difflib
 
+from stepper.engine.flowcheck import Issue, condition_issues
 from stepper.engine.interfaces import StepConfig
 from stepper.engine.planner.domains import body_of, domains_in_step
 
@@ -85,18 +86,13 @@ class PlanValidator:
             if not step.description:
                 step_errors.append("missing 'description'")
 
-            if conditions is not None and step.when is not None \
-                    and not isinstance(step.when, dict):
-                step_errors.append(
-                    f"when must be an object such as {{\"context_key_exists\": \"name\"}}; "
-                    f"got {type(step.when).__name__}")
-            elif conditions is not None:
-                for bad_key in _unknown_conditions(step, conditions):
-                    saw_unknown_condition = True
-                    step_errors.append(
-                        f"unknown when-condition '{bad_key}'"
-                        + _did_you_mean(bad_key, conditions.names())
-                    )
+            if conditions is not None:
+                issues = condition_issues(step.when, conditions, "when") if step.has_when else []
+                issues.extend(_sub_step_condition_issues(
+                    step.action, step.extra, registry, conditions, "extra"))
+                for issue in issues:
+                    saw_unknown_condition |= issue.code == "unknown_condition"
+                    step_errors.append(f"{issue.path}: {issue.message}")
 
             if domains is not None:
                 for action_name, domain in domains_in_step(step, registry):
@@ -129,35 +125,24 @@ class PlanValidator:
             raise PlanValidationError(message, bad_steps=bad)
 
 
-def _unknown_conditions(step: StepConfig, conditions) -> list[str]:
-    """
-    Unrecognised `when` keys on a step and on any sub-steps it carries.
-
-    for_each_item, parallel and paginate hold their sub-steps as raw dicts in
-    extra, so those `when` clauses never reach this validator as StepConfigs.
-    They are checked here rather than left to fail at runtime, where the old
-    fail-open behaviour is still the last resort.
-    """
-    found: list[str] = []
-    if step.when:
-        found.extend(conditions.unknown_keys(step.when))
-    found.extend(_unknown_conditions_in(step.extra, conditions))
-    return found
-
-
-def _unknown_conditions_in(node, conditions) -> list[str]:
-    """Walk raw sub-step dicts looking for `when` clauses."""
-    found: list[str] = []
-    if isinstance(node, dict):
-        for key, value in node.items():
-            if key == "when":
-                found.extend(conditions.unknown_keys(value))
-            else:
-                found.extend(_unknown_conditions_in(value, conditions))
-    elif isinstance(node, list):
-        for item in node:
-            found.extend(_unknown_conditions_in(item, conditions))
-    return found
+def _sub_step_condition_issues(action_name, extra, registry, conditions, path: str) -> list[Issue]:
+    """Check guards on raw children in the action's declared dispatch fields."""
+    issues: list[Issue] = []
+    if not isinstance(extra, dict):
+        return issues
+    for key in _dispatch_keys(action_name, registry):
+        body = extra.get(key)
+        if not isinstance(body, list):
+            continue
+        for i, raw in enumerate(body):
+            if not isinstance(raw, dict):
+                continue
+            where = f"{path}.{key}[{i}]"
+            if "when" in raw:
+                issues.extend(condition_issues(raw["when"], conditions, f"{where}.when"))
+            issues.extend(_sub_step_condition_issues(
+                raw.get("action"), body_of(raw), registry, conditions, f"{where}.extra"))
+    return issues
 
 
 def _dispatch_keys(action_name, registry) -> tuple[str, ...]:

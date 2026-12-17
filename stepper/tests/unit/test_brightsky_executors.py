@@ -397,14 +397,23 @@ async def test_pipeline_runs_a_strict_heal_without_the_cache(pipeline, headless)
     assert steps[0].outcome == "passed"
 
 
-async def test_pipeline_writes_the_mapped_steps_as_a_web_workflow(pipeline):
+@pytest.mark.parametrize("when", [None, {"context_key_exists": "ready"}])
+async def test_pipeline_writes_the_mapped_steps_as_a_web_workflow(pipeline, when):
+    from stepper.engine.utils import dict_to_step_config
+
     workflow = mapped()
+    workflow.steps[0].when = when
 
     await PipelineExecutor().execute(workflow, headless=True)
 
     assert pipeline.workflow["domain"] == "web"
     assert isinstance(pipeline.workflow["name"], str) and pipeline.workflow["name"]
-    assert pipeline.workflow["steps"] == [asdict(s) for s in workflow.steps]
+    expected = asdict(workflow.steps[0])
+    assert expected.pop("_explicit_when_null") is False
+    if when is None:
+        assert expected.pop("when") is None
+    assert pipeline.workflow["steps"] == [expected]
+    assert [dict_to_step_config(raw) for raw in pipeline.workflow["steps"]] == workflow.steps
 
 
 async def test_pipeline_closes_the_sessions_when_the_run_raises(pipeline):

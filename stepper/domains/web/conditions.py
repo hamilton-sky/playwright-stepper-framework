@@ -17,8 +17,9 @@ from __future__ import annotations
 import logging
 
 from stepper.engine.interfaces import ExecutionContext
-from stepper.engine.runner.when_eval import ConditionRegistry, core_conditions
-from poms.shared.diagnostics import log_swallowed
+from stepper.engine.runner.when_eval import (
+    ConditionRegistry, check_condition_text, core_conditions,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,21 +33,9 @@ async def url_contains(session, fragment, context: ExecutionContext) -> bool:
 
 
 async def element_exists(session, selector, context: ExecutionContext) -> bool:
-    """
-    True when at least one element matches the CSS selector: "input[name='username']".
-
-    Fails CLOSED: a selector that raises skips the step. That makes a code
-    defect here look exactly like a condition that was legitimately false,
-    which is a known sharp edge — but skipping a step whose precondition could
-    not be established is the safer of the two wrong answers, and it is the
-    behaviour workflows have been written against.
-    """
-    try:
-        count  = await session.locator(selector).count()
-        result = count > 0
-    except Exception as exc:
-        log_swallowed(f"when.element_exists[{selector!r}]", exc, logger)
-        result = False
+    """True when at least one element matches the CSS selector: "input[name='username']"."""
+    count = await session.locator(selector).count()
+    result = count > 0
     logger.debug(f"when.element_exists({selector!r}) → {result}")
     return result
 
@@ -55,6 +44,6 @@ def web_conditions() -> ConditionRegistry:
     """Core plus the two that need a page — in the ladder's original order."""
     return (
         core_conditions()
-        .register("url_contains", url_contains, domain="web")
-        .register("element_exists", element_exists, domain="web")
+        .register("url_contains", url_contains, domain="web", check=check_condition_text)
+        .register("element_exists", element_exists, domain="web", check=check_condition_text)
     )

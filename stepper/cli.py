@@ -28,10 +28,14 @@ import json
 import logging
 import os
 import sys
+import traceback
+from contextlib import contextmanager
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from stepper.bootstrap import discovery
+from stepper.engine.reporter.redact import RedactingFormatter, form_scope, redact_text
 
 logger = logging.getLogger(__name__)
 
@@ -1280,6 +1284,36 @@ def normalize_argv(argv: list[str]) -> tuple[list[str], str | None]:
 
 # ── Entry point ───────────────────────────────────────────────────────────────
 
+_console_handlers_lock = Lock()
+_console_handlers: dict[logging.Handler, tuple[logging.Formatter | None, int]] = {}
+
+
+@contextmanager
+def _redact_console_logs():
+    # Each invocation has its own value scope, but root handlers are shared.
+    with _console_handlers_lock:
+        handlers = [
+            handler for handler in logging.getLogger().handlers
+            if isinstance(handler, logging.StreamHandler)
+        ]
+        for handler in handlers:
+            formatter, count = _console_handlers.get(handler, (handler.formatter, 0))
+            if count == 0:
+                handler.setFormatter(RedactingFormatter(formatter))
+            _console_handlers[handler] = (formatter, count + 1)
+    try:
+        yield
+    finally:
+        with _console_handlers_lock:
+            for handler in handlers:
+                formatter, count = _console_handlers[handler]
+                if count == 1:
+                    handler.setFormatter(formatter)
+                    del _console_handlers[handler]
+                else:
+                    _console_handlers[handler] = (formatter, count - 1)
+
+
 def run_cli(pipeline, argv: list[str] | None = None) -> int:
     """
     Parse argv and dispatch. `pipeline` is the main module holding the run API.
@@ -1318,11 +1352,17 @@ def run_cli(pipeline, argv: list[str] | None = None) -> int:
     if getattr(args, "needs_project", False) and not _ensure_project(project):
         return 1
 
-    try:
-        return args.func(args, pipeline)
-    except (CommandError, DomainNotReadyError, project.NoProject) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
-    except KeyboardInterrupt:
-        print("\ninterrupted", file=sys.stderr)
-        return 130
+    with form_scope(set()), _redact_console_logs():
+        try:
+            return args.func(args, pipeline)
+        except (CommandError, DomainNotReadyError, project.NoProject) as exc:
+            print(redact_text(f"error: {exc}"), file=sys.stderr)
+            return 1
+        except KeyboardInterrupt:
+            print("\ninterrupted", file=sys.stderr)
+            return 130
+        except Exception:
+            if args.func is not cmd_run:
+                raise
+            print(redact_text(traceback.format_exc()), end="", file=sys.stderr)
+            return 1

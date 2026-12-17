@@ -15,6 +15,8 @@ or poms/saucedemo/config/config.yaml.
 from __future__ import annotations
 import logging
 
+from stepper.engine.reporter.redact import register_form_value
+
 from stepper.engine.browser.human_behaviour import HumanBehaviour
 from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
@@ -60,6 +62,10 @@ class SDLoginPage(PageModule):
                 from poms.saucedemo.pages.login_page import LoginPage
 
                 settings   = load_settings()
+                username = step.extra.get("username") or settings.username
+                password = step.extra.get("password") or settings.password
+                register_form_value(password)
+
                 driver     = self._driver(page)
                 login_page = self._build_pom(LoginPage, driver, settings.base_url,
                                              page=page, resolver=resolver,
@@ -68,9 +74,6 @@ class SDLoginPage(PageModule):
                 if await login_page.is_logged_in():
                     logger.info("sd_login ✓ — already authenticated")
                     return StepResult(step=step, status="passed")
-
-                username = step.extra.get("username") or settings.username
-                password = step.extra.get("password") or settings.password
 
                 if not username or not password:
                     return StepResult(

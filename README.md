@@ -553,37 +553,12 @@ python stepper/main.py run ol_regression_roundtrip \
 
 ## Building a flow from blocks
 
-Every action is a **block** with typed **params**, declared on the class and
-generated into everything that describes it — the catalog, a JSON Schema, the
-planner's prompt and the book. An agent builds a flow by calling tools, not by
-writing JSON from memory:
-
-| Tool | Does |
-|---|---|
-| `book(chapter)` | Reads the manual. `start-here` gives the five rules; a block, domain or site name gives its chapter |
-| `find_blocks(query, domain)` | Which blocks fit — by words, domain or component |
-| `make_step(action, description, extra)` | One well-formed step with its `domain` filled in, and its issues |
-| `validate_flow(flow)` | Every problem, each with a `path`, a `code`, a `fix` and `did_you_mean` |
-| `save_flow(flow, name)` | Validates, writes into the right `workflows/` folder, refuses to overwrite |
-| `list_flows(site, domain)` | Every saved flow: valid, ready on this machine (and what is missing), last run |
-| `read_flow(name)` | One flow's JSON, its issues and its recent runs — to change an existing flow |
-| `run_flow(name, variables, env=…)` | Runs a saved flow in its own process and answers with the run's report |
-| `list_runs(flow, status)` | Past runs, newest first, from `reports/` |
-| `read_run(run_id)` | One run: failures first, every step, screenshot paths, the end of `run.log` |
-| `view_screenshot(run_id, name)` | MCP only: the screenshot itself, as an image |
-
-With the last six an agent closes the loop without a person: build, run, read
-why it failed, look at the page, fix, run again.
-
-They live in `stepper/agent_api.py`; `stepper mcp` serves them over MCP
-(`pip install -e '.[mcp]'`), and the CLI reaches the same functions:
+Open the shipped [Stepper Agent Guide](stepper/book/chapters/start-here.md)
+to discover registered blocks, choose tools for your agent's host, and build
+and run your first flow.
 
 ```bash
-python stepper/main.py book start-here
-python stepper/main.py blocks add to cart
-python stepper/main.py book sd_checkout
-echo '{"steps":[{"action":"sd_checkout","description":"pay","extra":{"zip_cod":"1"}}]}' \
-  | python stepper/main.py validate --json -
+stepper book start-here
 ```
 
 `validate` checks what each block declares, not just its name:
@@ -1104,15 +1079,25 @@ drift.
 ## Testing
 
 ```bash
-# Unit — no browser, no network, no credentials. ~2,470 tests, under a minute.
+# Unit — no browser, no network, no credentials.
 pytest stepper/tests/unit/
 
-# Stepper integration — real browser
-pytest stepper/tests/ --ignore=stepper/tests/unit
+# Offline browser integration
+pytest stepper/tests/test_layout_in_browser.py
+
+# Live OpenLibrary tests clear and refill a reading list. Use a disposable account only.
+STEPPER_DISPOSABLE_OPENLIBRARY=1 pytest stepper/tests/test_workflow.py
 
 # Plain-POM example — real browser + OpenLibrary credentials
 cd examples/plain_pom && pytest tests/
 ```
+
+The offline browser tests use Playwright's installed Chromium or
+`BROWSER_EXECUTABLE_PATH`. In GitHub Actions, configure the OpenLibrary secrets
+only for a disposable test account. Set the repository variable
+`STEPPER_DISPOSABLE_OPENLIBRARY` to `1` to confirm the account can be cleared.
+When credentials are present without this confirmation, the shelf test fails
+before making changes.
 
 The unit suite is browser-free as a *contract*, not a convenience. Two tests run in
 subprocesses and assert that a non-browser workflow never puts Playwright into
@@ -1169,7 +1154,8 @@ Patterns used and where: [.claude/rules/design-patterns.md](.claude/rules/design
 | The local web UI: install, start, security, launcher | [docs/ui.md](docs/ui.md) |
 | Architecture diagrams and data flow | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Engine responsibility map | [stepper/engine/ARCHITECTURE.md](stepper/engine/ARCHITECTURE.md) |
-| Working in this repo (for Claude Code) | [CLAUDE.md](CLAUDE.md) |
+| Building and running flows with agent tools | [Stepper Agent Guide](stepper/book/chapters/start-here.md) |
+| Working in this repository | [AGENTS.md](AGENTS.md) |
 | POM layer rules | [.claude/rules/pom-layer.md](.claude/rules/pom-layer.md) |
 | Glue layer rules | [.claude/rules/glue-layer.md](.claude/rules/glue-layer.md) |
 | Three-layer contract | [.claude/rules/three-layer-contract.md](.claude/rules/three-layer-contract.md) |

@@ -10,8 +10,140 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
+      - name: Verify CI for the release commit
+        id: verify_release_ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          timeout --kill-after=2s 35s python3 -I - <<'PYTHON'
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+
+          def positive_int(value):
+              return type(value) is int and value > 0
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["GITHUB_SHA"]
+          workflow_path = ".github/workflows/ci.yml"
+
+          def api(resource, *options):
+              return json.loads(subprocess.check_output(
+                  ["gh", "api", *options, f"repos/{repository}/actions/{resource}"],
+                  timeout=8,
+              ))
+
+          def listing(resource, key):
+              separator = "&" if "?" in resource else "?"
+              pages = api(f"{resource}{separator}per_page=100", "--paginate", "--slurp")
+              require(isinstance(pages, list) and pages, f"No pages for {resource}")
+              total = pages[0]["total_count"]
+              rows = []
+              for page in pages:
+                  require(type(total) is int and type(page["total_count"]) is int
+                          and page["total_count"] == total and isinstance(page[key], list),
+                          f"Inconsistent pages for {resource}")
+                  rows.extend(page[key])
+              require(len(rows) == total, f"Incomplete listing for {resource}")
+              return rows
+
+          def eligible(run, workflow_id, repository_id):
+              require(run["workflow_id"] == workflow_id and positive_int(run["workflow_id"]),
+                      "Run belongs to a different workflow")
+              require(all(positive_int(run[key]) for key in ("id", "run_number", "run_attempt")),
+                      "Invalid run identity")
+              return (
+                  run["event"] == "push" and run["head_branch"] == "main" and run["head_sha"] == sha
+                  and all(
+                      run[key]["full_name"] == repository
+                      and positive_int(run[key]["id"]) and run[key]["id"] == repository_id
+                      for key in ("repository", "head_repository")
+                  )
+              )
+
+          def verify():
+              require(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository)
+                      and re.fullmatch(r"[0-9a-f]{40}", sha), "Invalid release identity")
+              event_repository = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["repository"]
+              repository_id = event_repository["id"]
+              require(positive_int(repository_id) and event_repository["full_name"] == repository,
+                      "Release repository identity disagrees")
+              workflow = api("workflows/ci.yml")
+              workflow_id = workflow["id"]
+              require(positive_int(workflow_id) and workflow["name"] == "CI"
+                      and workflow["path"] == workflow_path, "Unexpected CI workflow")
+
+              def select():
+                  runs = listing(
+                      f"workflows/{workflow_id}/runs?head_sha={sha}&branch=main&event=push",
+                      "workflow_runs",
+                  )
+                  candidates = [run for run in runs if eligible(run, workflow_id, repository_id)]
+                  require(candidates, "No CI run qualifies for the release")
+                  require(len({run["id"] for run in runs}) == len(runs)
+                          and len({run["run_number"] for run in candidates}) == len(candidates),
+                          "Ambiguous CI run identity")
+                  selected = max(candidates, key=lambda run: run["run_number"])
+                  run_path = f'runs/{selected["id"]}'
+                  attempt = selected["run_attempt"]
+                  attempt_path = f"{run_path}/attempts/{attempt}"
+                  for run in (selected, api(run_path), api(attempt_path)):
+                      require(eligible(run, workflow_id, repository_id)
+                              and all(run[key] == selected[key] for key in ("id", "run_number", "run_attempt")),
+                              "Selected CI run or attempt disagrees")
+                      require(run["status"] == "completed" and run["conclusion"] == "success",
+                              "Latest CI attempt did not complete successfully")
+                  return selected["id"], selected["run_number"], attempt
+
+              selection = select()
+              run_id, _, attempt = selection
+              attempt_path = f"runs/{run_id}/attempts/{attempt}"
+              required = {"Unit Tests", "Integration Tests", "Clean Install"}
+              receipts = set()
+              job_ids = set()
+              for job in listing(f"{attempt_path}/jobs", "jobs"):
+                  job_id = job["id"]
+                  require(positive_int(job_id) and job_id not in job_ids
+                          and positive_int(job["run_id"]) and job["run_id"] == run_id
+                          and job["head_sha"] == sha, "Job identity disagrees")
+                  job_ids.add(job_id)
+                  if "run_attempt" in job:
+                      require(positive_int(job["run_attempt"]) and job["run_attempt"] == attempt,
+                              "Job belongs to a different attempt")
+                  name = job["name"]
+                  if name in required:
+                      require(name not in receipts and job["status"] == "completed"
+                              and job["conclusion"] == "success", f"Invalid CI receipt for {name}")
+                      receipts.add(name)
+              require(receipts == required, f"Missing CI receipts: {sorted(required - receipts)}")
+              require(select() == selection, "CI run or attempt changed during verification")
+
+          try:
+              verify()
+          except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as error:
+              raise SystemExit(f"Release CI verification failed: {error}") from None
+          PYTHON
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify the checked-out release commit
+        id: verify_release_checkout
+        run: |
+          head=$(git rev-parse HEAD)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "Checkout HEAD does not match the release commit" >&2
+            exit 1
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

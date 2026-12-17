@@ -23,10 +23,14 @@ from stepper.engine.interfaces import (
     StepConfig, StepResult, StepObserver,
     ActionFactory, ReporterStrategy, ExecutionContext
 )
-from stepper.engine.runner.interpolation import (context_lookup, has_reference,
+from stepper.engine.runner.interpolation import (context_lookup, has_reference, is_item_binding,
                                                  resolve, unresolved_message)
-from stepper.engine.runner.when_eval import ConditionRegistry, core_conditions
+from stepper.engine.runner.when_eval import ConditionRegistry, core_conditions, guard_result
 from stepper.engine.runner.hooks import StepHook
+from stepper.engine.reporter.redact import (
+    form_context_scope, redact_output, redact_text, register_form_fields,
+)
+from stepper.engine.reporter.run_report_reporter import step_snapshot
 from stepper.engine.resolvers.null_resolver import NullResolver
 from stepper.engine.session import SessionSet
 from stepper.engine.browser.human_behaviour import HumanBehaviour
@@ -244,6 +248,11 @@ class StepRunner:
     async def run(self, steps: list[StepConfig],
                   context: ExecutionContext | None = None) -> tuple[list[StepResult], ExecutionContext]:
         ctx = context if context is not None else ExecutionContext()
+        with form_context_scope([step_snapshot(step) for step in steps], ctx):
+            return await self._run_steps(steps, ctx)
+
+    async def _run_steps(self, steps: list[StepConfig], ctx: ExecutionContext
+                         ) -> tuple[list[StepResult], ExecutionContext]:
         results = []
         heal_suggestions: list[dict] = []
 
@@ -261,6 +270,7 @@ class StepRunner:
             # would pass "{{item}}" into an action as an argument, and the
             # failure that follows names neither the step nor the reference.
             step, missing = _resolve_context_vars(step, ctx)
+            register_form_fields(step_snapshot(step))
             if missing:
                 error  = _unresolved_error(missing, ctx)
                 result = StepResult(step=step, status="failed", error=error)
@@ -276,40 +286,12 @@ class StepRunner:
 
             self._notify_start(idx, step)
 
-            # Evaluate `when` condition — skip if false.
-            #
-            # A condition that raises fails the step; it does not run it. This
-            # used to fail open ("when-eval error — step will run"), so a guard
-            # that broke ran exactly the step it was written to hold back —
-            # the outcome when_eval.py already refuses for an unknown key.
-            # Failing is also what makes the error visible: it reaches the exit
-            # code, and continue_on_failure still applies.
-            when_error = ""
-            if step.when:
-                try:
-                    should_run = await self._conditions.evaluate(
-                        step.when, ctx, self._sessions
-                    )
-                except Exception as e:
-                    when_error = (f"when={step.when} could not be evaluated, so the "
-                                  f"step was not run: {type(e).__name__}: {e}")
-                    should_run = False
-                if not should_run and not when_error:
-                    result = StepResult(
-                        step=step, status="skipped",
-                        skip_reason=f"when={step.when} evaluated to false"
-                    )
-                    self._reporter.record_step(result)
-                    self._notify_done(idx, result)
-                    results.append(result)
-                    continue
-
-            if when_error:
-                logger.error(f"Step {idx+1} {when_error}")
-                result = StepResult(step=step, status="failed", error=when_error)
-            else:
+            result = await guard_result(step, ctx, self._sessions, self._conditions)
+            if result is None:
                 result, step_suggestions, ctx = await self._run_step(idx, step, steps, ctx)
                 heal_suggestions.extend(step_suggestions)
+            elif result.status == "failed":
+                logger.error("Step %d %s", idx + 1, result.error)
 
             self._reporter.record_step(result)
             self._notify_done(idx, result)
@@ -331,7 +313,7 @@ class StepRunner:
             suggestions_path = self._screenshots_dir.parent / "heal_suggestions.json"
             try:
                 suggestions_path.write_text(
-                    _json.dumps(heal_suggestions, indent=2, ensure_ascii=False),
+                    _json.dumps(redact_output(heal_suggestions), indent=2, ensure_ascii=False),
                     encoding="utf-8",
                 )
                 logger.info(f"[StepRunner] heal suggestions → {suggestions_path}")
@@ -687,8 +669,8 @@ class StepRunner:
         for obs in self._observers:
             try:
                 getattr(obs, method)(*args)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Observer callback %s failed (%s)", method, type(exc).__name__)
 
     def _notify_start(self, idx: int, step: StepConfig):
         self._notify("on_step_start", idx, step)
@@ -697,7 +679,7 @@ class StepRunner:
         self._notify("on_step_done", idx, result)
 
     def _notify_log(self, msg: str, level: str = "info"):
-        self._notify("on_log", msg, level)
+        self._notify("on_log", redact_text(msg), level)
 
 
 # ── Runtime context variable resolution ──────────────────────────────────────
@@ -737,11 +719,26 @@ def _resolve_context_vars(
         value = getattr(step, field, None)
         if not has_reference(value):
             continue
-        resolved, absent = resolve(value, lookup)
+        if field == "extra" and step.action == "for_each_item" and "steps" in value:
+            # Child item names belong to the loop, even if the parent stored "index".
+            def child_lookup(name):
+                if is_item_binding(name):
+                    return True, "{{" + name + "}}"
+                return lookup(name)
+
+            outer = value.copy()
+            children = outer.pop("steps")
+            resolved, absent = resolve(outer, lookup)
+            resolved["steps"], child_missing = resolve(children, child_lookup)
+            absent.extend(child_missing)
+        else:
+            resolved, absent = resolve(value, lookup)
         missing.extend(absent)
         if resolved != value:
             changed[field] = resolved
 
+    if "when" in changed and changed["when"] is None:
+        changed["_explicit_when_null"] = True
     if not changed:
         return step, list(dict.fromkeys(missing))
     return dataclasses.replace(step, **changed), list(dict.fromkeys(missing))

@@ -32,6 +32,7 @@ def dict_to_step_config(d: dict) -> StepConfig:
         }
         extra_data = {k: v for k, v in d.items() if k not in _top_level}
 
+    when = d.get("when")
     return StepConfig(
         action=d.get("action", ""),
         description=d.get("description", ""),
@@ -40,7 +41,8 @@ def dict_to_step_config(d: dict) -> StepConfig:
         input_value=d.get("input_value") or d.get("value", ""),
         wait_for=d.get("wait_for", ""),
         extra=extra_data,
-        when=d.get("when") or None,
+        when=when,
+        _explicit_when_null=when is None and "when" in d,
         retry=int(d.get("retry", 0)),
         retry_delay_ms=int(d.get("retry_delay_ms", 1000)),
         continue_on_failure=bool(d.get("continue_on_failure", False)),
