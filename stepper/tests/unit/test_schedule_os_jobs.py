@@ -60,6 +60,7 @@ def env(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))   # Path.home() on Windows
     monkeypatch.setenv("FAKE_DIR", str(fake))
     monkeypatch.setenv("PATH", str(bindir) + os.pathsep + os.environ["PATH"])
     folder, _ = project.init_project(tmp_path / "proj")
@@ -134,7 +135,7 @@ def test_cron_daily_weekly_every(env, monkeypatch):
     assert daily.startswith("0 9 * * * cd ")
     assert f"STEPPER_HOME='{env.project}'" in daily
     assert f"cd '{env.project}' && " in daily
-    assert f">> '{env.project}/schedules/0badc0de.log' 2>&1" in daily
+    assert f">> '{env.project / 'schedules' / '0badc0de.log'}' 2>&1" in daily
     assert "-m stepper schedule fire 0badc0de >> " in daily
     assert daily.endswith(" 2>&1 # stepper-schedule:0badc0de")
     assert _cron_line(env, _entry(kind="weekly", days=["mon", "sat", "sun"])).startswith("0 9 * * 0,1,6 ")
