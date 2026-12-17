@@ -21,6 +21,9 @@ All notable changes to Stepper are listed here, newest first. The format follows
 - `paginate` with `next_url_pattern` could not run from a workflow: the runner treated
   its `{{page_num}}` as an unresolved context reference and failed the step before it
   started. Other `{{name}}` references in the step still resolve from the context.
+- `stepper run` on a workflow that fails validation (a malformed `when:`, an unknown action)
+  printed a Python traceback. It now prints one `error:` line naming each bad step, and
+  still exits 1 with nothing run.
 - Static analysis: `--allure-serve` no longer crashes with `FileNotFoundError` when
   `allure` is missing, the mac domain calls `osascript` and `screencapture` by absolute
   path, and two swallowed exceptions are logged. `pyrepnix check` reports no new
