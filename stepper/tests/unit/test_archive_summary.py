@@ -370,6 +370,11 @@ def test_nested_row_fails_encoding_after_parse(archive, caplog):
         finally:
             sys.setrecursionlimit(limit)
     else:
+        if sys.version_info >= (3, 13):
+            # 3.13's C encoder handles indent= and is bounded by the C recursion
+            # limit, which is deeper than the parser's Python one: every row
+            # that parses also encodes, so the case cannot arise here.
+            pytest.skip("json encodes deeper than it parses on Python 3.13+")
         pytest.fail("No parseable archive row exceeded aggregate encoding depth")
 
     _assert_kept(archive)
