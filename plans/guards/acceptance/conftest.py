@@ -61,7 +61,7 @@ def run_flow(tmp_path):
             **os.environ,
             "STEPPER_HOME": str(tmp_path),
             "STEPPER_DB_PATH": str(tmp_path / "case.sqlite"),
-            "BROWSER_EXECUTABLE_PATH": "/usr/bin/chromium",
+            "BROWSER_EXECUTABLE_PATH": os.environ.get("BROWSER_EXECUTABLE_PATH", "/usr/bin/chromium"),
         }
         try:
             return subprocess.run(

@@ -45,6 +45,49 @@ jobs:
           name: junit-unit
           path: reports/junit-unit.xml
 
+  # ── Windows: the unit suite on a real Windows filesystem ──────────────────
+  # The archive and report code has Windows paths of its own (reparse points,
+  # ACLs, sharing violations, no O_NOFOLLOW/dir_fd). A simulation on Linux does
+  # not prove them, so the suite runs here too; the tests marked windows_only
+  # (test_archive_summary.py) only run on this job. The release verifier in
+  # publish.yml requires this job's receipt by name.
+  windows:
+    name: Windows
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\pip\Cache
+          key: pip-windows-${{ hashFiles('requirements.txt') }}
+          restore-keys: pip-windows-
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install the package
+        run: pip install -e .
+
+      - name: Run unit tests
+        env:
+          PYTHONUTF8: "1"
+        run: pytest stepper/tests/unit/ -v -rs --junitxml=reports/junit-windows.xml
+
+      - name: Upload Windows test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-windows
+          path: reports/junit-windows.xml
+
   # ── Integration tests (real browser, headless) ────────────────────────────
   integration-tests:
     name: Integration Tests

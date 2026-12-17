@@ -56,7 +56,7 @@ class DeterministicJitter(TimingStrategy):
             return float(base_ms)
         lo = base_ms * (1 - self._factor)
         hi = base_ms * (1 + self._factor)
-        return random.uniform(lo, hi)
+        return random.uniform(lo, hi)  # nosec B311 - timing jitter, not a secret
 
 
 # ── Configuration ──────────────────────────────────────────────────────────────

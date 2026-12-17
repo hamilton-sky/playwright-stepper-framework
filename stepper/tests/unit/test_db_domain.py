@@ -25,7 +25,7 @@ workflow reported every step passed while the database held `{{item}}`.
 from __future__ import annotations
 
 import sqlite3
-import subprocess
+import subprocess  # nosec B404 - the test starts child processes with argv lists
 import sys
 from pathlib import Path
 
@@ -129,7 +129,7 @@ async def test_closing_twice_is_harmless(db_path):
 
 def test_the_session_never_imports_playwright():
     """The same claim test_noop_domain makes, for a domain that opens something."""
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
         [sys.executable, "-c",
          "import sys; from stepper.domains.db.register import DB_DOMAIN; "
          "print(any(m == 'playwright' or m.startswith('playwright.') for m in sys.modules))"],
@@ -333,7 +333,7 @@ def test_the_db_workflow_runs_without_a_browser(tmp_path):
     import os
 
     env = {**os.environ, "STEPPER_DB_PATH": str(tmp_path / "smoke.db")}
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
         [sys.executable, "stepper/main.py", "run", str(_WORKFLOW)],
         capture_output=True, text=True, cwd=_REPO_ROOT, env=env,
     )

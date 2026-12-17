@@ -73,7 +73,7 @@ def _module_helpers(modname: str) -> dict[str, tuple[set[str], set[str]]]:
             for alias in node.names:
                 try:
                     helpers = _module_helpers(node.module)
-                except Exception:
+                except Exception:  # nosec B112 - a module that cannot be imported has no helpers to inspect
                     continue
                 if alias.name in helpers:
                     out[alias.asname or alias.name] = helpers[alias.name]

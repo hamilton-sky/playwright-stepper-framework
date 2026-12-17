@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 from stepper.engine.transport import LOOPBACK_HOSTS
 
 API_URL_VAR = "BRIGHTSKY_API_URL"
-TOKEN_VAR = "BRIGHTSKY_BRIDGE_TOKEN"
+TOKEN_VAR = "BRIGHTSKY_BRIDGE_TOKEN"  # nosec B105 - the name of an environment variable, not its value
 
 # Plain http may go only to LOOPBACK_HOSTS (shared with the transport, which
 # sends those direct). urlsplit lowercases the host and drops the brackets

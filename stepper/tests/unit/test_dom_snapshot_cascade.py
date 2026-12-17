@@ -405,7 +405,7 @@ def _login_form():
 
 async def test_the_measured_login_form_heals_with_no_ai_call(fixed_scores):
     """The numbers from the fixture: a 0.79 leading by 0.45 is not ambiguous."""
-    fixed_scores({"Username": 0.79, "Login": 0.34, "Password": 0.25})
+    fixed_scores({"Username": 0.79, "Login": 0.34, "Password": 0.25})  # nosec B105 - a similarity score keyed by a field label
 
     payload = await DOMSnapshotCascade.capture(
         _page(_login_form()),
@@ -423,7 +423,7 @@ async def test_a_fill_never_heals_onto_a_button(fixed_scores):
     elements that take text are candidates for a fill, so the answer stays with
     the AI rather than becoming a confident wrong one.
     """
-    fixed_scores({"Login": 0.80, "Username": 0.40, "Password": 0.38})
+    fixed_scores({"Login": 0.80, "Username": 0.40, "Password": 0.38})  # nosec B105 - a similarity score keyed by a field label
 
     payload = await DOMSnapshotCascade.capture(
         _page(_login_form(), walk={"tag": "body"}),
@@ -435,7 +435,7 @@ async def test_a_fill_never_heals_onto_a_button(fixed_scores):
 
 async def test_a_click_ignores_text_fields_and_heals_to_the_lone_button(fixed_scores):
     """Text inputs are not clickable targets; the submit input is the one candidate."""
-    fixed_scores({"Login": 0.73, "Username": 0.30, "Password": 0.42})
+    fixed_scores({"Login": 0.73, "Username": 0.30, "Password": 0.42})  # nosec B105 - a similarity score keyed by a field label
 
     payload = await DOMSnapshotCascade.capture(
         _page(_login_form()),
@@ -464,7 +464,7 @@ async def test_the_lead_must_reach_the_margin(fixed_scores, lead, expected):
 
 async def test_a_clear_lead_still_needs_the_floor(fixed_scores):
     """0.45 over 0.10 leads by plenty, and is still a weak match for anything."""
-    fixed_scores({"Username": 0.45, "Password": 0.10})
+    fixed_scores({"Username": 0.45, "Password": 0.10})  # nosec B105 - a similarity score keyed by a field label
 
     payload = await DOMSnapshotCascade.capture(
         _page(_login_form()[:2], walk={"tag": "body"}),
@@ -496,7 +496,7 @@ async def test_a_lone_candidate_has_to_clear_a_higher_bar(fixed_scores, score, e
 
 async def test_the_cross_encoder_can_veto_the_winner(fixed_scores, monkeypatch):
     """If the re-ranker prefers a different suitable element, the AI decides."""
-    fixed_scores({"Username": 0.79, "Password": 0.30})
+    fixed_scores({"Username": 0.79, "Password": 0.30})  # nosec B105 - a similarity score keyed by a field label
     monkeypatch.setattr(
         ds._CrossEncoderReranker, "instance",
         classmethod(lambda cls: SimpleNamespace(rerank=lambda q, top: list(reversed(top)))),
@@ -512,7 +512,7 @@ async def test_the_cross_encoder_can_veto_the_winner(fixed_scores, monkeypatch):
 
 async def test_the_cross_encoder_runs_once_per_heal(fixed_scores, monkeypatch):
     """The veto reuses capture()'s re-rank; the model is not run a second time."""
-    fixed_scores({"Username": 0.79, "Password": 0.30})
+    fixed_scores({"Username": 0.79, "Password": 0.30})  # nosec B105 - a similarity score keyed by a field label
     calls = []
 
     def rerank(q, top):
@@ -534,7 +534,7 @@ async def test_the_cross_encoder_runs_once_per_heal(fixed_scores, monkeypatch):
 
 
 async def test_an_action_the_rule_does_not_model_is_unaffected(fixed_scores):
-    fixed_scores({"Username": 0.79, "Password": 0.20})
+    fixed_scores({"Username": 0.79, "Password": 0.20})  # nosec B105 - a similarity score keyed by a field label
 
     payload = await DOMSnapshotCascade.capture(
         _page(_login_form()[:2], scoped_html="<form></form>"),
@@ -690,7 +690,7 @@ async def test_the_veto_reaches_a_winner_below_the_pagewide_top_n(fixed_scores, 
     """
     links = [_element(tag="A", role="a", text=f"Docs {i}", href=True) for i in range(_TOP_N)]
     fixed_scores({**{f"Docs {i}": 0.80 for i in range(_TOP_N)},
-                  "Username": 0.75, "Password": 0.20})
+                  "Username": 0.75, "Password": 0.20})  # nosec B105 - a similarity score keyed by a field label
     monkeypatch.setattr(
         ds._CrossEncoderReranker, "instance",
         classmethod(lambda cls: SimpleNamespace(rerank=lambda q, top: list(reversed(top)))),
@@ -821,7 +821,7 @@ async def test_without_a_pinned_selector_the_cfg_is_left_alone():
 
 async def test_a_click_meant_for_a_text_input_does_not_heal_to_the_submit_button(fixed_scores):
     """The intended input scores 0.80; the submit button 0.65 must not be promoted."""
-    fixed_scores({"Username": 0.80, "Login": 0.65, "Password": 0.20})
+    fixed_scores({"Username": 0.80, "Login": 0.65, "Password": 0.20})  # nosec B105 - a similarity score keyed by a field label
 
     payload = await DOMSnapshotCascade.capture(
         _page(_login_form(), scoped_html="<form></form>"),
@@ -848,7 +848,7 @@ async def test_a_hover_meant_for_a_disabled_trigger_does_not_heal_to_its_neighbo
 async def test_the_lead_is_over_the_next_candidate_of_any_kind(fixed_scores):
     """A fill whose best field leads the other field by plenty but an unrelated
     button by little is not a clear choice."""
-    fixed_scores({"Username": 0.75, "Login": 0.60, "Password": 0.20})
+    fixed_scores({"Username": 0.75, "Login": 0.60, "Password": 0.20})  # nosec B105 - a similarity score keyed by a field label
 
     payload = await DOMSnapshotCascade.capture(
         _page(_login_form(), scoped_html="<form></form>"),
@@ -934,7 +934,7 @@ async def test_skip_direct_turns_a_lone_high_scorer_into_candidates(fixed_scores
 
 
 async def test_skip_direct_turns_a_clear_winner_into_candidates(fixed_scores):
-    fixed_scores({"Login": 0.73, "Username": 0.30, "Password": 0.42})
+    fixed_scores({"Login": 0.73, "Username": 0.30, "Password": 0.42})  # nosec B105 - a similarity score keyed by a field label
     step = _step(action="click", description="Click the Login button to submit credentials")
 
     default = await DOMSnapshotCascade.capture(_page(_login_form()), step)

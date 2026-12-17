@@ -159,7 +159,7 @@ def test_run_flow_runs_and_answers_with_the_report():
 
 @pytest.mark.parametrize("kwargs, words", [
     ({"name": "nope_nope"}, "no workflow"),
-    ({"name": "noop_smoke", "env": {"PATH": "/tmp"}}, "may not set"),
+    ({"name": "noop_smoke", "env": {"PATH": "/tmp"}}, "may not set"),  # nosec B108 - a path string the test never creates
     ({"name": "noop_smoke", "env": {"LD_PRELOAD": "x"}}, "may not set"),
     ({"name": "noop_smoke", "variables": ["x"]}, "object"),
     ({"name": "noop_smoke", "heal": 9}, "heal"),
@@ -206,8 +206,13 @@ def test_screenshots_go_into_the_report_folder():
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         rep = Reporter(tmp)
-        shots = resolve_screenshots_dir(RunConfig(workflow_path="x.json"), rep)
-        assert shots == rep.manager.current_test_dir / "screenshots"
+        try:
+            shots = resolve_screenshots_dir(RunConfig(workflow_path="x.json"), rep)
+            assert shots == rep.manager.current_test_dir / "screenshots"
+        finally:
+            # The open report holds run.lock; Windows will not delete a file
+            # that is still open, so release it before the folder goes.
+            rep.inner.release()
 
 
 def test_report_metadata_says_headless_when_the_run_was(tmp_path):

@@ -261,8 +261,9 @@ async def _elements_agree(loc_a, loc_b) -> bool:
             b = (await getter(loc_b) or "").strip()
             if a and b:
                 return a == b
-        except Exception:
-            pass
+        except Exception as exc:
+            # A detached or navigating element: try the next attribute.
+            logger.debug("shadow agreement: attribute read failed: %s", exc)
     return False
 
 

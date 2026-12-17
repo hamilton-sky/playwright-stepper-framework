@@ -27,7 +27,7 @@ from stepper.engine.healer.interfaces import DomPayload
 from stepper.engine.healer.visual_bridge import VisualBridge
 from stepper.engine.interfaces import ResolveResult
 
-TOKEN = "bst_heal_loop_secret_token_6e2b8d"
+TOKEN = "bst_heal_loop_secret_token_6e2b8d"  # nosec B105 - synthetic test credential
 URL = "https://bright-sky.example.com"
 SLUG = "openlibrary-find-author"
 QUEUE = "/api/workflows/verification-queue"

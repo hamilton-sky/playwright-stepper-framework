@@ -154,13 +154,13 @@ def _make_icns(app: Path) -> bool:
         iconset = Path(tmp) / "Stepper.iconset"
         iconset.mkdir()
         for name, size in ICONSET:
-            made = subprocess.run(  # nosec B603,B607 - sips from PATH, fixed arguments, our own PNG
+            made = subprocess.run(  # nosec B603, B607 - sips from PATH, fixed arguments, our own PNG
                 [sips, "-z", str(size), str(size), str(png), "--out",
                  str(iconset / f"icon_{name}.png")], capture_output=True)
             if made.returncode:
                 return False
         out = app / "Contents" / "Resources" / "Stepper.icns"
-        done = subprocess.run(  # nosec B603,B607 - iconutil from PATH, fixed arguments
+        done = subprocess.run(  # nosec B603, B607 - iconutil from PATH, fixed arguments
             [iconutil, "-c", "icns", str(iconset), "-o", str(out)], capture_output=True)
         return done.returncode == 0
 
@@ -207,7 +207,7 @@ def install_launcher() -> int:
             print("error: powershell was not found", file=sys.stderr)
             return 1
         made = build_launcher(system, folder, python=python, workdir=workdir)
-        done = subprocess.run(  # nosec B603,B607 - powershell from PATH running the script we just wrote
+        done = subprocess.run(  # nosec B603, B607 - powershell from PATH running the script we just wrote
             [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(made[1])])
         if done.returncode:
             return 1

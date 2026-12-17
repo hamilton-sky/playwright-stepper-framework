@@ -148,8 +148,9 @@ def build_default_registry(
     )
     from stepper.engine.actions.data import ExtractDataAction, LoadTestDataAction
     from stepper.engine.actions.flow import (
-        ForEachItemAction, EnsureLoginAction, PaginateAction, ParallelAction,
+        ForEachItemAction, EnsureLoginAction, ParallelAction,
     )
+    from stepper.engine.actions.data import PaginateAction
     from stepper.engine.actions.measurement import (
         MeasurePerformanceAction, VisualCompareAction, AssertLayoutAction,
     )

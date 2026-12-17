@@ -195,9 +195,9 @@ class _AX:
         # The system-wide element cannot always answer (Electron apps in front);
         # Launch Services always knows which app is frontmost.
         import re
-        import subprocess
-        asn = subprocess.run(["/usr/bin/lsappinfo", "front"], capture_output=True, text=True).stdout.strip()
-        info = subprocess.run(["/usr/bin/lsappinfo", "info", "-only", "pid", asn],
+        import subprocess  # nosec B404 - argv lists only, no shell
+        asn = subprocess.run(["/usr/bin/lsappinfo", "front"], capture_output=True, text=True).stdout.strip()  # nosec B603 - macOS's own tool by absolute path, fixed argv
+        info = subprocess.run(["/usr/bin/lsappinfo", "info", "-only", "pid", asn],  # nosec B603 - macOS's own tool by absolute path, fixed argv
                               capture_output=True, text=True).stdout
         m = re.search(r"pid\"?\s*=\s*(\d+)", info)
         return self.ax.AXUIElementCreateApplication(int(m.group(1))) if m else None
@@ -205,8 +205,8 @@ class _AX:
     def app(self, name):
         if not name:
             return self.front_app()
-        import subprocess
-        proc = subprocess.run(["/usr/bin/pgrep", "-x", name], capture_output=True, text=True)
+        import subprocess  # nosec B404 - argv lists only, no shell
+        proc = subprocess.run(["/usr/bin/pgrep", "-x", name], capture_output=True, text=True)  # nosec B603 - macOS's own tool by absolute path, fixed argv
         pids = [int(p) for p in proc.stdout.split()]
         return self.ax.AXUIElementCreateApplication(pids[0]) if pids else None
 

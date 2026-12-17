@@ -1347,6 +1347,7 @@ def run_cli(pipeline, argv: list[str] | None = None) -> int:
     # class is not part of the injected pipeline's surface, and every test
     # double would otherwise have to carry one.
     from stepper.engine.domain import DomainNotReadyError
+    from stepper.engine.planner.validator import PlanValidationError
     from stepper.bootstrap import project
 
     if getattr(args, "needs_project", False) and not _ensure_project(project):
@@ -1355,7 +1356,9 @@ def run_cli(pipeline, argv: list[str] | None = None) -> int:
     with form_scope(set()), _redact_console_logs():
         try:
             return args.func(args, pipeline)
-        except (CommandError, DomainNotReadyError, project.NoProject) as exc:
+        except (CommandError, DomainNotReadyError, PlanValidationError, project.NoProject) as exc:
+            # A workflow that fails validation is the user's input, not a crash:
+            # the message names every bad step, so a traceback adds nothing.
             print(redact_text(f"error: {exc}"), file=sys.stderr)
             return 1
         except KeyboardInterrupt:

@@ -3,7 +3,7 @@
 import json
 import os
 import stat
-import subprocess
+import subprocess  # nosec B404 - the test starts child processes with argv lists
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -73,7 +73,7 @@ def test_public_cli_ignores_unreadable_archive(tmp_path):
             )
             env["BLOCKED_ARCHIVE_SUMMARY"] = str(blocked)
             env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(tmp_path), env.get("PYTHONPATH"))))
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
             [sys.executable, "-m", "stepper", "run", "noop_smoke"],
             env=env, encoding="utf-8", capture_output=True, timeout=30, check=False,
         )
@@ -370,6 +370,11 @@ def test_nested_row_fails_encoding_after_parse(archive, caplog):
         finally:
             sys.setrecursionlimit(limit)
     else:
+        if sys.version_info >= (3, 13):
+            # 3.13's C encoder handles indent= and is bounded by the C recursion
+            # limit, which is deeper than the parser's Python one: every row
+            # that parses also encodes, so the case cannot arise here.
+            pytest.skip("json encodes deeper than it parses on Python 3.13+")
         pytest.fail("No parseable archive row exceeded aggregate encoding depth")
 
     _assert_kept(archive)
@@ -394,3 +399,64 @@ def test_prospective_count_fails_encoding_after_parse(archive, caplog, count, pr
         assert "encod" in _warning(caplog).lower()
     finally:
         sys.set_int_max_str_digits(previous)
+
+
+# ── Native Windows ────────────────────────────────────────────────────────────
+#
+# The tests above simulate Windows behaviour (a reparse attribute, a permission
+# error) so they run everywhere. These need a real Windows filesystem and run on
+# the CI job named "Windows": a directory junction made with the Win32 API,
+# which needs no administrator rights, and a read denied by an ACL, which chmod
+# cannot express on Windows.
+
+windows_only = pytest.mark.skipif(os.name != "nt", reason="needs a real Windows filesystem")
+
+
+@windows_only
+def test_windows_junction_to_another_run_is_never_followed(archive, tmp_path, caplog):
+    import _winapi
+
+    manager, _ = archive
+    outside = _summary(tmp_path, "outside", b'{"passed":100}')
+    junction = manager.reports_base / BAD
+    _winapi.CreateJunction(str(outside.parent), str(junction))
+    assert junction.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    assert (junction / "summary.json").read_bytes() == b'{"passed":100}'
+
+    _assert_kept(archive)
+    assert _warning(caplog).endswith("unsafe run directory")
+
+
+@windows_only
+def test_windows_acl_denied_summary_is_skipped(archive, caplog):
+    manager, _ = archive
+    path = _summary(manager.reports_base, BAD, b'{"passed":100}')
+    user = os.environ["USERNAME"]
+    icacls = [os.path.join(os.environ["SystemRoot"], "System32", "icacls.exe"), str(path)]
+    subprocess.run([*icacls, "/deny", f"{user}:(R)"], check=True, capture_output=True)  # nosec B603 - icacls by absolute path, fixed argv
+    try:
+        with pytest.raises(PermissionError):
+            path.read_bytes()
+        _assert_kept(archive)
+        assert _warning(caplog).endswith("cannot read archive")
+    finally:
+        subprocess.run([*icacls, "/remove:d", user], check=True, capture_output=True)  # nosec B603 - icacls by absolute path, fixed argv
+
+
+@windows_only
+def test_windows_summary_locked_by_another_process_is_skipped(archive, caplog):
+    """A summary another process holds open with no sharing (a run still
+    writing it) is a sharing violation on Windows, not a readable file."""
+    import _winapi
+
+    manager, _ = archive
+    path = _summary(manager.reports_base, BAD, b'{"passed":100}')
+    handle = _winapi.CreateFile(str(path), _winapi.GENERIC_READ, 0, 0,
+                                _winapi.OPEN_EXISTING, 0, 0)
+    try:
+        with pytest.raises(PermissionError):
+            path.read_bytes()
+        _assert_kept(archive)
+        assert _warning(caplog).endswith(("cannot read archive", "cannot inspect archive"))
+    finally:
+        _winapi.CloseHandle(handle)

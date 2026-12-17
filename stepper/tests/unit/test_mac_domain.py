@@ -10,7 +10,7 @@ posted (the mouse child is never run with real coordinates).
 from __future__ import annotations
 
 import asyncio
-import subprocess
+import subprocess  # nosec B404 - the test starts child processes with argv lists
 import sys
 
 from stepper.engine.interfaces import StepConfig
@@ -62,7 +62,7 @@ def test_mac_drag_still_goes_through_the_mouse_child():
 
 def test_the_mouse_child_rejects_bad_arguments_before_touching_coregraphics():
     for args in (["bogus"], ["click", "1"], ["drag", "1", "2", "3"]):
-        proc = subprocess.run([sys.executable, "-c", mac_session._MOUSE_PY, *args],
+        proc = subprocess.run([sys.executable, "-c", mac_session._MOUSE_PY, *args],  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
                               capture_output=True, text=True, timeout=30)
         assert proc.returncode == 4, (args, proc.stderr)
         assert "usage: click x y | drag x1 y1 x2 y2 [steps]" in proc.stderr

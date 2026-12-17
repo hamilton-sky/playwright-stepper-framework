@@ -56,9 +56,9 @@ from stepper.engine.actions.data import (
 from stepper.engine.actions.flow import (
     ForEachItemAction,
     EnsureLoginAction,
-    PaginateAction,
     ParallelAction,
 )
+from stepper.engine.actions.data import PaginateAction
 from stepper.engine.actions.subflow import RunWorkflowAction
 from stepper.engine.actions.measurement import (
     MeasurePerformanceAction,

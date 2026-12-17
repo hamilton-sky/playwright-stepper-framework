@@ -27,7 +27,7 @@ from stepper.brightsky.models import (
     new_idempotency_key,
 )
 
-TOKEN = "bst_unit_secret_token_9d1e4b"
+TOKEN = "bst_unit_secret_token_9d1e4b"  # nosec B105 - synthetic test credential
 URL = "https://bright-sky.example.com"
 
 
@@ -150,7 +150,7 @@ def test_a_token_with_whitespace_or_control_characters_is_refused(token):
 
 
 def test_a_token_of_printable_ascii_is_kept_as_is():
-    token = "bst_A-z0.9~+/=!"
+    token = "bst_A-z0.9~+/=!"  # nosec B105 - synthetic test credential
     config = load_config(_env(BRIGHTSKY_BRIDGE_TOKEN=token))
 
     assert config.token == token

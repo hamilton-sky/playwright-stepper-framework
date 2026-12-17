@@ -30,14 +30,18 @@ from __future__ import annotations
 import json
 import logging
 import platform
-import shutil
-import subprocess
+import subprocess  # nosec B404 - argv lists only, no shell
 import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT_S = 30
+
+# The OS's own tools, by absolute path: a PATH lookup would let any earlier
+# directory on PATH stand in for them. _ax_child.py does the same for lsappinfo.
+OSASCRIPT = "/usr/bin/osascript"
+SCREENCAPTURE = "/usr/sbin/screencapture"
 
 # Accessibility lookups (window frames, elements by label, the front app) run
 # in this child, like the mouse events below. See _ax_child.py.
@@ -153,8 +157,8 @@ class MacHandle:
     def run_script(self, script: str, timeout_s: float = DEFAULT_TIMEOUT_S,
                    ) -> tuple[bool, str]:
         try:
-            proc = subprocess.run(
-                ["osascript", "-e", script],
+            proc = subprocess.run(  # nosec B603 - fixed tool by absolute path or sys.executable, argv list, no shell
+                [OSASCRIPT, "-e", script],
                 capture_output=True, text=True, timeout=timeout_s,
             )
         except FileNotFoundError:
@@ -178,7 +182,7 @@ class MacHandle:
 
     def _run_mouse(self, args: list[str], timeout_s: float) -> tuple[bool, str]:
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # nosec B603 - fixed tool by absolute path or sys.executable, argv list, no shell
                 [sys.executable, "-c", _MOUSE_PY, *args],
                 capture_output=True, text=True, timeout=timeout_s,
             )
@@ -195,7 +199,7 @@ class MacHandle:
                ) -> tuple[bool, dict | str]:
         """Run an _ax_child.py mode. (True, result dict) or (False, error text)."""
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # nosec B603 - fixed tool by absolute path or sys.executable, argv list, no shell
                 [sys.executable, str(_AX_CHILD), *args],
                 capture_output=True, text=True, timeout=timeout_s,
             )
@@ -220,8 +224,8 @@ class MacHandle:
         """Capture all displays to path as PNG. Needs Screen Recording
         permission — the first run makes macOS show the consent dialog."""
         try:
-            proc = subprocess.run(
-                ["screencapture", "-x", "-t", "png", path],
+            proc = subprocess.run(  # nosec B603 - fixed tool by absolute path or sys.executable, argv list, no shell
+                [SCREENCAPTURE, "-x", "-t", "png", path],
                 capture_output=True, text=True, timeout=timeout_s,
             )
         except FileNotFoundError:
@@ -261,6 +265,6 @@ def mac_preflight(cfg=None, settings=None) -> list[str]:
     if platform.system() != "Darwin":
         return ["mac domain needs macOS (osascript); "
                 f"this machine reports platform.system()={platform.system()!r}"]
-    if shutil.which("osascript") is None:
-        return ["osascript not found on PATH — reinstall macOS command line tools"]
+    if not Path(OSASCRIPT).exists():
+        return [f"{OSASCRIPT} not found — the mac domain needs macOS's own osascript"]
     return []

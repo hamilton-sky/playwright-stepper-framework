@@ -2,7 +2,7 @@
 import asyncio
 import os
 import re
-import subprocess
+import subprocess  # nosec B404 - the test starts child processes with argv lists
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,7 +16,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 def _child(code, path):
     env = dict(os.environ, PYTHONPATH=str(REPO))
-    return subprocess.run([sys.executable, "-c", code, str(path)], env=env, text=True,
+    return subprocess.run([sys.executable, "-c", code, str(path)], env=env, text=True,  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
                           capture_output=True, timeout=60)
 
 

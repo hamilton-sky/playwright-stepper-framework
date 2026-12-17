@@ -8,7 +8,7 @@ both halves, and that no part of it imports Playwright.
 from __future__ import annotations
 
 import json
-import subprocess
+import subprocess  # nosec B404 - the test starts child processes with argv lists
 import sys
 from pathlib import Path
 
@@ -81,7 +81,7 @@ def test_building_the_catalog_imports_no_playwright():
     code = ("import sys; from stepper.engine.catalog import build_catalog; build_catalog(); "
             "from stepper import agent_api; agent_api.find_blocks('login'); "
             "print('playwright' in sys.modules)")
-    out = subprocess.run([sys.executable, "-c", code], cwd=_ROOT, capture_output=True,
+    out = subprocess.run([sys.executable, "-c", code], cwd=_ROOT, capture_output=True,  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
                          text=True, timeout=120)
     assert out.stdout.strip() == "False", out.stderr
 

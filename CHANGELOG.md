@@ -6,8 +6,54 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+A minor release: `paginate` now reports a failed extraction as a failed step, which can turn
+a previously green run red. See **Changed** for the migration.
+
+### Changed
+
+- **`paginate` fails when a page's extraction fails.** It used to stop and pass, so
+  an empty crawl and a broken selector looked the same. A page whose extraction passes
+  with no items still ends the crawl and passes; the crawl now stops at that page
+  instead of trying the next one. The error names the page, and `paginated_data` keeps
+  the items of the pages before it. **Migration:** a flow whose page after the last has
+  no matching elements at all failed silently before and fails now; set
+  `extract_config.allow_empty: true` on it.
+
+- **Guards fail closed (#77).** A `when:` that is malformed or raises while it is evaluated
+  fails the guarded step before it dispatches, at the top level and inside `for_each_item`,
+  `ensure_login` and `parallel`. It used to be able to run the step anyway.
+- **`measure_performance` fails above its threshold (#77)**, as documented.
+- **Form values are masked (#77)** in logs, errors, CI summaries and run reports.
+- **A run's report belongs to that run (#77).** Concurrent runs of the same workflow each
+  get their own report, an unreadable or malformed historical summary is skipped with a
+  warning instead of breaking the aggregate, and a data-driven run's row failures are
+  counted in its summary.
+- **Live OpenLibrary tests that change a reading list need a disposable account (#77):** set
+  `STEPPER_DISPOSABLE_OPENLIBRARY=1` only for such an account.
+
+### Added
+
+- The publish workflow verifies a successful CI push run on `main` for the exact release
+  commit before it builds (#77).
+- CI runs the unit suite on a real Windows runner, and the release gate requires that job
+  alongside Unit Tests, Integration Tests and Clean Install. Three archive tests run only
+  there: a directory junction, an ACL-denied summary and a summary held open by another
+  process.
+
 ### Fixed
 
+- `paginate` with `next_url_pattern` could not run from a workflow: the runner treated
+  its `{{page_num}}` as an unresolved context reference and failed the step before it
+  started. Other `{{name}}` references in the step still resolve from the context.
+- `stepper run` on a workflow that fails validation (a malformed `when:`, an unknown action)
+  printed a Python traceback. It now prints one `error:` line naming each bad step, and
+  still exits 1 with nothing run.
+- Static analysis: `--allure-serve` no longer crashes with `FileNotFoundError` when
+  `allure` is missing, the mac domain calls `osascript` and `screencapture` by absolute
+  path, and two swallowed exceptions are logged. `pyrepnix check` reports no new
+  findings; [docs/static-analysis.md](docs/static-analysis.md) lists every finding.
 - `stepper ui --open` in a project folder opened a server that was already running for a
   different folder, often one with no project at all, so the Flows page said "No Stepper
   project here". It now replaces that server with one for this project, unless the server is

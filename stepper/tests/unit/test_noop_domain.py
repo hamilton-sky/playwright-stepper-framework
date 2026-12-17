@@ -15,7 +15,7 @@ process is the only honest way to ask the question.
 from __future__ import annotations
 
 import json
-import subprocess
+import subprocess  # nosec B404 - the test starts child processes with argv lists
 import sys
 import textwrap
 from pathlib import Path
@@ -55,7 +55,7 @@ def test_a_noop_run_never_imports_playwright():
         print("PLAYWRIGHT:" + ",".join(leaked))
     """)
 
-    proc = subprocess.run([sys.executable, "-c", script],
+    proc = subprocess.run([sys.executable, "-c", script],  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
                           capture_output=True, text=True, timeout=300)
 
     assert proc.returncode == 0, f"the noop run failed:\n{proc.stderr[-3000:]}"
@@ -82,7 +82,7 @@ def test_a_noop_run_never_loads_the_embedding_model():
         print("MODEL:" + ",".join(leaked))
     """)
 
-    proc = subprocess.run([sys.executable, "-c", script],
+    proc = subprocess.run([sys.executable, "-c", script],  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
                           capture_output=True, text=True, timeout=300)
 
     assert proc.returncode == 0, f"the noop run failed:\n{proc.stderr[-3000:]}"
@@ -102,7 +102,7 @@ def test_validate_opens_nothing_and_imports_nothing():
         print("PLAYWRIGHT:" + ",".join(leaked))
     """)
 
-    proc = subprocess.run([sys.executable, "-c", script],
+    proc = subprocess.run([sys.executable, "-c", script],  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
                           capture_output=True, text=True, timeout=300)
 
     assert proc.returncode == 0, proc.stderr[-3000:]

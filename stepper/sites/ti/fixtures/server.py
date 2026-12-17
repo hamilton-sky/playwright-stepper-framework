@@ -47,7 +47,7 @@ _HERE = Path(__file__).resolve().parent
 
 #: the-internet publishes these on its own login page; they gate nothing.
 VALID_USER = "tomsmith"
-VALID_PASS = "SuperSecretPassword!"
+VALID_PASS = "SuperSecretPassword!"  # nosec B105 - public demo login checked only by the loopback fixture
 
 #: path → fixture file, for everything that is a plain page.
 STATIC = {

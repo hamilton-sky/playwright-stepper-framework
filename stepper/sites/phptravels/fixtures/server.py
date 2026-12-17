@@ -51,7 +51,7 @@ _HERE = Path(__file__).resolve().parent
 #: phpTravels publishes these on its own demo; they gate nothing. Override with
 #: PHPTRAVELS_EMAIL / PHPTRAVELS_PASSWORD, which is where a real one would go.
 VALID_EMAIL = "user@phptravels.com"
-VALID_PASSWORD = "demouser"
+VALID_PASSWORD = "demouser"  # nosec B105 - public demo login checked only by the loopback fixture
 
 #: Enough rows that "the first hotel" is a real choice rather than the only one.
 HOTELS = [

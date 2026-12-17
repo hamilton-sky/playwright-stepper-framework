@@ -33,6 +33,16 @@ Use `all` when every condition must hold and `any` when one is enough.
 With several predicate keys in the same object, the first registered matching
 predicate determines the result. A sibling key does not add a second requirement.
 
+An **empty result is not a failed one**. `paginate` reads each page with
+`extract_data`: a page whose extraction passes with no items is the end of the
+results, and the step passes. A page whose extraction *fails* (the selector timed
+out, the page could not be read) fails the `paginate` step since 0.2.0. The error
+names the page and how many pages and items came before it, and
+`paginated_data` keeps those earlier items. Before 0.2.0 both cases passed, so a
+selector broken by a redesign produced a green run with no data. A flow whose
+last page has no matching elements at all sets `extract_config.allow_empty:
+true`, which turns that page into an empty result.
+
 ## Exit codes
 
 | Command | Exits 1 when |

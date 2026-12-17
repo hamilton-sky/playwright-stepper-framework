@@ -187,8 +187,8 @@ stepper/
 │   │   ├── basic.py           navigate, click, fill, hover, select, wait,
 │   │   │                      scroll_to, keyboard_press, screenshot
 │   │   ├── assertions.py      assert_count/text/visible + store_count, store
-│   │   ├── data.py            extract_data, load_test_data
-│   │   ├── flow.py            for_each_item, ensure_login, paginate, parallel
+│   │   ├── data.py            extract_data, paginate, load_test_data
+│   │   ├── flow.py            for_each_item, ensure_login, parallel
 │   │   │                      — the ones that dispatch sub-steps
 │   │   ├── subflow.py         run_workflow — runs another workflow file
 │   │   ├── measurement.py     measure_performance, visual_compare

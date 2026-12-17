@@ -143,7 +143,7 @@ class BrightSkyClient:
         failure = BrightSkyHttpError(0, "no request was sent")
         for attempt in (1, 2):
             if attempt == 2:
-                self._sleep(1.0 + random.uniform(0, 0.5))
+                self._sleep(1.0 + random.uniform(0, 0.5))  # nosec B311 - timing jitter, not a secret
                 if before_retry is not None:
                     try:
                         done = before_retry()

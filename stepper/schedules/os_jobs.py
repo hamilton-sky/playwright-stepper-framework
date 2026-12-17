@@ -15,7 +15,7 @@ import shlex
 import shutil
 import subprocess  # nosec B404 - runs the OS's own scheduler tools with argv lists, never user input
 import sys
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosec B405 - builds Task Scheduler XML, never parses it
 from contextlib import contextmanager
 from collections import namedtuple
 from pathlib import Path

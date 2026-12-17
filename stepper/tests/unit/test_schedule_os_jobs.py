@@ -4,17 +4,19 @@ import json
 import os
 import plistlib
 import sys
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosec B405 - parses XML the code under test wrote to tmp_path
 from pathlib import Path
 
 import pytest
+
+from stepper.tests.unit.fake_tools import install_fake_tool
 
 from stepper.bootstrap import project
 
 _FAKE = """#!{python}
 import json, os, sys
 d = os.environ["FAKE_DIR"]
-name = os.path.basename(sys.argv[0])
+name = os.path.splitext(os.path.basename(sys.argv[0]))[0]
 args = sys.argv[1:]
 stdin = "" if sys.stdin.isatty() else sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
 with open(os.path.join(d, name + ".calls"), "a") as f:
@@ -51,12 +53,14 @@ def env(tmp_path, monkeypatch):
     fake.mkdir()
     bindir.mkdir()
     for tool in ("crontab", "launchctl", "schtasks"):
-        path = bindir / tool
-        path.write_text(_FAKE.format(python=sys.executable))
-        path.chmod(0o755)
+        install_fake_tool(bindir, tool, _FAKE.format(python=sys.executable))
+    # launchd is macOS-only; its tests check the plist and the launchctl argv,
+    # which name the user's uid, and Windows has no os.getuid.
+    monkeypatch.setattr(os, "getuid", getattr(os, "getuid", lambda: 501), raising=False)
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))   # Path.home() on Windows
     monkeypatch.setenv("FAKE_DIR", str(fake))
     monkeypatch.setenv("PATH", str(bindir) + os.pathsep + os.environ["PATH"])
     folder, _ = project.init_project(tmp_path / "proj")
@@ -131,7 +135,7 @@ def test_cron_daily_weekly_every(env, monkeypatch):
     assert daily.startswith("0 9 * * * cd ")
     assert f"STEPPER_HOME='{env.project}'" in daily
     assert f"cd '{env.project}' && " in daily
-    assert f">> '{env.project}/schedules/0badc0de.log' 2>&1" in daily
+    assert f">> '{env.project / 'schedules' / '0badc0de.log'}' 2>&1" in daily
     assert "-m stepper schedule fire 0badc0de >> " in daily
     assert daily.endswith(" 2>&1 # stepper-schedule:0badc0de")
     assert _cron_line(env, _entry(kind="weekly", days=["mon", "sat", "sun"])).startswith("0 9 * * 0,1,6 ")
@@ -260,7 +264,7 @@ def test_schtasks_install_and_uninstall(env, monkeypatch):
     xml, cmd = (env.project / "schedules" / "0badc0de.xml"), (env.project / "schedules" / "0badc0de.cmd")
     assert result == {"backend": "schtasks", "path": "\\Stepper\\0badc0de"}
     assert xml.read_bytes()[:2] in (b"\xff\xfe", b"\xfe\xff")
-    root = ET.fromstring(xml.read_bytes())
+    root = ET.fromstring(xml.read_bytes())  # nosec B314 - parses XML the code under test wrote to tmp_path
     assert root.find(".//t:StartWhenAvailable", _NS).text.lower() == "true"
     trigger = root.find(".//t:CalendarTrigger", _NS)
     assert trigger.find("t:Repetition/t:Interval", _NS).text == "PT6H"
@@ -321,7 +325,7 @@ def test_cron_install_and_uninstall_wait_for_the_stores_lock(env, monkeypatch):
 def test_schtasks_weekly_trigger(env):
     from stepper.schedules import os_jobs
     os_jobs.backend_for("Windows").install(_entry(kind="weekly", days=["mon", "sun"]), env.project)
-    root = ET.fromstring((env.project / "schedules" / "0badc0de.xml").read_bytes())
+    root = ET.fromstring((env.project / "schedules" / "0badc0de.xml").read_bytes())  # nosec B314 - parses XML the code under test wrote to tmp_path
     days = root.find(".//t:ScheduleByWeek/t:DaysOfWeek", _NS)
     assert [d.tag.split("}")[1] for d in days] == ["Monday", "Sunday"]
     assert root.find(".//t:Repetition", _NS) is None
