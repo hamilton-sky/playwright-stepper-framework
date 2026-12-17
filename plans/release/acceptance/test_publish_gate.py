@@ -16,7 +16,7 @@ SHA = "a" * 40
 OTHER_SHA = "b" * 40
 REPO = "example-owner/release-project"
 REPOSITORY = {"id": 12, "full_name": REPO, "name": REPO.split("/")[1]}
-JOB_NAMES = ("Unit Tests", "Integration Tests", "Clean Install")
+JOB_NAMES = ("Unit Tests", "Integration Tests", "Clean Install", "Windows")
 
 
 def evidence(case):

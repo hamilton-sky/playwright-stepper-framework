@@ -108,7 +108,7 @@ jobs:
               selection = select()
               run_id, _, attempt = selection
               attempt_path = f"runs/{run_id}/attempts/{attempt}"
-              required = {"Unit Tests", "Integration Tests", "Clean Install"}
+              required = {"Unit Tests", "Integration Tests", "Clean Install", "Windows"}
               receipts = set()
               job_ids = set()
               for job in listing(f"{attempt_path}/jobs", "jobs"):
