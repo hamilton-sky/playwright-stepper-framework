@@ -17,6 +17,8 @@ from stepper.engine.interfaces import (
 )
 from stepper.engine.actions._common import _fetch_attr
 from stepper.engine.params import Param
+from stepper.engine.reporter.redact import context_value_for_log, redact_element, redact_text
+
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +140,7 @@ class AssertTextAction(ActionStrategy):
         result = await resolver.resolve(page, step.element, step.description, strict=True)
         if not result.found:
             return StepResult(step=step, status="failed",
-                              error=f"assert_text: element not found → {step.element}")
+                              error=f"assert_text: element not found → {redact_element(step.element)}")
 
         contains = bool(step.extra.get("contains", False))
         actual   = (await result.locator.first.inner_text()).strip()
@@ -149,13 +151,15 @@ class AssertTextAction(ActionStrategy):
         else:
             passed = actual == expected
 
+        actual_display = redact_text(actual, data=True)
+        expected_display = redact_text(str(expected), data=True)
         if passed:
             mode = "contains" if contains else "=="
-            logger.info(f"✓ assert_text: '{actual}' {mode} '{expected}'")
+            logger.info(f"✓ assert_text: '{actual_display}' {mode} '{expected_display}'")
             return StepResult(step=step, status="passed")
 
         mode_str = "to contain" if contains else "to equal"
-        msg = f"assert_text FAILED: expected {mode_str} '{expected}', got '{actual}'"
+        msg = f"assert_text FAILED: expected {mode_str} '{expected_display}', got '{actual_display}'"
         logger.error(msg)
         return StepResult(step=step, status="failed", error=msg)
 
@@ -236,8 +240,8 @@ class StoreCountAction(ActionStrategy):
             try:
                 items = await page.query_selector_all(sel)
                 actual = max(actual, len(items))
-            except Exception:
-                continue
+            except Exception as exc:
+                logger.debug("store_count selector failed (%s)", type(exc).__name__)
 
         context.set_count(context_key, actual)
         logger.info(f"✓ store_count: {context_key}={actual}")
@@ -277,5 +281,5 @@ class StoreAction(ActionStrategy):
         value = await _fetch_attr(result.locator.first, attr)
 
         context.store(key, value)
-        logger.info(f"✓ store: {key}={value!r}")
+        logger.info("✓ store: %s=%r", key, context_value_for_log(key, value))
         return StepResult(step=step, status="passed", output={key: value})

@@ -159,7 +159,8 @@ def build_default_registry(
                                      conditions=conditions)
     ensure_login = EnsureLoginAction(action_factory=registry, conditions=conditions)
     paginate     = PaginateAction(action_factory=registry)
-    parallel     = ParallelAction(action_factory=registry, browser_launcher=browser_launcher)
+    parallel     = ParallelAction(action_factory=registry, browser_launcher=browser_launcher,
+                                  conditions=conditions)
 
     return (
         registry

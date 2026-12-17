@@ -20,9 +20,12 @@ dict — the only place that can see a key `dict_to_step_config` would drop.
 from __future__ import annotations
 
 import difflib
+import logging
 from dataclasses import asdict, dataclass, field
 
-from stepper.engine.params import MISSING, SELECTOR_KEYS, STEP_FIELDS, as_json, find_param
+from stepper.engine.params import MISSING, SELECTOR_KEYS, STEP_FIELDS, as_json
+
+logger = logging.getLogger(__name__)
 
 #: Top-level step keys `dict_to_step_config` reads. Anything else at the top of
 #: a step that also has an `extra` is dropped on the floor at run time.
@@ -246,7 +249,7 @@ def check_steps(steps, registry, path: str = "steps", conditions=None,
                     issues.append(Issue(f"{where}.{key}", "unknown_field",
                                         f"'{key}' is not a step field, and with 'extra' "
                                         "present it is ignored at run time",
-                                        fix=f"move it into extra" if not close
+                                        fix="move it into extra" if not close
                                         else f"use '{close[0]}'",
                                         did_you_mean=close, see="types"))
         if not name:
@@ -275,18 +278,19 @@ def check_steps(steps, registry, path: str = "steps", conditions=None,
 
 
 def condition_issues(when, conditions, path: str) -> list[Issue]:
-    """Unknown keys in a `when` clause, each with the conditions it may have meant."""
-    # The evaluator looks condition names up *in* the clause, so a string clause
-    # is substring-matched and then indexed — it fails the step at run time.
-    if not isinstance(when, dict):
-        return [Issue(path, "bad_type", "when must be an object such as "
-                      "{\"context_key_exists\": \"name\"}", see="conditions")]
+    """Guard shape errors and unknown keys, with suggestions where available."""
     out = []
-    elsewhere = _condition_domains()
-    for key in conditions.unknown_keys(when):
+    elsewhere = None
+    for where, code, detail in conditions.problems(when, path, allow_references=True):
+        if code != "unknown_condition":
+            out.append(Issue(where, code, detail, see="conditions"))
+            continue
+        key = str(detail)
+        if elsewhere is None:
+            elsewhere = _condition_domains()
         if elsewhere.get(key):
             d = elsewhere[key]
-            out.append(Issue(path, "unknown_condition",
+            out.append(Issue(where, "unknown_condition",
                              f"'{key}' is a {d}-domain condition, and no step in this "
                              f"flow acts on {d}, so the run has no {d} session to ask",
                              fix=f"add a {d} step, or use a context_* condition",
@@ -297,14 +301,14 @@ def condition_issues(when, conditions, path: str) -> list[Issue]:
             near = _close(key, elsewhere)
             if near:
                 d = elsewhere[near[0]]
-                out.append(Issue(path, "unknown_condition",
+                out.append(Issue(where, "unknown_condition",
                                  f"unknown when-condition '{key}' — '{near[0]}' is close, "
                                  f"but it is a {d}-domain condition and no step in this "
                                  f"flow acts on {d}",
                                  fix=f"add a {d} step, or use a context_* condition",
                                  did_you_mean=near[:1], see="conditions"))
                 continue
-        out.append(Issue(path, "unknown_condition",
+        out.append(Issue(where, "unknown_condition",
                          f"unknown when-condition '{key}'" +
                          (f" — did you mean {', '.join(repr(c) for c in close)}?"
                           if close else ""),
@@ -322,8 +326,8 @@ def _condition_domains() -> dict[str, str]:
             for cname, info in get_domain(name).conditions().describe().items():
                 if info["domain"]:
                     found.setdefault(cname, info["domain"])
-        except Exception:
-            continue
+        except Exception as exc:
+            logger.debug("Could not list domain conditions (%s)", type(exc).__name__)
     return found
 
 
@@ -341,8 +345,8 @@ def flow_conditions(steps, registry):
     for name in sorted(_domains_of(steps, registry) or {"web"}):
         try:
             merged.extend(get_domain(name).conditions())
-        except Exception:
-            continue                        # unregistered domain — reported elsewhere
+        except Exception as exc:
+            logger.debug("Could not merge domain conditions (%s)", type(exc).__name__)
     return merged
 
 
@@ -354,7 +358,8 @@ def _domains_of(steps, registry) -> set[str]:
             continue
         try:
             action = registry.create(raw["action"])
-        except Exception:
+        except Exception as exc:
+            logger.debug("Could not identify the action domain (%s)", type(exc).__name__)
             continue
         if getattr(action, "domain", None):
             found.add(action.domain)

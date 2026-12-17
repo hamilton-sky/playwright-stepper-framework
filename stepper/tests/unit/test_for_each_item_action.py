@@ -292,3 +292,25 @@ def test_a_failing_item_is_screenshotted(page, tmp_path):
     shots = [c.kwargs["path"] for c in page.screenshot.await_args_list]
     assert shots[0].endswith("error_book_1.png")
     assert shots[1].endswith("error_book_2.png")
+
+
+def test_missing_item_field_does_not_dispatch_literal_token(page, tmp_path):
+    spy = SpyAction()
+    result, _ = run_loop(page, [{"title": "first"}, {"year": 1965}],
+                         [{"action": "spy", "description": "{{item.year}}"}],
+                         tmp_path, {"spy": spy})
+    assert result.status == "failed" and "item.year" in result.error
+    assert [step.description for step in spy.seen] == [1965]
+
+
+def test_false_guard_skips_missing_optional_item_fields_without_losing_siblings(page, tmp_path):
+    spy = SpyAction()
+    steps = [{"action": "spy", "description": "{{item.note}}",
+              "when": {"context_equals": {"key": "kind", "value": "{{item.kind}}"}}},
+             {"action": "spy", "description": "always"}]
+    context = ExecutionContext()
+    context.store("kind", "note")
+    result, _ = run_loop(page, [{"kind": "other"}, {"kind": "note", "note": "present"}],
+                         steps, tmp_path, {"spy": spy}, context)
+    assert result.status == "passed"
+    assert [step.description for step in spy.seen] == ["always", "present", "always"]

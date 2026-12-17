@@ -15,6 +15,7 @@ from typing import Any
 
 from stepper.engine.interfaces import ReporterStrategy, StepResult
 from stepper.engine.reporter import run_lock
+from stepper.engine.reporter.redact import masked, redact_output, redact_text
 from stepper.engine.reporter.run_report_manager import RunReportManager
 
 logger = logging.getLogger(__name__)
@@ -150,15 +151,14 @@ class RunReportReporter(ReporterStrategy):
         have changed or gone since. A failure here is logged, never raised: a
         run is not refused for want of its own record.
         """
-        from stepper.engine.reporter.redact import masked
-
         run_dir = self.manager.current_test_dir
         if run_dir is None:
             return
         try:
-            data = masked({"name": name, "steps": [step_snapshot(s) for s in steps]})
+            snapshots = [s if isinstance(s, dict) else step_snapshot(s) for s in steps]
+            data = redact_output(masked({"name": name, "steps": snapshots}))
             (run_dir / "flow.json").write_text(
-                json.dumps(data, indent=2, ensure_ascii=False, default=str) + "\n",
+                json.dumps(data, indent=2, ensure_ascii=False, default=lambda item: redact_text(str(item))) + "\n",
                 encoding="utf-8")
         except (OSError, TypeError, ValueError) as exc:
             logger.warning("could not write flow.json: %s", exc)
@@ -212,7 +212,7 @@ class RunReportReporter(ReporterStrategy):
             return
         try:
             with open(run_dir / "progress.jsonl", "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(step_row(self._step_num, result), default=str) + "\n")
+                fh.write(json.dumps(redact_output(step_row(self._step_num, result)), default=lambda item: redact_text(str(item))) + "\n")
                 fh.flush()
         except (OSError, TypeError, ValueError) as exc:
             logger.warning("could not write progress.jsonl: %s", exc)
@@ -221,14 +221,11 @@ class RunReportReporter(ReporterStrategy):
         """Finalize test report with all outputs."""
         if not self._start_time:
             return "No suite started"
-        
-        # Calculate durations
+
         end_time = datetime.now()
         total_duration_ms = int((end_time - self._start_time).total_seconds() * 1000)
-        
-        # Save metadata
-        from pathlib import Path as _Path
-        suite_stem = _Path(self._suite_name).stem if self._suite_name else self._suite_name
+
+        suite_stem = Path(self._suite_name).stem if self._suite_name else self._suite_name
         self.manager.save_metadata({
             "test_name": self._test_name,
             "suite_name": suite_stem,
@@ -238,12 +235,11 @@ class RunReportReporter(ReporterStrategy):
             "step_count": len(self._results),
             **({"run_options": self.run_options} if self.run_options else {}),
         })
-        
-        # Calculate summary
+
         passed  = sum(1 for r in self._results if r.status == "passed")
         failed  = sum(1 for r in self._results if r.status == "failed")
         skipped = sum(1 for r in self._results if r.status == "skipped")
-        
+
         summary = {
             "suite": suite_stem,
             "started_at": self._start_time.isoformat(),
@@ -255,16 +251,14 @@ class RunReportReporter(ReporterStrategy):
             "success_rate": passed / (passed + failed) if (passed + failed) > 0 else 1.0,
         }
         self.manager.save_summary(summary)
-        
-        # Save step results
+
         step_results = [step_row(i + 1, r) for i, r in enumerate(self._results)]
         self.manager.save_step_results(step_results)
-        
-        # Collect performance metrics
-        active_steps = [r for r in self._results if r.status != "skipped"]
+
+        active_step_count = len(self._results) - skipped
         performance = {
             "total_duration_ms": total_duration_ms,
-            "avg_step_duration_ms": total_duration_ms / len(active_steps) if active_steps else 0,
+            "avg_step_duration_ms": total_duration_ms / active_step_count if active_step_count else 0,
             "steps": [
                 {
                     "num": i + 1,
@@ -275,8 +269,7 @@ class RunReportReporter(ReporterStrategy):
             ],
         }
         self.manager.save_performance_metrics(performance)
-        
-        # Generate cross-test summary
+
         self.manager.generate_cross_test_summary()
 
         test_dir = self.manager.current_test_dir

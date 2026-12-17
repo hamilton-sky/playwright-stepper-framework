@@ -15,6 +15,7 @@ import logging
 
 from stepper.engine.utils import dict_to_step_config as _dict_to_step_config
 from stepper.engine.runner.interpolation import mapping_lookup, resolve
+from stepper.engine.runner.when_eval import guard_result
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,11 @@ def _apply_substitutions(obj, subs: dict):
     runner's pass fails the step instead, because a token that reaches an
     action's arguments is not cosmetic — see that module's docstring.
     """
-    resolved, _missing = resolve(obj, mapping_lookup(subs))
+    resolved, missing = resolve(obj, mapping_lookup(subs))
+    if "index" in subs:
+        for name in missing:
+            if name.startswith("item."):
+                raise ValueError(f"Missing item field: {name}")
     return resolved
 
 
@@ -124,36 +129,29 @@ class SubStepRunnerMixin:
         Returns:
             List of StepResult for every sub-step that was attempted.
         """
-        from stepper.engine.runner.when_eval import evaluate_when
-
         results = []
         for raw in steps_raw:
-            cfg_dict = _apply_substitutions(copy.deepcopy(raw), substitutions or {})
+            bindings = substitutions or {}
+            cfg_dict = copy.deepcopy(raw)
+            if "when" in cfg_dict:
+                cfg_dict["when"] = _apply_substitutions(cfg_dict["when"], bindings)
             sub_cfg = _dict_to_step_config(cfg_dict)
 
-            # Evaluate `when` condition before running the sub-step
-            if sub_cfg.when:
-                try:
-                    should_run = await evaluate_when(
-                        sub_cfg.when, context, self._sessions or page,
-                        conditions=self._conditions,
-                    )
-                except Exception as e:
-                    logger.warning(
-                        "_run_sub_steps when-eval error: %s — sub-step will run", e
-                    )
-                    should_run = True
-                if not should_run:
-                    logger.info(
-                        "  ○ sub-step skipped (when=false): %s",
-                        sub_cfg.description or sub_cfg.action,
-                    )
-                    continue
-
-            action = self._factory.create(sub_cfg.action)
-            target = await self._session_for(action, page)
-            result = await action.execute(target, sub_cfg, resolver, context, behaviour)
-            result.domain = action.domain
+            result = await guard_result(sub_cfg, context, self._sessions or page, self._conditions)
+            if result is None:
+                # Only an action that will actually run needs its input fields.
+                if bindings:
+                    fields = {k: v for k, v in cfg_dict.items() if k != "when"}
+                    cfg_dict.update(_apply_substitutions(fields, bindings))
+                    sub_cfg = _dict_to_step_config(cfg_dict)
+                action = self._factory.create(sub_cfg.action)
+                target = await self._session_for(action, page)
+                result = await action.execute(target, sub_cfg, resolver, context, behaviour)
+                result.domain = action.domain
+            elif result.status == "skipped":
+                logger.info("  ○ sub-step skipped (when=false): %s",
+                            sub_cfg.description or sub_cfg.action)
+                continue
             results.append(result)
 
             if stop_on_failure and result.status != "passed":

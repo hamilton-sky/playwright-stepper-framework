@@ -26,6 +26,7 @@ from typing import Any, TYPE_CHECKING
 if TYPE_CHECKING:                       # annotations only — see module docstring
     from playwright.async_api import Page, ElementHandle
 
+from poms.shared.diagnostics import safe_fill_failure
 from poms.shared.interfaces import IBrowserDriver, IBrowserLauncher, IElementHandle
 
 logger = logging.getLogger(__name__)
@@ -112,7 +113,13 @@ class PlaywrightDriver(IBrowserDriver):
         await self._page.goto(url, wait_until=wait_until, timeout=timeout)
 
     async def fill(self, selector: str, value: str, *, timeout: int = 15_000) -> None:
-        await self._page.fill(selector, value, timeout=timeout)
+        try:
+            await self._page.fill(selector, value, timeout=timeout)
+        except Exception as exc:
+            failure = safe_fill_failure(exc, selector, operation="Page.fill")
+        else:
+            return
+        raise failure from None
 
     async def click(self, selector: str, *, timeout: int = 10_000) -> None:
         await self._page.click(selector, timeout=timeout)

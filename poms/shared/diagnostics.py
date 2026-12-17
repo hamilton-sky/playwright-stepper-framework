@@ -108,3 +108,35 @@ def log_swallowed(where: str, exc: BaseException, logger: logging.Logger | None 
             log.debug("swallowed in %s: %s: %s", where, kind, exc)
     except Exception:
         pass
+
+
+FORM_VALUE_MASK = "••••••••"
+
+
+class FillError(RuntimeError):
+    """A driver fill failure with only safe diagnostic fields."""
+
+
+def safe_fill_failure(exc: Exception, locator: str, *, operation: str) -> FillError:
+    """Keep the trusted locator and classify known reasons without copying driver text."""
+    if isinstance(exc, FillError):
+        return exc
+    try:
+        message = str(exc)
+    except Exception:
+        message = ""
+    header, _, call_log = message.lower().partition("\n")
+    log_entries = {line.strip().removeprefix("- ") for line in call_log.splitlines()}
+    if header.startswith("readonly at ") or "element is not editable" in log_entries:
+        reason = "element is readonly (not editable)"
+    elif "element is not an <input>, <textarea> or [contenteditable] element" in header:
+        reason = "element does not accept text input"
+    elif "element is not enabled" in log_entries:
+        reason = "element is disabled"
+    elif "element is not visible" in log_entries:
+        reason = "element is not visible"
+    elif isinstance(exc, TimeoutError) or header.startswith(("locator.fill: timeout ", "page.fill: timeout ")):
+        reason = "timed out while filling"
+    else:
+        reason = "browser could not fill the element"
+    return FillError(f"{operation}: {reason} at {locator}; attempted value={FORM_VALUE_MASK}")

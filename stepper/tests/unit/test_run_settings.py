@@ -80,6 +80,20 @@ def test_an_invalid_file_is_refused_naming_the_problem(home, doc, word):
     assert word in str(err.value)
 
 
+@pytest.mark.parametrize("key, maximum, error, empty_error", [
+    ("heal", 3, "heal must be a whole number from 0 to 3",
+     "heal must be a whole number from 0 to 3"),
+    ("slow_mo_ms", 5000, "slow_mo_ms must be a whole number from 0 to 5000, or empty",
+     None),
+])
+def test_numeric_settings_keep_their_bounds_and_errors(key, maximum, error, empty_error):
+    assert rs.check_value(key, 0) is None
+    assert rs.check_value(key, maximum) is None
+    assert rs.check_value(key, None) == empty_error
+    for value in (False, True, 1.0, 1.5, "1", -1, maximum + 1):
+        assert rs.check_value(key, value) == error, repr(value)
+
+
 def test_bad_json_is_refused_not_ignored(home):
     (home / rs.FILE_NAME).write_text("{nope")
     with pytest.raises(rs.RunSettingsError, match="not valid JSON"):
@@ -338,6 +352,23 @@ def ui(home, queue):
 
 def post(client, path, data):
     return client.post(path, data=data, headers={"Origin": ORIGIN})
+
+
+@pytest.mark.parametrize("mode, fields, expected", [
+    ("run", {}, {}),
+    ("run", {"viewport": "", "viewport_custom": " "}, {}),
+    ("run", {"viewport": "default"}, {"viewport": ""}),
+    ("run", {"viewport": "1440x900", "viewport_custom": ""}, {"viewport": "1440x900"}),
+    ("run", {"viewport": "1440x900", "viewport_custom": " 1024x700 "},
+     {"viewport": "1024x700"}),
+    ("global", {"viewport": "", "viewport_custom": ""}, {"viewport": ""}),
+])
+def test_viewport_form_selection(mode, fields, expected):
+    if mode == "global":
+        fields = {"show": "0", "heal": "0", "heal_cache": "1", "video": "0",
+                  "screenshots": "every", **fields}
+    parsed = sv.parse(list(fields.items()), mode)
+    assert {key: value for key, value in parsed.items() if key == "viewport"} == expected
 
 
 def test_plain_run_uses_global_and_flow_settings(ui, queue):

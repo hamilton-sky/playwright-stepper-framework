@@ -2,11 +2,12 @@
 test_workflow.py — Runs stepper JSON workflows as pytest tests.
 
 Usage:
-    # from the repo root
+    # From the repo root, using a disposable account with STEPPER_DISPOSABLE_OPENLIBRARY=1.
     pytest stepper/tests/test_workflow.py -v               # headless
     pytest stepper/tests/test_workflow.py -v --headed      # visible browser
     pytest stepper/tests/test_workflow.py --junitxml=reports/junit.xml
 """
+import os
 import sys
 from pathlib import Path
 
@@ -46,30 +47,37 @@ def _check_failures(results):
     )
 
 
+def _require_disposable_account():
+    if os.getenv("STEPPER_DISPOSABLE_OPENLIBRARY") != "1":
+        pytest.fail("This test clears a reading list. Use a disposable OpenLibrary account "
+                    "and set STEPPER_DISPOSABLE_OPENLIBRARY=1.")
+
+
 @pytest.mark.asyncio
-async def test_ol_search_and_add(stepper_browser, stepper_resolver):
+async def test_ol_search_and_add(stepper_resolver, request):
     """Full search-and-add workflow: search books, add to reading list, verify count."""
+    _require_disposable_account()
     results = await run(
         workflow_path=str(WORKFLOWS_DIR / "ol_search_and_add.json"),
-        _browser=stepper_browser,
+        headless=not request.config.getoption("--headed"),
         resolver=stepper_resolver,
     )
     _check_failures(results)
 
 
 @pytest.mark.asyncio
-async def test_ol_smoke(stepper_browser, stepper_resolver):
+async def test_ol_smoke(stepper_resolver, request):
     """Smoke test: quick sanity check that the site is reachable and searchable."""
     results = await run(
         workflow_path=str(WORKFLOWS_DIR / "ol_smoke_test.json"),
-        _browser=stepper_browser,
+        headless=not request.config.getoption("--headed"),
         resolver=stepper_resolver,
     )
     _check_failures(results)
 
 
 @pytest.mark.asyncio
-async def test_data_driven(stepper_browser, stepper_resolver, test_case, request):
+async def test_data_driven(stepper_resolver, test_case, request):
     """Data-driven workflow test.
 
     Requires --workflow and --data.  Optionally --case N (default 0) or --all-cases.
@@ -79,11 +87,12 @@ async def test_data_driven(stepper_browser, stepper_resolver, test_case, request
         pytest tests/ -v --workflow ol_search_and_add.json --data path/to/data.json --all-cases
         pytest tests/ -v --workflow ol_search_and_add.json --data path/to/data.json --case 2
     """
+    _require_disposable_account()
     workflow_path = _resolve_workflow(request.config.getoption("--workflow"))
     results = await run(
         workflow_path=str(workflow_path),
         variables=test_case,
-        _browser=stepper_browser,
+        headless=not request.config.getoption("--headed"),
         resolver=stepper_resolver,
     )
     _check_failures(results)

@@ -15,6 +15,9 @@ that is tried without one and fails on every call.
 """
 from __future__ import annotations
 
+import sys
+from types import ModuleType
+
 import pytest
 
 from stepper.engine.ai.providers import (
@@ -136,8 +139,7 @@ class _Response:
 
 
 def _stub_anthropic(monkeypatch) -> list[dict]:
-    """Replace anthropic.Anthropic with a client that records each request."""
-    import anthropic
+    """Provide an anthropic module with a client that records each request."""
 
     sent: list[dict] = []
 
@@ -151,7 +153,9 @@ def _stub_anthropic(monkeypatch) -> list[dict]:
             self.api_key = api_key
             self.messages = _Messages()
 
-    monkeypatch.setattr(anthropic, "Anthropic", _Client)
+    anthropic = ModuleType("anthropic")
+    anthropic.Anthropic = _Client
+    monkeypatch.setitem(sys.modules, "anthropic", anthropic)
     return sent
 
 

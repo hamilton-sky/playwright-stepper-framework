@@ -19,11 +19,13 @@ Subclasses define:
   - domain methods (search, fill_*, click_*, etc.)
 """
 from __future__ import annotations
+
 import asyncio
 import logging
+from collections.abc import Callable
 
 from poms.shared.constants import CONFIDENCE_AUTO, CONFIDENCE_WARN
-from poms.shared.diagnostics import log_swallowed
+from poms.shared.diagnostics import debug_enabled, log_swallowed, safe_fill_failure
 from poms.shared.locator import Locator
 
 logger = logging.getLogger(__name__)
@@ -31,6 +33,8 @@ logger = logging.getLogger(__name__)
 
 class BasePage:
     """Shared base for all site page objects across every POM package."""
+
+    register_form_value: Callable[[str], None] | None = None
 
     def __init__(self, driver, base_url: str, page=None, resolver=None,
                  behaviour=None):
@@ -87,6 +91,8 @@ class BasePage:
         every strategy in this tree catches its own and returns []. See
         .claude/rules/pom-layer.md.
         """
+        if action == "fill" and self.register_form_value is not None:
+            self.register_form_value(kwargs["value"])
         if self._resolver and self._page:
             cfg = locator.to_cfg()
             # A js_click (el.click()) reaches anything; the fallbacks then still
@@ -124,6 +130,9 @@ class BasePage:
                     )
                     return True
                 except Exception as e:
+                    if action == "fill":
+                        target = next(iter(locator.css_candidates()), locator.description)
+                        e = safe_fill_failure(e, target, operation="Locator.fill")
                     logger.warning("Resolver found element but %s failed: %s", action, e)
                     return False
             logger.warning(
@@ -144,7 +153,10 @@ class BasePage:
                 # A miss here is ordinary — the next candidate gets a turn. But
                 # this loop is driver-only mode's whole interaction path, so a
                 # code defect swallowed here is invisible by construction.
-                log_swallowed(f"BasePage._interact[{action}, css={css!r}]", exc, logger)
+                if action == "fill":
+                    self._log_fill_failure(exc, css)
+                else:
+                    log_swallowed(f"BasePage._interact[{action}, css={css!r}]", exc, logger)
                 continue
         return False
 
@@ -165,6 +177,8 @@ class BasePage:
     async def _resolve_and_fill(
         self, cfg: dict, value: str, description: str = ""
     ) -> bool:
+        if self.register_form_value is not None:
+            self.register_form_value(value)
         if self._resolver and self._page:
             result = await self._resolver.resolve(self._page, cfg, description, action="fill")
             if result.found and result.confidence >= CONFIDENCE_WARN:
@@ -181,7 +195,9 @@ class BasePage:
                     logger.info("✓ fill via %s (%.0f%%)", result.method, result.confidence * 100)
                     return True
                 except Exception as e:
-                    logger.warning("Resolver found element but fill failed: %s", e)
+                    target = cfg.get("css") or cfg.get("xpath") or repr(cfg)
+                    failure = safe_fill_failure(e, target, operation="Locator.fill")
+                    logger.warning("Resolver found element but fill failed: %s", failure)
                     return False
             logger.warning("Resolver could not find element for fill: %s", cfg)
             return False
@@ -192,9 +208,17 @@ class BasePage:
                 await self._driver.fill(css, value)
                 return True
             except Exception as exc:
-                log_swallowed("BasePage._resolve_and_fill[driver]", exc, logger)
+                self._log_fill_failure(exc, css)
                 return False
         return False
+
+    @staticmethod
+    def _log_fill_failure(exc: Exception, selector: str) -> None:
+        failure = safe_fill_failure(exc, selector, operation="Page.fill")
+        if debug_enabled():
+            logger.warning("%s", failure, exc_info=(type(failure), failure, exc.__traceback__))
+        else:
+            logger.debug("%s", failure)
 
     async def _resolve_and_click(
         self, cfg: dict, description: str = "", js_click: bool = False

@@ -12,7 +12,6 @@ No browser, no network. The page, resolver and reporter are stubs.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -28,6 +27,7 @@ from stepper.engine.interfaces import (
 from stepper.domains.web.conditions import web_conditions
 from stepper.domains.web.hooks import default_web_hooks
 from stepper.engine.runner.step_runner import StepRunner
+from stepper.engine.utils import dict_to_step_config
 
 
 # ── Doubles ───────────────────────────────────────────────────────────────────
@@ -222,13 +222,7 @@ async def test_true_when_runs_the_step(make_runner):
     assert action.calls == 1
 
 
-async def test_when_evaluation_error_fails_the_step_without_running_it(make_runner):
-    """
-    A condition that raises must not run the step it guards. It used to fail
-    open — log and run — so a broken guard ran exactly the step it was there
-    to hold back. Now the step fails, naming the condition, and the action is
-    never created. ("all" over a non-list raises TypeError.)
-    """
+async def test_malformed_when_fails_the_step_without_running_it(make_runner):
     action = ScriptedAction(["passed"])
     runner = make_runner({"scripted": action})
 
@@ -236,7 +230,7 @@ async def test_when_evaluation_error_fails_the_step_without_running_it(make_runn
 
     assert results[0].status == "failed"
     assert "could not be evaluated" in results[0].error
-    assert "TypeError" in results[0].error
+    assert "when.all must be a list" in results[0].error
     assert action.calls == 0
 
 
@@ -253,19 +247,30 @@ async def test_when_evaluation_error_respects_continue_on_failure(make_runner):
     assert action.calls == 1
 
 
-async def test_element_exists_failure_skips_rather_than_raising(make_runner, page):
-    """
-    Contrast with the tests above: evaluate_when handles element_exists errors
-    itself and returns False, so a broken selector *skips* the step. That is
-    fail-closed, and only for this one condition type.
-    """
+async def test_element_exists_failure_fails_the_guarded_step(make_runner, page):
     page.locator.side_effect = RuntimeError("detached frame")
     action = ScriptedAction(["passed"])
     runner = make_runner({"scripted": action})
 
     results, _ = await runner.run([step(when={"element_exists": "#gone"})])
 
-    assert results[0].status == "skipped"
+    assert results[0].status == "failed"
+    assert "RuntimeError" in results[0].error
+    assert "detached frame" not in results[0].error
+    assert action.calls == 0
+
+
+@pytest.mark.parametrize("malformed", [False, 0, "", [], None])
+async def test_falsey_raw_guard_is_preserved_and_fails(make_runner, malformed):
+    action = ScriptedAction(["passed"])
+    runner = make_runner({"scripted": action})
+    configured = dict_to_step_config({"action": "scripted", "when": malformed})
+    assert configured.when is malformed
+
+    results, _ = await runner.run([configured])
+
+    assert results[0].status == "failed"
+    assert "when must be an object" in results[0].error
     assert action.calls == 0
 
 

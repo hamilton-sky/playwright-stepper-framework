@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from stepper.engine.interfaces import ReporterStrategy, StepResult
+from stepper.engine.reporter.redact import redact_output, redact_text
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +24,9 @@ logger = logging.getLogger(__name__)
 def _safe_print(text: str) -> None:
     """Print safely on Windows consoles that don't support Unicode."""
     try:
-        print(text)
+        print(redact_text(text))
     except UnicodeEncodeError:
-        print(text.encode("ascii", errors="replace").decode("ascii"))
+        print(redact_text(text).encode("ascii", errors="replace").decode("ascii"))
 
 
 def _status_details(result: StepResult) -> dict:
@@ -66,10 +67,10 @@ class ConsoleReporter(ReporterStrategy):
         self._results.append(result)
         icon = {"passed": "OK", "failed": "FAIL", "skipped": "SKIP", "warned": "WARN",
                 "healed": "HEAL"}.get(result.status, "...")
-        desc = result.step.description or result.step.action
+        desc = redact_text(result.step.description, description=True) or result.step.action
         _safe_print(f"  {icon}  {desc}")
         if result.error:
-            safe_error = result.error.encode("ascii", errors="replace").decode("ascii")
+            safe_error = result.error
             _safe_print(f"       -> {safe_error}")
 
     def finish_suite(self) -> str:
@@ -122,7 +123,7 @@ class JsonReporter(ReporterStrategy):
                 for r in self._results
             ]
         }
-        self._path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        self._path.write_text(json.dumps(redact_output(report), indent=2), encoding="utf-8")
         logger.info(f"Report written: {self._path}")
         return str(self._path)
 
@@ -235,7 +236,7 @@ class AllureReporter(ReporterStrategy):
         }
 
         out_file = self._dir / f"{container['uuid']}-result.json"
-        out_file.write_text(json.dumps(container, indent=2), encoding="utf-8")
+        out_file.write_text(json.dumps(redact_output(container), indent=2), encoding="utf-8")
         logger.info(f"Allure result written: {out_file}")
         return str(out_file)
 

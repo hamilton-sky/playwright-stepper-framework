@@ -14,7 +14,6 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 
 from stepper.engine.interfaces import ActionFactory, ActionStrategy, StepConfig, StepResult
 from stepper.engine.runner.hooks import StepHook

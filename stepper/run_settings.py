@@ -89,6 +89,10 @@ def settings_path(stepper_root: Path | None = None) -> Path:
 
 # ── validation ───────────────────────────────────────────────────────────────
 
+def _is_int_in_range(value, maximum: int) -> bool:
+    return not isinstance(value, bool) and isinstance(value, int) and 0 <= value <= maximum
+
+
 def check_value(key: str, value) -> str | None:
     """Why `value` is wrong for `key`, or None. The one rule for every caller."""
     if key in ("show", "heal_cache", "video"):
@@ -105,14 +109,13 @@ def check_value(key: str, value) -> str | None:
             return str(exc).replace(f"{VIEWPORT_VAR}=", "viewport ")
         return None
     if key == "heal":
-        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_HEAL:
+        if not _is_int_in_range(value, MAX_HEAL):
             return f"heal must be a whole number from 0 to {MAX_HEAL}"
         return None
     if key == "slow_mo_ms":
         if value is None:
             return None
-        if isinstance(value, bool) or not isinstance(value, int) \
-                or not 0 <= value <= MAX_SLOW_MO_MS:
+        if not _is_int_in_range(value, MAX_SLOW_MO_MS):
             return f"slow_mo_ms must be a whole number from 0 to {MAX_SLOW_MO_MS}, or empty"
         return None
     if key == "screenshots":

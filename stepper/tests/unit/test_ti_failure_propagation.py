@@ -167,7 +167,6 @@ def _secure_action_with_flash(flash, url="http://127.0.0.1/login?error=1"):
 
 
 def test_view_secure_fails_when_the_secure_area_was_not_reached(monkeypatch):
-    from poms.ti.pages.secure_page import SecurePage
 
     action, page, ctx, step, (cls, _flash, _ready) = _secure_action_with_flash(None)
     monkeypatch.setattr(cls, "get_flash_message", _flash)
@@ -183,7 +182,6 @@ def test_view_secure_fails_when_the_secure_area_was_not_reached(monkeypatch):
 
 
 def test_view_secure_stores_the_flash_it_confirmed(monkeypatch):
-    from poms.ti.pages.secure_page import SecurePage
 
     action, page, ctx, step, (cls, _flash, _ready) = _secure_action_with_flash(
         "You logged into a secure area!", url="http://127.0.0.1/secure")

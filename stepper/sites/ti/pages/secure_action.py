@@ -6,6 +6,8 @@ from stepper.engine.interfaces import StepConfig, StepResult, ExecutionContext
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.engine.glue.glue_action import GlueAction
 from stepper.engine.params import Param
+from stepper.engine.reporter.redact import context_value_for_log
+
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +52,7 @@ class TiSecurePage(PageModule):
 
                 key = step.extra.get("key") or "ti_secure_flash"
                 context.store(key, flash)
-                logger.info("ti_view_secure ✓ — flash: %s", flash)
+                logger.info("ti_view_secure ✓ — flash: %s", context_value_for_log(key, flash))
                 return StepResult(step=step, status="passed", output={key: flash})
 
             except Exception as e:

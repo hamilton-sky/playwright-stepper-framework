@@ -43,7 +43,9 @@ from __future__ import annotations
 
 from typing import Callable, TypeVar
 
+from poms.shared.base_page import BasePage as SharedBasePage
 from stepper.engine.interfaces import ActionStrategy
+from stepper.engine.reporter.redact import register_form_value
 
 T = TypeVar("T")
 
@@ -113,8 +115,10 @@ class GlueAction(ActionStrategy):
         site rather than a silently un-humanised POM. Pass the behaviour handed
         to _execute — it may be None when the action runs outside a StepRunner.
         """
-        return pom_cls(*args, page=page, resolver=resolver,
-                       behaviour=behaviour, **kwargs)
+        pom = pom_cls(*args, page=page, resolver=resolver, behaviour=behaviour, **kwargs)
+        if isinstance(pom, SharedBasePage):
+            pom.register_form_value = register_form_value
+        return pom
 
     #: Per-action override. None means "whatever set_driver_factory last set",
     #: which is PlaywrightDriver unless something changed it.

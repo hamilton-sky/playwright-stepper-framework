@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from stepper import agent_api
+from stepper.bootstrap import project
 
 NOOP_FLOW = {"steps": [
     {"action": "noop_set", "description": "store a value", "extra": {"key": "x", "value": 1}},
@@ -26,14 +27,11 @@ NOOP_FLOW = {"steps": [
 
 
 @pytest.fixture
-def tidy_reports():
-    """Remove the report folders a real run in the test leaves behind."""
-    before = {p.name for p in agent_api._run_dirs(agent_api._STEPPER_ROOT)}
-    yield
-    import shutil
-    for p in agent_api._run_dirs(agent_api._STEPPER_ROOT):
-        if p.name not in before:
-            shutil.rmtree(p, ignore_errors=True)
+def tidy_reports(tmp_path, monkeypatch):
+    """Give real child runs a private project owned by pytest."""
+    folder, _ = project.init_project(tmp_path / "proj")
+    monkeypatch.setenv(project.ENV_VAR, str(folder))
+    return folder
 
 
 # ── inline flows ──────────────────────────────────────────────────────────────
@@ -43,6 +41,9 @@ def test_an_inline_flow_runs_once_and_is_not_saved(tidy_reports):
     got = agent_api.run_flow("zz_job_inline", flow=NOOP_FLOW, timeout_s=120)
     assert got["ran"] and got["status"] == "passed" and got["flow"] == "zz_job_inline"
     assert not discovery.workflow_files(agent_api._STEPPER_ROOT, "zz_job_inline")
+    report = Path(got["report_dir"])
+    assert report == tidy_reports / "reports" / got["run_id"]
+    assert (report / "results.json").is_file()
 
 
 def test_an_inline_flow_with_errors_is_refused_with_its_issues():
@@ -55,6 +56,10 @@ def test_an_inline_flow_with_errors_is_refused_with_its_issues():
 def test_an_inline_flow_may_be_json_text_or_a_step_list(flow, tidy_reports):
     got = agent_api.run_flow("zz_job_inline", flow=flow, timeout_s=120)
     assert got["ran"] is (not isinstance(flow, str))
+    if got["ran"]:
+        report = Path(got["report_dir"])
+        assert report == tidy_reports / "reports" / got["run_id"]
+        assert (report / "results.json").is_file()
 
 
 def test_an_inline_flow_needs_a_name_to_file_the_run_under():
@@ -96,6 +101,8 @@ def test_a_bundled_run_answers_with_its_artifacts(tidy_reports):
     got = agent_api.run_flow("zz_job_inline", flow=NOOP_FLOW, bundle=True, timeout_s=120)
     assert got["artifacts"][0]["name"] == "report.zip"
     assert Path(got["artifacts"][0]["path"]).parent == Path(got["report_dir"])
+    assert Path(got["report_dir"]) == tidy_reports / "reports" / got["run_id"]
+    assert zipfile.is_zipfile(got["artifacts"][0]["path"])
 
 
 # ── job mode over MCP ─────────────────────────────────────────────────────────

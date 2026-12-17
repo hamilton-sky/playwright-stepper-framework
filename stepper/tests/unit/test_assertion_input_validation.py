@@ -22,7 +22,6 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 
 from stepper.engine.actions.factory import build_default_registry
 from stepper.engine.interfaces import ExecutionContext, StepConfig

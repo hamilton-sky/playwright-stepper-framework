@@ -46,6 +46,11 @@ from typing import Any
 REFERENCE = re.compile(r"\{\{\s*([^}]+?)\s*\}\}")
 
 
+def is_item_binding(name: str) -> bool:
+    """Names supplied separately for each for_each_item child."""
+    return name in ("index", "item_url", "book_url") or name.startswith("item.")
+
+
 def has_reference(node: Any) -> bool:
     """
     Cheap scan, so a step with no tokens skips the copy entirely.

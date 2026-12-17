@@ -1,11 +1,9 @@
 """
 Every repository path the agent-facing docs name must exist.
 
-CLAUDE.md and the files under .claude/ are what a coding agent reads first,
-and they are the docs least likely to be reread by a person. A review found
-about fifteen real paths missing from CLAUDE.md's tree and several that named
-files long gone. This reads every `backticked` path in them that starts at a
-top-level folder of the repo and checks it is there.
+AGENTS.md, CLAUDE.md and the Markdown files under .claude/ guide contributors
+and coding agents. Check every backticked repository path they name that
+starts at a top-level folder covered by this test.
 
 Globs and placeholders (`*`, `<site>`, `{...}`) are skipped: they describe a
 shape, not a file.
@@ -19,7 +17,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 
-_DOCS = [ROOT / "CLAUDE.md", *sorted((ROOT / ".claude").rglob("*.md"))]
+_DOCS = [ROOT / "AGENTS.md", ROOT / "CLAUDE.md", *sorted((ROOT / ".claude").rglob("*.md"))]
 _TOP = ("stepper/", "poms/", "docs/", "examples/", "scripts/", ".claude/", ".github/")
 _PATH = re.compile(r"`([^`\s]+)`")
 _SHAPE = re.compile(r"[*<>{}$]|\.\.\.|…")

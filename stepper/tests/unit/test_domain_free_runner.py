@@ -22,7 +22,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from stepper.engine.interfaces import (
-    ActionFactory, ActionStrategy, ExecutionContext, StepConfig, StepResult,
+    ActionFactory, ActionStrategy, StepConfig, StepResult,
 )
 from stepper.engine.resolvers.null_resolver import NoResolverError, NullResolver
 from stepper.engine.runner.step_runner import StepRunner

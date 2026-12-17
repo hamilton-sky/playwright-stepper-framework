@@ -51,16 +51,6 @@ jobs:
     runs-on: ubuntu-24.04  # Playwright 1.56 has no chromium build for ubuntu-latest (26.04)
     needs: unit-tests
 
-    # Declared once for the whole job. These were previously repeated per step,
-    # which is how OPENLIBRARY_USERNAME / OPENLIBRARY_PASSWORD came to be missing
-    # from every one of them — the OpenLibrary steps could never authenticate.
-    env:
-      OPENLIBRARY_USERNAME: ${{ secrets.OPENLIBRARY_USERNAME }}
-      OPENLIBRARY_PASSWORD: ${{ secrets.OPENLIBRARY_PASSWORD }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-
     steps:
       - uses: actions/checkout@v4
 
@@ -87,6 +77,16 @@ jobs:
       - name: Install Playwright browsers
         run: playwright install chromium --with-deps
 
+      - name: Run offline browser tests
+        run: pytest stepper/tests/test_layout_in_browser.py -v --junitxml=reports/junit-layout.xml
+
+      - name: Upload offline browser results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-layout
+          path: reports/junit-layout.xml
+
       # The weights used to be committed, so this step printed "[skip]" and cost
       # nothing. They are a download cache now (see scripts/purge-model-history.sh
       # for why), so cache them here rather than re-fetching ~90MB per run.
@@ -99,10 +99,11 @@ jobs:
       - name: Download ML models
         run: python scripts/download_models.py
 
-      # Reads the values from the job env rather than interpolating ${{ secrets.* }}
-      # into the shell, so nothing secret is ever expanded into a command line.
       - name: Detect OpenLibrary credentials
         id: creds
+        env:
+          OPENLIBRARY_USERNAME: ${{ secrets.OPENLIBRARY_USERNAME }}
+          OPENLIBRARY_PASSWORD: ${{ secrets.OPENLIBRARY_PASSWORD }}
         run: |
           if [ -n "$OPENLIBRARY_USERNAME" ] && [ -n "$OPENLIBRARY_PASSWORD" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
@@ -113,8 +114,8 @@ jobs:
               echo "### ⚠ OpenLibrary steps skipped"
               echo
               echo "\`OPENLIBRARY_USERNAME\` / \`OPENLIBRARY_PASSWORD\` are not configured for this repository,"
-              echo "so the OpenLibrary smoke workflow and the integration test suite were skipped."
-              echo "SauceDemo coverage still ran."
+              echo "so the OpenLibrary smoke workflow and live OpenLibrary tests were skipped."
+              echo "Offline browser tests run independently."
               echo
               echo "Set them in **Settings → Secrets and variables → Actions** to enable them."
             } >> "$GITHUB_STEP_SUMMARY"
@@ -127,6 +128,12 @@ jobs:
 
       - name: Run smoke workflow (OpenLibrary)
         if: steps.creds.outputs.available == 'true'
+        env:
+          OPENLIBRARY_USERNAME: ${{ secrets.OPENLIBRARY_USERNAME }}
+          OPENLIBRARY_PASSWORD: ${{ secrets.OPENLIBRARY_PASSWORD }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: >
           python stepper/main.py
           --workflow stepper/sites/openlibrary/workflows/ol_smoke_test.json
@@ -134,6 +141,10 @@ jobs:
           --ci-output reports/ci-ol-smoke.json
 
       - name: Run smoke workflow (SauceDemo)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: >
           python stepper/main.py
           --workflow stepper/sites/saucedemo/workflows/sd_smoke_test.json
@@ -289,18 +300,10 @@ jobs:
             fi
           done
 
-          # The job's env carries the AI keys from secrets. Unset them here so a
-          # provider can never rescue a heal the no-AI path missed — otherwise
-          # this would stay green with that path broken once a key is added.
-          #
-          # Green is not enough on its own: a step the resolver rescues never
-          # reaches the healer, and the run stays green while exercising
-          # nothing. Each workflow breaks three selectors (marked strict, so
-          # only the healer can recover them) and must report three heals.
+          # Use the local healer without provider credentials or cached results.
           for wf in sd_heal_test sd_full_heal_flow; do
             echo "── $wf (healer: no AI key, no cache) ──"
-            if ! env -u GROQ_API_KEY -u GEMINI_API_KEY -u ANTHROPIC_API_KEY \
-                   python stepper/main.py run "$wf" --heal 2 --no-heal-cache \
+            if ! python stepper/main.py run "$wf" --heal 2 --no-heal-cache \
                    --vars "$vars" --ci --ci-output "reports/ci-sd-fixture-$wf.json"; then
               failed="$failed $wf"
             elif ! python -c "import json, sys; h = json.load(open(sys.argv[1]))['healed']; print(f'healed: {h}'); sys.exit(h != 3)" \
@@ -315,15 +318,17 @@ jobs:
             exit 1
           fi
 
-      # Every test under stepper/tests/ (excluding unit/) drives an OpenLibrary
-      # workflow, so the whole step depends on the credentials.
-      - name: Run stepper integration tests
+      - name: Run live OpenLibrary tests
         if: steps.creds.outputs.available == 'true'
-        run: pytest stepper/tests/ --ignore=stepper/tests/unit -v --junitxml=reports/junit-integration.xml
+        env:
+          OPENLIBRARY_USERNAME: ${{ secrets.OPENLIBRARY_USERNAME }}
+          OPENLIBRARY_PASSWORD: ${{ secrets.OPENLIBRARY_PASSWORD }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STEPPER_DISPOSABLE_OPENLIBRARY: ${{ vars.STEPPER_DISPOSABLE_OPENLIBRARY }}
+        run: pytest stepper/tests/test_workflow.py -v --junitxml=reports/junit-integration.xml
 
-      # always() so the report still uploads when tests FAIL — that is when it is
-      # most wanted — but not when the suite was skipped, which produced a
-      # "No files were found" warning on every credential-less run.
       - name: Upload integration test results
         if: always() && steps.creds.outputs.available == 'true'
         uses: actions/upload-artifact@v4

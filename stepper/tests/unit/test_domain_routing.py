@@ -27,7 +27,7 @@ from stepper.domains.web.hooks import ScreenshotHook
 from stepper.engine.runner.hooks import StepHook
 from stepper.engine.runner.step_runner import StepRunner
 from stepper.engine.runner.when_eval import (
-    ConditionRegistry, UnknownConditionError, core_conditions,
+    UnknownConditionError, core_conditions,
 )
 from stepper.engine.session import SessionSet
 

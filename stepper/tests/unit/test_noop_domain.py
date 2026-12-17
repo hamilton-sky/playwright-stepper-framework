@@ -20,7 +20,6 @@ import sys
 import textwrap
 from pathlib import Path
 
-import pytest
 
 from stepper.domains.web.session import get_domain
 from stepper.engine.interfaces import ExecutionContext, StepConfig

@@ -38,6 +38,8 @@ from stepper.engine.interfaces import (
 from stepper.engine.glue.base_page_module import PageModule
 from stepper.domains.db.params import resolve_params
 from stepper.engine.params import Param
+from stepper.engine.reporter.redact import context_value_for_log
+
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +191,7 @@ class DbActions(PageModule):
                 context.set_count(key, value)
             else:
                 context.store(key, value)
-            logger.info(f"db_query: {key}={value!r}")
+            logger.info("db_query: %s=%r", key, context_value_for_log(key, value))
             return StepResult(step=step, status="passed", output={key: value})
 
     class DbAssertCountAction(ActionStrategy):

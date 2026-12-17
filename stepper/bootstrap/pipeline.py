@@ -15,7 +15,7 @@ import re
 import logging
 import os
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -26,6 +26,10 @@ from stepper.bootstrap.discovery import SHARED, component_dir, components, site_
 from stepper.bootstrap.project   import artifacts_dir
 from stepper.bootstrap.reporting import build_reporters, serve_allure
 import stepper.domains.web.session  # noqa: F401  (importing it registers the "web" domain)
+from stepper.engine.reporter.redact import (
+    RedactingFormatter, current_values, form_scope, masked, redact_output, register_form_fields,
+)
+from stepper.engine.reporter.run_report_reporter import step_snapshot
 from stepper.engine.domain       import DomainNotReadyError, domain_names, get_domain
 from stepper.engine.session      import SessionSet
 
@@ -61,7 +65,7 @@ def _site_persists_session(site: str) -> bool:
     return bool(getattr(package, "PERSIST_SESSION", False))
 
 
-def _build_ci_summary(results, workflow_path, resolver, duration_s: float) -> dict:
+def _build_ci_summary(results, workflow_path, drift_score: float | None, duration_s: float) -> dict:
     """Build structured JSON summary for --ci output."""
     steps = []
     for r in results:
@@ -77,12 +81,6 @@ def _build_ci_summary(results, workflow_path, resolver, duration_s: float) -> di
     failed  = sum(1 for r in results if r.status == "failed")
     healed  = sum(1 for r in results if r.status == "healed")
     skipped = sum(1 for r in results if r.status == "skipped")
-
-    drift_score = None
-    if hasattr(resolver, "_drift_log"):
-        recent = resolver._drift_log.latest(1)
-        if recent:
-            drift_score = recent[0].get("drift_score")
 
     return {
         "workflow":    workflow_path,
@@ -198,6 +196,7 @@ class PreparedRun:
     #: The `when` vocabulary of every domain above, merged (M6). The run
     #: evaluates against exactly what the plan was validated against.
     conditions: Any = None
+    form_values: set[str] = field(default_factory=set, repr=False)
 
 
 @dataclass
@@ -389,8 +388,8 @@ def build_validated_registry(cfg: RunConfig, settings, screenshots_dir: Path, st
 
     # Conditions are resolved here rather than inside build_action_registry
     # because the merge needs the plan: which domains it uses decides which
-    # vocabularies apply. Sub-steps inside for_each / ensure_login get the same
-    # one as top-level steps.
+    # vocabularies apply. Nested and parallel steps use the same vocabulary
+    # as top-level steps.
     conditions = plan_conditions(cfg, steps, registry)
     for _name, action in registry.items():
         if isinstance(action, SubStepRunnerMixin):
@@ -519,7 +518,18 @@ def prepare_run(cfg: RunConfig, resolver=None) -> PreparedRun:
     any expensive resource is opened — and a caller that only wants to check a
     plan can stop after this call.
     """
-    steps    = plan_steps(cfg)
+    values = current_values()
+    if values is None:
+        values = set()
+    with form_scope(values):
+        return _prepare_run(cfg, resolver, values)
+
+
+def _prepare_run(cfg: RunConfig, resolver, values: set[str]) -> PreparedRun:
+    register_form_fields(cfg.variables)
+    steps = plan_steps(cfg)
+    snapshots = [step_snapshot(step) for step in steps]
+    register_form_fields(snapshots)
     settings = build_settings(cfg)
 
     if resolver is None:
@@ -557,13 +567,13 @@ def prepare_run(cfg: RunConfig, resolver=None) -> PreparedRun:
 
     # After every refusal above, so a refused run leaves no folder behind.
     if test_reporter is not None and hasattr(test_reporter, "save_flow"):
-        test_reporter.save_flow(cfg.run_label, steps)
+        test_reporter.save_flow(cfg.run_label, redact_output(masked(snapshots)))
 
     return PreparedRun(
         cfg=cfg, steps=steps, settings=settings, resolver=resolver,
         reporter=reporter, test_reporter=test_reporter, registry=registry,
         screenshots_dir=screenshots_dir, subflow_action=subflow_action,
-        domains=domains, conditions=conditions,
+        domains=domains, conditions=conditions, form_values=values,
     )
 
 
@@ -719,9 +729,11 @@ def _tee_logs_to_run_file(test_reporter):
         log_path = test_reporter.manager.current_test_dir / "logs" / "run.log"
         handler = logging.FileHandler(log_path, encoding="utf-8")
         handler.setLevel(logging.DEBUG)   # file gets DEBUG; console stays INFO
-        handler.setFormatter(logging.Formatter(
+        handler.setFormatter(RedactingFormatter(logging.Formatter(
             "%(asctime)s | %(levelname)s | %(name)s | %(message)s", datefmt="%H:%M:%S"
-        ))
+        )))
+        values = current_values()
+        handler.addFilter(lambda record: current_values() is values)
         logging.getLogger().addHandler(handler)
     try:
         yield
@@ -733,16 +745,27 @@ def _tee_logs_to_run_file(test_reporter):
             handler.close()
 
 
-def _write_ci_summary(cfg: RunConfig, results, resolver, duration_s: float) -> None:
-    summary = _build_ci_summary(results, cfg.workflow_path, resolver, duration_s)
-    print(json.dumps(summary, indent=2))
+@asynccontextmanager
+async def _logged_run(prepared: PreparedRun, sessions):
+    with ExitStack() as logs:
+        try:
+            logs.enter_context(_tee_logs_to_run_file(prepared.test_reporter))
+            yield
+        finally:
+            await close_run(prepared, sessions)
+
+
+def _write_ci_summary(cfg: RunConfig, results, drift_score: float | None, duration_s: float) -> None:
+    summary = _build_ci_summary(results, cfg.workflow_path, drift_score, duration_s)
+    rendered = json.dumps(redact_output(summary), indent=2)
+    print(rendered)
     if cfg.ci_output:
         # Create the parent dir first: on a failing run nothing else has
         # written to reports/ yet, and a FileNotFoundError here would
         # discard the very summary that explains the failure.
         out_path = Path(cfg.ci_output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        out_path.write_text(rendered, encoding="utf-8")
         logger.info(f"CI summary written to {cfg.ci_output}")
 
 
@@ -770,6 +793,13 @@ async def _save_session_if_logged_in(cfg: RunConfig, settings, context, results,
 
 async def execute_pipeline(pipeline: Pipeline) -> list:
     """Run the planned steps and write out everything the run produced."""
+    with form_scope(pipeline.prepared.form_values):
+        results, _, _ = await _execute_pipeline(pipeline)
+    return results
+
+
+async def _execute_pipeline(pipeline: Pipeline, *, data_row: bool = False) -> tuple[list, float, float | None]:
+    """Return step results, runner time and the drift score at suite completion."""
     cfg      = pipeline.cfg
     prepared = pipeline.prepared
 
@@ -781,16 +811,19 @@ async def execute_pipeline(pipeline: Pipeline) -> list:
 
     prepared.reporter.finish_suite()
 
-    if cfg.ci:
-        _write_ci_summary(cfg, results, prepared.resolver, duration_s)
-
+    # A pending shadow comparison can report a disagreement when its page closes.
     drift_log = getattr(prepared.resolver, "_drift_log", None)
+    recent = drift_log.latest(1) if cfg.ci and drift_log is not None else []
+    drift_score = recent[0].get("drift_score") if recent else None
+    if cfg.ci and not data_row:
+        _write_ci_summary(cfg, results, drift_score, duration_s)
+
     if cfg.shadow and drift_log is not None:
         drift_log.flush()
 
     await _save_session_if_logged_in(cfg, prepared.settings, _browser_context(pipeline),
                                      results, prepared.registry)
-    return results
+    return results, duration_s, drift_score
 
 
 def _browser_context(pipeline: Pipeline):
@@ -860,24 +893,30 @@ async def run(
         slow_mo_ms=slow_mo_ms,
     )
 
-    # Plan and validate before anything expensive is opened.
-    prepared = prepare_run(cfg, resolver=resolver)
-
-    # Nothing is launched until build_pipeline opens the session, and closing it
-    # is what flushes a recorded video — so it has to happen even when the run
-    # raised, and even when build_pipeline itself did.
-    sessions = build_session_set(prepared)
-    try:
-        with _tee_logs_to_run_file(prepared.test_reporter):
+    with _run_form_scope():
+        # Plan and validate before anything expensive is opened.
+        prepared = prepare_run(cfg, resolver=resolver)
+        sessions = build_session_set(prepared)
+        async with _logged_run(prepared, sessions):
             pipeline = await build_pipeline(prepared, sessions, observers=observers)
             results = await execute_pipeline(pipeline)
+
+        if cfg.allure_serve:
+            serve_allure(_stepper_root)
+        return results
+
+
+@contextmanager
+def _run_form_scope():
+    """Retain values in the enclosing scope for CLI errors and aggregate CI output."""
+    outer = current_values()
+    values: set[str] = set()
+    try:
+        with form_scope(values):
+            yield
     finally:
-        await close_run(prepared, sessions)
-
-    if cfg.allure_serve:
-        serve_allure(_stepper_root)
-
-    return results
+        if outer is not None:
+            outer.update(values)
 
 
 def _domain_hooks(name: str, screenshots_dir, screenshots: str) -> list:
@@ -1049,6 +1088,11 @@ async def run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> lis
     Returns every row's step results, concatenated, so the caller can derive an
     exit code. It used to return None and the CLI exited 0 whatever the rows did.
     """
+    with _run_form_scope():
+        return await _run_data_rows(cfg, rows, cli_vars)
+
+
+async def _run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> list:
     settings = build_settings(cfg)
     resolver = build_resolver(settings.use_visual_ai)
     # Domains register themselves from each folder's register(), which
@@ -1061,21 +1105,24 @@ async def run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> lis
     cfg      = replace(cfg, domain=primary_domain(cfg, plan_steps(first), _catalog_registry()))
     domain   = get_domain(cfg.domain)
     all_results: list = []
+    duration_s = 0.0
+    drift_score = None
 
     async with domain.shared(cfg, settings) as shared:
         for i, row in enumerate(rows, 1):
             merged = {**row, **cli_vars}
-            logger.info(f"[data-driven] row {i}/{len(rows)}: {merged}")
+            logger.info("[data-driven] row %s/%s", i, len(rows))
 
-            row_cfg  = replace(cfg, variables=merged, allure_serve=False)
-            prepared = prepare_run(row_cfg, resolver=resolver)
-            sessions = build_session_set(prepared, shared=shared)
-            with _tee_logs_to_run_file(prepared.test_reporter):
-                try:
+            with _run_form_scope():
+                row_cfg  = replace(cfg, variables=merged, allure_serve=False)
+                prepared = prepare_run(row_cfg, resolver=resolver)
+                sessions = build_session_set(prepared, shared=shared)
+                async with _logged_run(prepared, sessions):
                     pipeline = await build_pipeline(prepared, sessions)
-                    all_results.extend(await execute_pipeline(pipeline))
-                finally:
-                    # Closes this row's context; the shared browser outlives it.
-                    await close_run(prepared, sessions)
+                    results, row_duration_s, drift_score = await _execute_pipeline(pipeline, data_row=True)
+                    all_results.extend(results)
+                    duration_s += row_duration_s
 
+    if cfg.ci:
+        _write_ci_summary(cfg, all_results, drift_score, duration_s)
     return all_results

@@ -366,10 +366,18 @@ class PipelineExecutor:
             if site_of(str(workflow_path)) != SHARED:
                 raise RuntimeError(
                     f"temp dir {tmp} names a site; set TMPDIR outside any sites/ folder")
+            steps = []
+            for step in mapped.steps:
+                raw = asdict(step)
+                raw.pop("_explicit_when_null")
+                if not step.has_when:
+                    raw.pop("when")
+                steps.append(raw)
+
             workflow_path.write_text(json.dumps({
                 "name": "brightsky verify",
                 "domain": "web",
-                "steps": [asdict(step) for step in mapped.steps],
+                "steps": steps,
             }), encoding="utf-8")
 
             cfg = pipeline.RunConfig(

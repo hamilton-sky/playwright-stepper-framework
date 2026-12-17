@@ -23,7 +23,6 @@ import re
 import sys
 import textwrap
 from functools import lru_cache
-from pathlib import Path
 
 import pytest
 
