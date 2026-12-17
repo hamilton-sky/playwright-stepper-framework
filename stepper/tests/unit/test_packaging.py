@@ -13,7 +13,6 @@ directory is added without being declared.
 """
 from __future__ import annotations
 
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -38,6 +37,8 @@ _FORBIDDEN_TOP_LEVEL = ("engine", "bootstrap", "sites", "main", "cli")
 
 @pytest.fixture(scope="module")
 def config() -> dict:
+    # tomllib is 3.11+; on 3.10 only the tests that read pyproject.toml skip.
+    tomllib = pytest.importorskip("tomllib", reason="tomllib is Python 3.11+")
     return tomllib.loads(_PYPROJECT.read_text(encoding="utf-8"))
 
 

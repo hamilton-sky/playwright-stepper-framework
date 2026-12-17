@@ -184,6 +184,6 @@ def test_web_screenshot_is_registered_with_the_runs_screenshots_dir(tmp_path):
 
 
 def test_the_probe_script_ships_in_the_package_data():
-    import tomllib
+    tomllib = pytest.importorskip("tomllib", reason="tomllib is Python 3.11+")
     cfg = tomllib.loads((Path(__file__).resolve().parents[3] / "pyproject.toml").read_text())
     assert "layout_probes.js" in cfg["tool"]["setuptools"]["package-data"]["*"]
