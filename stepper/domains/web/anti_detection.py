@@ -148,7 +148,7 @@ class AntiDetection:
                 if element:
                     logger.warning("AntiDetection: CAPTCHA detected — %s (%s)", label, selector)
                     return label
-            except Exception:
-                # Page may be mid-navigation; skip this selector silently
-                continue
+            except Exception as exc:
+                # Page may be mid-navigation; skip this selector, but say so.
+                logger.debug("AntiDetection: CAPTCHA probe %s failed: %s", selector, exc)
         return None

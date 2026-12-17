@@ -25,7 +25,7 @@ def pytest_addoption(parser):
     try:
         parser.addoption("--headed", action="store_true", default=False,
                          help="Run browser in headed (visible) mode")
-    except Exception:
+    except ValueError:  # nosec B110 - pytest refuses an option another conftest already added
         pass
     try:
         parser.addoption(
@@ -34,7 +34,7 @@ def pytest_addoption(parser):
             help="Workflow filename or path for data-driven test "
                  "(e.g. ol_search_and_add.json or an absolute path)",
         )
-    except Exception:
+    except ValueError:  # nosec B110 - pytest refuses an option another conftest already added
         pass
     try:
         parser.addoption(
@@ -42,17 +42,17 @@ def pytest_addoption(parser):
             default=None,
             help="Path to a JSON array file of variable objects for the data-driven test",
         )
-    except Exception:
+    except ValueError:  # nosec B110 - pytest refuses an option another conftest already added
         pass
     try:
         parser.addoption("--case", type=int, default=0,
                          help="Index of the test case to run (default: 0)")
-    except Exception:
+    except ValueError:  # nosec B110 - pytest refuses an option another conftest already added
         pass
     try:
         parser.addoption("--all-cases", action="store_true", default=False,
                          help="Run all cases from the --data file")
-    except Exception:
+    except ValueError:  # nosec B110 - pytest refuses an option another conftest already added
         pass
 
 
