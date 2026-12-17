@@ -6,7 +6,25 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`paginate` fails when a page's extraction fails.** It used to stop and pass, so
+  an empty crawl and a broken selector looked the same. A page whose extraction passes
+  with no items still ends the crawl and passes; the crawl now stops at that page
+  instead of trying the next one. The error names the page, and `paginated_data` keeps
+  the items of the pages before it. **Migration:** a flow whose page after the last has
+  no matching elements at all failed silently before and fails now; set
+  `extract_config.allow_empty: true` on it.
+
 ### Fixed
+
+- `paginate` with `next_url_pattern` could not run from a workflow: the runner treated
+  its `{{page_num}}` as an unresolved context reference and failed the step before it
+  started. Other `{{name}}` references in the step still resolve from the context.
+- Static analysis: `--allure-serve` no longer crashes with `FileNotFoundError` when
+  `allure` is missing, the mac domain calls `osascript` and `screencapture` by absolute
+  path, and two swallowed exceptions are logged. `pyrepnix check` reports no new
+  findings; [docs/static-analysis.md](docs/static-analysis.md) lists every finding.
 
 - `stepper ui --open` in a project folder opened a server that was already running for a
   different folder, often one with no project at all, so the Flows page said "No Stepper

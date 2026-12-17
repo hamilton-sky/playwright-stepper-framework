@@ -731,6 +731,14 @@ def _resolve_context_vars(
             resolved, absent = resolve(outer, lookup)
             resolved["steps"], child_missing = resolve(children, child_lookup)
             absent.extend(child_missing)
+        elif field == "extra" and step.action == "paginate" and "next_url_pattern" in value:
+            # {{page_num}} is paginate's own loop variable, filled per page.
+            def page_lookup(name):
+                if name == "page_num":
+                    return True, "{{page_num}}"
+                return lookup(name)
+
+            resolved, absent = resolve(value, page_lookup)
         else:
             resolved, absent = resolve(value, lookup)
         missing.extend(absent)
