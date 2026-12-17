@@ -716,7 +716,8 @@ def _resolve_context_vars(
     missing: list[str] = []
 
     for field in _TEMPLATED_FIELDS:
-        value = getattr(step, field, None)
+        original = getattr(step, field, None)
+        value = _shield_page_num(original) if field == "extra" else original
         if not has_reference(value):
             continue
         if field == "extra" and step.action == "for_each_item" and "steps" in value:
@@ -731,18 +732,12 @@ def _resolve_context_vars(
             resolved, absent = resolve(outer, lookup)
             resolved["steps"], child_missing = resolve(children, child_lookup)
             absent.extend(child_missing)
-        elif field == "extra" and step.action == "paginate" and "next_url_pattern" in value:
-            # {{page_num}} is paginate's own loop variable, filled per page.
-            def page_lookup(name):
-                if name == "page_num":
-                    return True, "{{page_num}}"
-                return lookup(name)
-
-            resolved, absent = resolve(value, page_lookup)
         else:
             resolved, absent = resolve(value, lookup)
         missing.extend(absent)
-        if resolved != value:
+        if field == "extra":
+            resolved = _unshield_page_num(resolved)
+        if resolved != original:
             changed[field] = resolved
 
     if "when" in changed and changed["when"] is None:
@@ -750,6 +745,34 @@ def _resolve_context_vars(
     if not changed:
         return step, list(dict.fromkeys(missing))
     return dataclasses.replace(step, **changed), list(dict.fromkeys(missing))
+
+
+_PAGE_NUM = "{{page_num}}"
+_PAGE_NUM_SHIELD = "\x00page_num\x00"
+
+
+def _shield_page_num(node):
+    """Hide paginate's own {{page_num}} in every next_url_pattern, at any depth.
+
+    paginate fills it per page; resolving it from the context failed the step,
+    or the for_each_item / parallel step holding it, before anything ran."""
+    if isinstance(node, dict):
+        return {k: (v.replace(_PAGE_NUM, _PAGE_NUM_SHIELD)
+                    if k == "next_url_pattern" and isinstance(v, str) else _shield_page_num(v))
+                for k, v in node.items()}
+    if isinstance(node, list):
+        return [_shield_page_num(v) for v in node]
+    return node
+
+
+def _unshield_page_num(node):
+    if isinstance(node, str):
+        return node.replace(_PAGE_NUM_SHIELD, _PAGE_NUM)
+    if isinstance(node, dict):
+        return {k: _unshield_page_num(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_unshield_page_num(v) for v in node]
+    return node
 
 
 def _unresolved_error(missing: list[str], ctx: ExecutionContext) -> str:

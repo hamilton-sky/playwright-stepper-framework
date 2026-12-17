@@ -369,6 +369,36 @@ async def test_url_pagination_runs_through_the_runner_with_page_num_left_to_it(p
     assert page.goto.await_args_list[0].args[0].endswith("/fiction?page=2")
 
 
+def test_page_num_survives_inside_a_for_each_item_child():
+    """The same reference one level down: a paginate inside for_each_item."""
+    from stepper.engine.runner.step_runner import _resolve_context_vars
+
+    ctx = ExecutionContext()
+    ctx.store("section", "fiction")
+    step = StepConfig(action="for_each_item", description="each", extra={
+        "steps": [{"action": "paginate", "description": "crawl",
+                   "extra": {"extract_config": {"selector": ".r"},
+                             "next_url_pattern": "/{{section}}?page={{page_num}}"}}]})
+
+    resolved, missing = _resolve_context_vars(step, ctx)
+
+    assert missing == []
+    child = resolved.extra["steps"][0]["extra"]
+    assert child["next_url_pattern"] == "/fiction?page={{page_num}}"
+
+
+def test_page_num_outside_next_url_pattern_is_still_a_missing_reference():
+    from stepper.engine.runner.step_runner import _resolve_context_vars
+
+    step = StepConfig(action="paginate", description="crawl", extra={
+        "extract_config": {"selector": ".r", "context_key": "{{page_num}}"},
+        "next_url_pattern": "/p{{page_num}}"})
+
+    _, missing = _resolve_context_vars(step, ExecutionContext())
+
+    assert missing == ["page_num"]
+
+
 async def test_a_failed_extraction_reaches_the_ci_summary_and_exit_code(page):
     """Through the real runner: continue_on_failure runs the next step, and the
     failure still lands in the CI JSON and the process exit code."""

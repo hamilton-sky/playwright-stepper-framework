@@ -457,6 +457,6 @@ def test_windows_summary_locked_by_another_process_is_skipped(archive, caplog):
         with pytest.raises(PermissionError):
             path.read_bytes()
         _assert_kept(archive)
-        _warning(caplog)
+        assert _warning(caplog).endswith(("cannot read archive", "cannot inspect archive"))
     finally:
         _winapi.CloseHandle(handle)
