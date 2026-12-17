@@ -45,7 +45,7 @@ def test_a_parent_folder_named_sites_is_not_a_site():
 
 
 def test_a_sites_folder_outside_stepper_names_no_site():
-    assert RunConfig(workflow_path="/tmp/sites/openlibrary/flow.json").site == "shared"
+    assert RunConfig(workflow_path="/tmp/sites/openlibrary/flow.json").site == "shared"  # nosec B108 - a path string the test never creates
 
 
 # ── B5 ────────────────────────────────────────────────────────────────────────
@@ -89,9 +89,9 @@ def test_the_primary_domain_is_the_first_step_s(tmp_path):
 
 # ── session saving is declared, not listed ────────────────────────────────────
 
-def test_login_actions_declare_that_they_establish_a_session():
+def test_login_actions_declare_that_they_establish_a_session(tmp_path):
     registry = main.build_action_registry(
-        RunConfig(task="x"), main.build_settings(RunConfig(task="x")), Path("/tmp"))
+        RunConfig(task="x"), main.build_settings(RunConfig(task="x")), tmp_path)
     for name in ("ol_ensure_login", "sd_login", "ensure_login"):
         assert registry.create(name).establishes_session, name
     assert not registry.create("click").establishes_session

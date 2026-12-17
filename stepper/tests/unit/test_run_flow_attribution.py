@@ -4,7 +4,7 @@ import io
 import json
 import os
 import re
-import subprocess
+import subprocess  # nosec B404 - the test starts child processes with argv lists
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import Mock

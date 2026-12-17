@@ -108,7 +108,7 @@ def _actions():
 
     return [
         (PTLoginPage.PTLoginAction(),
-         {"email": "e@example.test", "password": "p"}),
+         {"email": "e@example.test", "password": "p"}),  # nosec B105 - synthetic test credential
         (PTHotelSearchPage.PTSearchHotelsAction(),
          {"destination": "Dubai", "checkin": "01-01-2027", "checkout": "02-01-2027"}),
         (PTHotelDetailPage.PTBookHotelAction(),

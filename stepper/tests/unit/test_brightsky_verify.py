@@ -26,7 +26,7 @@ from stepper.brightsky.verify import (
     verify_slug,
 )
 
-TOKEN = "bst_verify_secret_token_3a7c1f"
+TOKEN = "bst_verify_secret_token_3a7c1f"  # nosec B105 - synthetic test credential
 URL = "https://bright-sky.example.com"
 SLUG = "openlibrary-find-author"
 QUEUE = "/api/workflows/verification-queue"

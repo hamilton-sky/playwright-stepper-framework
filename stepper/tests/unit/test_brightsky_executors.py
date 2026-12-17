@@ -478,11 +478,11 @@ async def test_pipeline_refuses_a_temp_dir_that_names_a_site(pipeline, tmp_path,
 
 
 def test_importing_the_executor_does_not_import_the_pipeline():
-    import subprocess
+    import subprocess  # nosec B404 - the test starts child processes with argv lists
     import sys
 
     code = ("import sys; import stepper.brightsky.executor; "
             "print('stepper.bootstrap.pipeline' in sys.modules)")
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
                          cwd=str(Path(__file__).resolve().parents[3]), check=True)
     assert out.stdout.strip() == "False"

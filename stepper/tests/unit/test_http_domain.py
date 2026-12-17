@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import socket
-import subprocess
+import subprocess  # nosec B404 - the test starts child processes with argv lists
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -190,7 +190,7 @@ def test_every_action_docstring_starts_with_a_whole_sentence():
 
 
 def test_the_domain_never_imports_playwright():
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
         [sys.executable, "-c",
          "import sys; from stepper.domains.http.register import HTTP_DOMAIN; "
          "import stepper.domains.http.actions; "
@@ -618,7 +618,7 @@ def test_an_http_workflow_runs_through_the_cli(server, tmp_path):
     summary = tmp_path / "ci.json"
     env = {**os.environ, "STEPPER_HTTP_BASE_URL": server, "PYTHONDONTWRITEBYTECODE": "1"}
 
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
         [sys.executable, "stepper/main.py", "run", str(workflow), "--heal", "0",
          "--ci", "--ci-output", str(summary)],
         capture_output=True, text=True, cwd=_REPO_ROOT, env=env,
@@ -647,7 +647,7 @@ def test_the_shipped_http_smoke_runs_against_the_fixture_api(tmp_path):
         env = {**os.environ, "STEPPER_HTTP_BASE_URL": f"http://{host}:{port}",
                "PYTHONDONTWRITEBYTECODE": "1"}
 
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
             [sys.executable, "stepper/main.py", "run", "http_smoke", "--heal", "0",
              "--ci", "--ci-output", str(summary)],
             capture_output=True, text=True, cwd=_REPO_ROOT, env=env,

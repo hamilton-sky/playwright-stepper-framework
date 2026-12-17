@@ -3,7 +3,7 @@
 import json
 import os
 import stat
-import subprocess
+import subprocess  # nosec B404 - the test starts child processes with argv lists
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -73,7 +73,7 @@ def test_public_cli_ignores_unreadable_archive(tmp_path):
             )
             env["BLOCKED_ARCHIVE_SUMMARY"] = str(blocked)
             env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(tmp_path), env.get("PYTHONPATH"))))
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 - sys.executable or a fixed tool, fixed argv, no shell
             [sys.executable, "-m", "stepper", "run", "noop_smoke"],
             env=env, encoding="utf-8", capture_output=True, timeout=30, check=False,
         )

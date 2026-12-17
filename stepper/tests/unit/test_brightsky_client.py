@@ -35,7 +35,7 @@ from stepper.brightsky.client import (
 from stepper.brightsky.config import BrightSkyConfig
 from stepper.brightsky.models import Proposal, RunReport, RunStep
 
-TOKEN = "bst_unit_secret_token_9d1e4b"
+TOKEN = "bst_unit_secret_token_9d1e4b"  # nosec B105 - synthetic test credential
 URL = "https://bright-sky.example.com"
 SLUG = "openlibrary-find-author"
 

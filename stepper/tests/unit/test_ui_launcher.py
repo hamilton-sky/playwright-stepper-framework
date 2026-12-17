@@ -141,7 +141,7 @@ def test_windows_script_doubles_curly_quotes_and_has_a_bom(tmp_path):
 
 
 def test_linux_entry_cannot_gain_a_key_from_a_newline(tmp_path):
-    work = "/tmp/x\nExec=/bin/evil"
+    work = "/tmp/x\nExec=/bin/evil"  # nosec B108 - a path string the test never creates
     launcher.build_launcher("Linux", tmp_path / "applications", python="/usr/bin/python3",
                             workdir=work, icon=tmp_path / "i\nj.png")
     lines = (tmp_path / "applications" / "stepper.desktop").read_text().splitlines()

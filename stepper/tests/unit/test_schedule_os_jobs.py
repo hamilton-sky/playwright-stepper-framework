@@ -4,7 +4,7 @@ import json
 import os
 import plistlib
 import sys
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosec B405 - parses XML the code under test wrote to tmp_path
 from pathlib import Path
 
 import pytest
@@ -260,7 +260,7 @@ def test_schtasks_install_and_uninstall(env, monkeypatch):
     xml, cmd = (env.project / "schedules" / "0badc0de.xml"), (env.project / "schedules" / "0badc0de.cmd")
     assert result == {"backend": "schtasks", "path": "\\Stepper\\0badc0de"}
     assert xml.read_bytes()[:2] in (b"\xff\xfe", b"\xfe\xff")
-    root = ET.fromstring(xml.read_bytes())
+    root = ET.fromstring(xml.read_bytes())  # nosec B314 - parses XML the code under test wrote to tmp_path
     assert root.find(".//t:StartWhenAvailable", _NS).text.lower() == "true"
     trigger = root.find(".//t:CalendarTrigger", _NS)
     assert trigger.find("t:Repetition/t:Interval", _NS).text == "PT6H"
@@ -321,7 +321,7 @@ def test_cron_install_and_uninstall_wait_for_the_stores_lock(env, monkeypatch):
 def test_schtasks_weekly_trigger(env):
     from stepper.schedules import os_jobs
     os_jobs.backend_for("Windows").install(_entry(kind="weekly", days=["mon", "sun"]), env.project)
-    root = ET.fromstring((env.project / "schedules" / "0badc0de.xml").read_bytes())
+    root = ET.fromstring((env.project / "schedules" / "0badc0de.xml").read_bytes())  # nosec B314 - parses XML the code under test wrote to tmp_path
     days = root.find(".//t:ScheduleByWeek/t:DaysOfWeek", _NS)
     assert [d.tag.split("}")[1] for d in days] == ["Monday", "Sunday"]
     assert root.find(".//t:Repetition", _NS) is None

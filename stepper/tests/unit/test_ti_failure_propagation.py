@@ -73,7 +73,7 @@ def _actions():
         (TiCheckboxesPage.TiToggleCheckboxesAction(), {}),
         (TiJsAlertsPage.TiHandleAlertsAction(), {}),
         (TiHoversPage.TiHoverUserAction(), {}),
-        (TiLoginPage.TiLoginAction(), {"username": "u", "password": "p"}),
+        (TiLoginPage.TiLoginAction(), {"username": "u", "password": "p"}),  # nosec B105 - synthetic test credential
         (TiLogoutPage.TiLogoutAction(), {}),
     ]
 

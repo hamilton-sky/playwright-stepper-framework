@@ -200,7 +200,7 @@ def test_screenshots_are_recorded_by_filename_not_absolute_path(reporter):
     They live beside the report. An absolute path from the machine that ran it
     is meaningless to anyone reading the artifact later.
     """
-    _run(reporter, _result(screenshots=["/tmp/run/step_01.png", "/tmp/run/step_02.png"]))
+    _run(reporter, _result(screenshots=["/tmp/run/step_01.png", "/tmp/run/step_02.png"]))  # nosec B108 - a path string the test never creates
 
     assert _artifact(reporter, "results.json")["steps"][0]["screenshots"] == [
         "step_01.png", "step_02.png",
@@ -208,7 +208,7 @@ def test_screenshots_are_recorded_by_filename_not_absolute_path(reporter):
 
 
 def test_a_single_screenshot_is_recorded_as_a_one_item_list(reporter):
-    _run(reporter, _result(screenshot="/tmp/run/only.png"))
+    _run(reporter, _result(screenshot="/tmp/run/only.png"))  # nosec B108 - a path string the test never creates
 
     assert _artifact(reporter, "results.json")["steps"][0]["screenshots"] == ["only.png"]
 

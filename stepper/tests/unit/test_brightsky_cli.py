@@ -23,7 +23,7 @@ from stepper import cli
 from stepper.brightsky.client import BrightSkyClient, HttpResponse
 from stepper.brightsky.executor import ExecutedStep
 
-TOKEN = "tok-SECRET-123"
+TOKEN = "tok-SECRET-123"  # nosec B105 - synthetic test credential
 URL = "https://bright-sky.example.com"
 SLUG = "openlibrary-find-author"
 QUEUE = "/api/workflows/verification-queue"

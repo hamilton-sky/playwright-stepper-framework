@@ -240,10 +240,14 @@ def test_no_model_weights_are_tracked():
     fetches on demand. Both loaders fall back to the hub id when the directory
     is absent, so nothing under stepper/models/ needs to be in the repo.
     """
-    import subprocess
+    import shutil
+    import subprocess  # nosec B404 - runs git with an argv list, no shell
 
-    tracked = subprocess.run(
-        ["git", "ls-files", "stepper/models"],
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git is not installed")
+    tracked = subprocess.run(  # nosec B603 - resolved git, fixed arguments
+        [git, "ls-files", "stepper/models"],
         cwd=_REPO_ROOT, capture_output=True, text=True, check=False,
     ).stdout.split()
 

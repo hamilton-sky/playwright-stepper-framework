@@ -56,7 +56,7 @@ def test_site_is_shared_for_a_natural_language_task():
 
 
 def test_site_is_shared_for_a_workflow_outside_a_sites_directory():
-    assert RunConfig(workflow_path="/tmp/scratch/my_flow.json").site == "shared"
+    assert RunConfig(workflow_path="/tmp/scratch/my_flow.json").site == "shared"  # nosec B108 - a path string the test never creates
 
 
 # ── Labels and paths ──────────────────────────────────────────────────────────

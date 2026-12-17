@@ -30,7 +30,7 @@ from __future__ import annotations
 import json
 import logging
 import platform
-import subprocess
+import subprocess  # nosec B404 - argv lists only, no shell
 import sys
 from pathlib import Path
 
@@ -157,7 +157,7 @@ class MacHandle:
     def run_script(self, script: str, timeout_s: float = DEFAULT_TIMEOUT_S,
                    ) -> tuple[bool, str]:
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # nosec B603 - fixed tool by absolute path or sys.executable, argv list, no shell
                 [OSASCRIPT, "-e", script],
                 capture_output=True, text=True, timeout=timeout_s,
             )
@@ -182,7 +182,7 @@ class MacHandle:
 
     def _run_mouse(self, args: list[str], timeout_s: float) -> tuple[bool, str]:
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # nosec B603 - fixed tool by absolute path or sys.executable, argv list, no shell
                 [sys.executable, "-c", _MOUSE_PY, *args],
                 capture_output=True, text=True, timeout=timeout_s,
             )
@@ -199,7 +199,7 @@ class MacHandle:
                ) -> tuple[bool, dict | str]:
         """Run an _ax_child.py mode. (True, result dict) or (False, error text)."""
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # nosec B603 - fixed tool by absolute path or sys.executable, argv list, no shell
                 [sys.executable, str(_AX_CHILD), *args],
                 capture_output=True, text=True, timeout=timeout_s,
             )
@@ -224,7 +224,7 @@ class MacHandle:
         """Capture all displays to path as PNG. Needs Screen Recording
         permission — the first run makes macOS show the consent dialog."""
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # nosec B603 - fixed tool by absolute path or sys.executable, argv list, no shell
                 [SCREENCAPTURE, "-x", "-t", "png", path],
                 capture_output=True, text=True, timeout=timeout_s,
             )

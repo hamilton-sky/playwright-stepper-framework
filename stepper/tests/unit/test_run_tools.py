@@ -159,7 +159,7 @@ def test_run_flow_runs_and_answers_with_the_report():
 
 @pytest.mark.parametrize("kwargs, words", [
     ({"name": "nope_nope"}, "no workflow"),
-    ({"name": "noop_smoke", "env": {"PATH": "/tmp"}}, "may not set"),
+    ({"name": "noop_smoke", "env": {"PATH": "/tmp"}}, "may not set"),  # nosec B108 - a path string the test never creates
     ({"name": "noop_smoke", "env": {"LD_PRELOAD": "x"}}, "may not set"),
     ({"name": "noop_smoke", "variables": ["x"]}, "object"),
     ({"name": "noop_smoke", "heal": 9}, "heal"),
