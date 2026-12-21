@@ -129,6 +129,7 @@ Read the relevant rule file **before** making changes in that area:
 | Site-specific action reference tables | [.claude/rules/site-actions.md](.claude/rules/site-actions.md) |
 | Three-layer contract + dependency direction | [.claude/rules/three-layer-contract.md](.claude/rules/three-layer-contract.md) |
 | Design patterns used throughout the framework | [.claude/rules/design-patterns.md](.claude/rules/design-patterns.md) |
+| Where a new site's files go (user's project vs. this repo) | [.claude/rules/where-a-site-goes.md](.claude/rules/where-a-site-goes.md) |
 | Adding a new site end-to-end | [docs/adding-your-app.md](docs/adding-your-app.md) |
 | Generating a site from a live crawl | `/discover-site` then `/generate-poms` |
 | Playwright failure modes the POMs guard against | [docs/playwright-pitfalls.md](docs/playwright-pitfalls.md) |
@@ -311,6 +312,11 @@ note pointing at the new spelling.
 
 Full walkthrough with working code for all six files:
 **[docs/adding-your-app.md](docs/adding-your-app.md)**.
+
+**A user's app goes in their project folder** (`<project>/sites/<site>/`, with
+`poms/`, `pages/`, `register.py`, `workflows/` inside it and relative imports),
+never into this repository. The steps below are the in-repo layout, for demo
+sites shipped with Stepper. Decide first: [where-a-site-goes.md](.claude/rules/where-a-site-goes.md).
 
 1. `poms/<site>/pages/base_page.py` — inherit `SharedBasePage`
 2. Add POM files — every interactive locator a `Locator` object (see [pom-layer rules](.claude/rules/pom-layer.md))

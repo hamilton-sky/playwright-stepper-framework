@@ -23,7 +23,7 @@ Usage: /discover-site --url <url> --flow <description> [--output <dir>]
 Assign variables:
 - `TARGET_URL` = value of `--url`
 - `FLOW_DESC` = value of `--flow`
-- `BASE_DIR` = value of `--output`, or `.stepper/` if not provided
+- `BASE_DIR` = value of `--output`, or `<project>/.stepper/` when a Stepper project folder is in effect (`STEPPER_HOME`, or a `stepper.toml` at or above the working directory — see `.claude/rules/where-a-site-goes.md`), else `.stepper/`
 
 Derive `SITE_SLUG` from the hostname of `TARGET_URL`:
 - Strip `www.` prefix if present.
