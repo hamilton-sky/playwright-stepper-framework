@@ -1,18 +1,88 @@
 name: Publish to PyPI
 
-# Runs when a GitHub release is published (tag v<version>). PyPI trusted
-# publishing: no token is stored; PyPI trusts this workflow in the `pypi`
-# environment of hamilton-sky/playwright-stepper-framework.
+# Two ways in, one gated build. PyPI trusted publishing: no token is stored;
+# PyPI trusts this workflow in the `pypi` environment of
+# hamilton-sky/playwright-stepper-framework.
+#
+# - Automatic: when CI passes on a push to main and pyproject.toml's version has
+#   no v<version> tag yet, the `release` job creates that GitHub release (notes
+#   from CHANGELOG.md) on the commit CI tested, and the build publishes it. A
+#   merge that does not bump the version releases nothing. The release this job
+#   creates does not start this workflow again: events made with GITHUB_TOKEN
+#   start no workflows.
+# - Manual: publishing a GitHub release (tag v<version>) by hand still works.
 on:
   release:
     types: [published]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: publish-${{ github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
 
 jobs:
+  release:
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      created: ${{ steps.create.outputs.created }}
+      tag: ${{ steps.create.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Create the release if this version has none
+        id: create
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+            echo "$tag already exists: nothing to release."
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The release notes are this version's CHANGELOG section.
+          python3 - "$version" > notes.md <<'PYTHON'
+          import re, sys
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          match = re.search(rf"^## \[{re.escape(sys.argv[1])}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
+          if not match:
+              raise SystemExit(f"CHANGELOG.md has no section for {sys.argv[1]}")
+          print(match.group(1).strip())
+          PYTHON
+          gh api "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$tag" -f target_commitish="$SHA" -f name="$tag" \
+            -F body=@notes.md --silent
+          echo "created=true" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: release
+    if: >-
+      always()
+      && (github.event_name == 'release'
+          || (needs.release.result == 'success' && needs.release.outputs.created == 'true'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
+    env:
+      # The commit and tag being released, whichever way this run started.
+      RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      RELEASE_TAG: ${{ github.event_name == 'workflow_run' && needs.release.outputs.tag || github.ref_name }}
     steps:
       - name: Verify CI for the release commit
         id: verify_release_ci
@@ -34,7 +104,7 @@ jobs:
               return type(value) is int and value > 0
 
           repository = os.environ["GITHUB_REPOSITORY"]
-          sha = os.environ["GITHUB_SHA"]
+          sha = os.environ["RELEASE_SHA"]
           workflow_path = ".github/workflows/ci.yml"
 
           def api(resource, *options):
@@ -135,12 +205,12 @@ jobs:
           PYTHON
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.RELEASE_SHA }}
       - name: Verify the checked-out release commit
         id: verify_release_checkout
         run: |
           head=$(git rev-parse HEAD)
-          if [ "$head" != "$GITHUB_SHA" ]; then
+          if [ "$head" != "$RELEASE_SHA" ]; then
             echo "Checkout HEAD does not match the release commit" >&2
             exit 1
           fi
@@ -155,7 +225,7 @@ jobs:
       - name: The tag matches the version
         run: |
           version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          test "v$version" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != v$version"; exit 1; }
+          test "v$version" = "${RELEASE_TAG}" || { echo "tag ${RELEASE_TAG} != v$version"; exit 1; }
       - name: The wheel installs and starts outside the repo
         run: |
           python -m venv /tmp/v
