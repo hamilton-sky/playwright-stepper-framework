@@ -137,6 +137,7 @@ Read the relevant rule file **before** making changes in that area:
 | Running flows from a job queue (`stepper mcp --job`) | [docs/job-runners.md](docs/job-runners.md) |
 | The local web UI (`stepper ui`) | [docs/ui.md](docs/ui.md) |
 | Running flows on a schedule (`stepper schedule`) | [docs/schedules.md](docs/schedules.md) |
+| Cutting a release (bump the version, merge, CI publishes) | [docs/releasing.md](docs/releasing.md) |
 | Full architecture diagrams | [ARCHITECTURE.md](ARCHITECTURE.md) |
 
 ---

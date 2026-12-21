@@ -9,7 +9,7 @@ All notable changes to Stepper are listed here, newest first. The format follows
 ## [0.2.1] - 2026-12-21
 
 A patch release. The engine's code is unchanged from 0.2.0; this release carries the
-contributor docs and the agent skills that ship in the source tree.
+contributor docs and agent skills that ship in the source tree, and automatic releases.
 
 ### Changed
 
@@ -19,6 +19,14 @@ contributor docs and the agent skills that ship in the source tree.
   (`STEPPER_HOME` or a `stepper.toml`) and write to `<project>/sites/<site>/` with relative
   imports; the in-repo layout is only for the demo sites shipped with Stepper. The rule is
   in `.claude/rules/where-a-site-goes.md`, and `docs/adding-your-app.md` points to it.
+
+### Added
+
+- **Releases publish themselves.** When CI passes on a push to `main` and the version in
+  `pyproject.toml` has no tag yet, `publish.yml` creates the GitHub release from this
+  CHANGELOG and publishes it to PyPI, behind the same CI gate as before. A merge that does
+  not bump the version releases nothing; a release made by hand still works.
+  [docs/releasing.md](docs/releasing.md).
 
 ### Fixed
 
