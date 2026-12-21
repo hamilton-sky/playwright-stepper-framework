@@ -2,6 +2,13 @@
 
 The sites in this repo are demos. This is how you add another — yours.
 
+> **Your app goes in your own repository, not in Stepper.** Run
+> `stepper init <folder>` in your testing repo and put the site under
+> `<folder>/sites/<name>/` — see [In a project folder](#in-a-project-folder).
+> The step-by-step below uses the in-repo paths (`poms/myapp/`,
+> `stepper/sites/myapp/`), which are for demo sites shipped with Stepper; each
+> file maps one-to-one onto the project layout.
+
 Worth reading first if your app is not reachable from your CI: two of the
 sites here run against checked-in fixtures on loopback rather than the live
 host, through the base-URL environment variable the site already had. The

@@ -16,8 +16,15 @@ If arguments are missing, ask before proceeding.
 
 ## Pre-flight
 
-1. Verify `stepper/sites/<site-name>/pages/` exists.
-2. Verify the referenced POM exists in `poms/<site>/pages/`.
+0. Find where the site lives ([.claude/rules/where-a-site-goes.md](../../rules/where-a-site-goes.md)): a user's site is
+   `<project>/sites/<site-name>/` (glue in `pages/`, POMs in `poms/`, relative
+   imports: `from ..poms.<page> import ...`, `from ..config import load_settings`);
+   a shipped demo site is `stepper/sites/<site-name>/` + `poms/<site-name>/`.
+   `python -m stepper list` shows which. Write the new file beside the site's
+   other glue, never into a shipped site for a user's app.
+1. Verify the site's `pages/` folder exists (paths below are the in-repo
+   layout; in a project use the step 0 equivalents).
+2. Verify the referenced POM exists (`poms/<site>/pages/`, or the project site's `poms/`).
 3. Check `stepper/engine/actions/factory.py` to understand how registration works.
 
 ## What to create

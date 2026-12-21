@@ -1,10 +1,34 @@
 ---
 name: generate-poms
-description: Read .stepper/trace.json and generate a complete three-layer site implementation (POMs, glue, workflows, config) under poms/<site>/ and stepper/sites/<site>/.
+description: Read .stepper/trace.json and generate a complete three-layer site implementation (POMs, glue, workflows, config) in the user's project folder (sites/<site>/), or under poms/<site>/ and stepper/sites/<site>/ only for a demo site shipped with Stepper.
 argument-hint: "[--input <trace.json path>] [--site <site_short_name>]"
 ---
 
 You are generating a complete three-layer site implementation from a discovery trace. Work through the sections below in order. After every Write or Edit, read the tool result for `VIOLATION:` or `ERROR:` markers and self-correct before writing the next file.
+
+## Where the files go — decide first
+
+Read [.claude/rules/where-a-site-goes.md](../../rules/where-a-site-goes.md). A user's app is generated into **their project folder**, not
+into this repository:
+
+```bash
+python -c "from stepper.bootstrap.project import find_project; print(find_project())"
+```
+
+- A path → **project layout**. Every path in this skill maps as
+  `poms/<site>/pages/X` → `<project>/sites/<site>/poms/X`,
+  `poms/<site>/config.py` → `<project>/sites/<site>/config.py`,
+  `stepper/sites/<site>/Y` → `<project>/sites/<site>/Y`. Imports inside the
+  site are relative (`from ..poms.login_page import LoginPage`,
+  `from ..config import load_settings`, `from .pages.login_action import ...`
+  in `register.py`); `poms.shared.*` and `stepper.*` stay absolute. The
+  default `--input` is `<project>/.stepper/trace.json`.
+- `None` → stop and ask for the user's testing repo, then `stepper init` it —
+  unless they said this is a demo site for Stepper itself, which is the only
+  case for the in-repo paths written below.
+
+The canonical examples this skill points at (`poms/saucedemo/...`,
+`stepper/sites/saucedemo/...`) are for reading only, in either layout.
 
 ## Parse Arguments
 
@@ -19,7 +43,7 @@ Load the trace file. If it does not exist, stop with: `Error: trace file not fou
 
 Parse the JSON. If `pages` is empty or missing, stop with: `Error: trace is empty — no pages to generate from`
 
-If `poms/<site>/` already exists and `--force` is not set, stop with:
+If the site folder already exists (`<project>/sites/<site>/`, or `poms/<site>/` in-repo) and `--force` is not set, stop with:
 ```
 Error: site already exists:
   poms/<site>/
@@ -371,7 +395,7 @@ Apply the following checks in order at the very start of execution, before gener
 After all files are written, print:
 
 ```
-Generation complete.
+Generation complete.   (project layout: print the <project>/sites/<site>/ paths)
   POMs:     poms/<site>/pages/
   Glue:     stepper/sites/<site>/pages/
   Workflow: stepper/sites/<site>/workflows/<flow_name>.json

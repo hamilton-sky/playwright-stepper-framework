@@ -1,10 +1,30 @@
 ---
 name: new-site
-description: Scaffold a new site — POM layer + glue layer with correct structure, Locator objects, and resolver injection.
+description: Scaffold a new site — POM layer + glue layer with correct structure, Locator objects, and resolver injection — in the user's project folder (sites/<name>/), not inside Stepper.
 argument-hint: "<site-name> <base-url>"
 ---
 
-Scaffold a new site into the stepper framework.
+Scaffold a new site for the user's app.
+
+## 0. Decide where it goes — before writing anything
+
+Read [.claude/rules/where-a-site-goes.md](../../rules/where-a-site-goes.md). A user's app goes in **their project folder**
+(`<project>/sites/<site-name>/`, POMs under its `poms/`, relative imports),
+not in this repository. Find the project:
+
+```bash
+python -c "from stepper.bootstrap.project import find_project; print(find_project())"
+```
+
+- A path → use the **project layout** from that rule file. The trees below
+  map onto it: `poms/<site-name>/pages/*` → `<project>/sites/<site-name>/poms/*`,
+  `poms/<site-name>/config.py` → `<project>/sites/<site-name>/config.py`,
+  `stepper/sites/<site-name>/*` → `<project>/sites/<site-name>/*`.
+- `None` → ask the user for their testing repo and run `stepper init <it>`
+  there, unless they said they are adding a demo site to Stepper itself. Only
+  then use the in-repo layout below.
+
+Say which layout you chose, and the absolute path, before creating files.
 
 ## Parse $ARGUMENTS
 
@@ -15,7 +35,7 @@ If arguments are missing, ask for them before proceeding.
 
 ## What to create
 
-### 1. POM layer — `poms/<site-name>/`
+### 1. POM layer — `poms/<site-name>/` (in-repo layout; see step 0)
 
 ```
 poms/<site-name>/
@@ -62,7 +82,7 @@ Fill in the semantic fields (`role`/`name`, `label`, `placeholder`) — they sur
 redesigns. `css`/`xpath` are fallbacks. There is no per-locator `priority`: strategy
 order is fixed by the cascade. Always set `description` — Phase 2 embeds it.
 
-### 2. Glue layer — `stepper/sites/<site-name>/`
+### 2. Glue layer — `stepper/sites/<site-name>/` (in-repo layout; see step 0)
 
 ```
 stepper/sites/<site-name>/
@@ -78,7 +98,9 @@ stepper/sites/<site-name>/
 
 ### 3. After scaffolding
 
-List what was created and remind the user:
+List what was created, with absolute paths, and remind the user:
+- In a project: `stepper list` from the project folder shows the site, and
+  `git status` in the Stepper checkout shows nothing new
 - Add credentials to the site's config / env vars (never hardcode)
 - Run `/verify-layers` to confirm no contract violations
 - Run `/test` after adding tests for the new site
