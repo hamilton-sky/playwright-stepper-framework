@@ -370,7 +370,17 @@ def test_the_logo_is_the_sidebar_toggle_with_a_tooltip(client):
     assert "data-tip-closed" in js and '"title"' in js
 
 
-def test_reports_shows_cards_by_default_and_a_list_on_request(client):
+def test_reports_shows_cards_by_default_and_a_list_on_request(client, monkeypatch):
+    # The banner counts the last 7 days, so pin "today" to the fixture runs'
+    # week: against the real clock this test started failing on 2026-12-21.
+    import datetime as _dt
+
+    class _FixtureWeek(_dt.date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 15)
+
+    monkeypatch.setattr("stepper.ui.app.date", _FixtureWeek)
     cards = client.get("/reports").text
     assert 'class="run-card"' in cards and 'class="banner"' in cards
     assert 'aria-current="page"' in cards and "Showing 1" in cards
