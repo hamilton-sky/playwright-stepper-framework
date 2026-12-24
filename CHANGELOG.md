@@ -6,6 +6,21 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The local UI drops two looks that read as AI-generated.** Flow, run and live cards no longer
+  have a coloured line along the top or left edge, and neither does an open or failed step: the
+  status badge says it, and a failed card keeps its red edge all round. Section labels and table
+  headings are in sentence case instead of small spaced-out capitals.
+
+### Fixed
+
+- **`check_ai_look` finds a coloured line on any side of a rounded box**, however it is drawn: a
+  border, an inset shadow, a `::before` or `::after` strip, or an empty element along the edge.
+  It used to see only left and right borders, and scored Stepper's own cards as clean. An icon on
+  a button no longer makes a card count as an icon card.
+- The Live link's spoken name matches its text while runs are active (`label-content-name-mismatch`).
+
 ## [0.3.2] - 2026-12-24
 
 ### Changed

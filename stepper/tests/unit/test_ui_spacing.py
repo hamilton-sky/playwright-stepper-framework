@@ -21,3 +21,13 @@ def test_every_margin_padding_and_gap_is_a_multiple_of_4px():
 def test_every_text_size_comes_from_the_scale():
     sizes = re.findall(r"font-size:\s*([^;}]+)", CSS)
     assert sizes and {s.strip() for s in sizes if not s.strip().startswith("var(--fs-")} <= {"inherit"}
+
+
+def test_no_coloured_side_lines_on_cards_and_no_small_capitals():
+    """The looks `check_ai_look` counts, which the UI had: a line on one side of a card, tiny capitals."""
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", CSS)
+    assert rules and "text-transform: uppercase" not in CSS
+    # The code viewer marks a found line in its gutter, as editors do.
+    lined = [name.strip() for name, body in rules
+             if re.search(r"inset (?:-?\d+px 0|0 -?\d+px) 0", body) and ".gut" not in name]
+    assert lined == []
