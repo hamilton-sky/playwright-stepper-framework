@@ -940,7 +940,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
     def edit_flow_page(request):
         from stepper import agent_api
         from stepper.bootstrap import discovery
-        from stepper.ui.flow_editor import draft_text, free_name, hide_secrets
+        from stepper.ui.flow_editor import draft_text, free_name, hide_secrets, panel_actions
 
         root = request.app.state.stepper_root
         name = request.path_params["name"]
@@ -955,7 +955,8 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
                      copy_name=copy_name,
                      schedules=[r.get("label") or r["id"] for r in rows if name in r.get("flows", [])],
                      data={"name": name, "own": got["own"], "version": got["version"],
-                           "copy_name": copy_name, "text": draft_text(hidden), "masks": masks})
+                           "copy_name": copy_name, "text": draft_text(hidden), "masks": masks,
+                           "actions": panel_actions(got["domains"])})
 
     async def _read_json(request):
         """The JSON object a POST holds, or None when unusable."""
@@ -979,6 +980,15 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         if got is None:
             return JSONResponse({"error": _UNUSABLE}, status_code=400)
         return JSONResponse(await asyncio.to_thread(check_text, got["text"]))
+
+    async def change_flow_route(request):
+        from stepper.ui.flow_editor import change_text
+
+        got = await _read_json(request)
+        if got is None or type(got.get("index")) is not int or not isinstance(got.get("op"), str):
+            return JSONResponse({"applied": False, "error": _UNUSABLE, "issues": []}, status_code=400)
+        return JSONResponse(await asyncio.to_thread(change_text, got["text"], got["op"],
+                                                    got["index"], got.get("step")))
 
     async def save_flow_route(request):
         got = await _read_json(request)
@@ -1244,6 +1254,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/runs/{run_id}/screenshots/{name}/delete", delete_screenshot_route,
                   methods=["POST"]),
             Route("/flows/check", check_flow_route, methods=["POST"]),
+            Route("/flows/change", change_flow_route, methods=["POST"]),
             Route("/flows/{name}/edit", edit_flow_page, methods=["GET"]),
             Route("/flows/{name}/save", save_flow_route, methods=["POST"]),
             Route("/flows/{name}/delete", delete_flow_route, methods=["POST"]),

@@ -12,6 +12,11 @@ All notable changes to Stepper are listed here, newest first. The format follows
   typing, with Undo, Redo, a check as you type that names the line or the step at fault, and Save.
   A flow that ships with Stepper opens as **Edit a copy** and is saved into your project. Saving
   never runs the flow. Secrets stay hidden until you press Show hidden values, and are kept.
+- **An actions panel beside the flow editor.** Search the actions, fill one in as a form and add it
+  as a step at the place you choose, or click a step to change or remove it. A mistake is shown at
+  its field, and the panel collapses to a strip.
+- `agent_api.change_flow` inserts, replaces or removes one step of a flow, nested steps included,
+  and answers the new flow with that step's issues. It writes no file.
 - `read_flow` answers the file's `version` and whether it is your `own`; `save_flow` takes
   `expected_version` and refuses to replace a file that changed since it was read.
 

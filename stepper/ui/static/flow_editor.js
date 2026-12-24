@@ -7,7 +7,10 @@
   var data = JSON.parse(document.getElementById("fe-data").textContent);
   var area = document.getElementById("fe-text");
   var S = { text: data.text, saved: data.text, own: data.own, flow: null, bad: null, check: null,
-            sel: null, hist: [data.text], at: 0, saving: false };
+            sel: null, hist: [data.text], at: 0, saving: false,
+            pos: null };                          // pos: where a new step goes, set by the actions panel
+  var hooks = { change: [], pick: [], gap: [] };
+  function tell(name, value) { hooks[name].forEach(function (f) { f(value); }); }
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
@@ -78,6 +81,16 @@
     $("fe-code").scrollTop = Math.max(0, lineOf(S.text, i) * LINE - 120);
   }
 
+  /* Take a text made elsewhere as one change to undo, and show step `sel` of it. */
+  function apply(text, sel) {
+    commit();
+    S.text = text;
+    commit();
+    S.sel = null;
+    changed();
+    if (sel !== null) { show(sel); }
+  }
+
   /* ---- drawing ---- */
   function colour(line) {
     var out = "", i = 0;
@@ -107,12 +120,20 @@
   function drawOutline() {
     $("flow-editor").classList.toggle("is-stale", S.bad);
     if (S.bad) { return; }
+    function gap(i) {
+      if (S.pos === null) { return ""; }
+      var on = S.pos === i, word = on ? "New step goes here" : "Insert here";
+      return '<button type="button" class="fe-gap" data-gap="' + i + '" aria-pressed="' + on + '" aria-label="' + word +
+        (i ? ", after step " + i : ", at the start") + '"><span>' + word + "</span></button>";
+    }
+    if (S.pos !== null) { S.pos = Math.min(S.pos, S.flow.steps.length); }
     $("fe-outline").innerHTML = "<ol>" + S.flow.steps.map(function (s, i) {
       s = s && typeof s === "object" ? s : {};
-      return '<li><button type="button" class="fe-step" data-step="' + i + '" aria-current="' + (S.sel === i) + '"><span class="o-n">' + (i + 1) +
+      return "<li>" + gap(i) + '<button type="button" class="fe-step" data-step="' + i + '" aria-current="' + (S.sel === i) + '"><span class="o-n">' + (i + 1) +
         '</span><span><span class="o-a">' + esc(s.action || s.include || "?") + '</span><span class="o-d">' + esc(s.description || "") + "</span></span></button></li>";
-    }).join("") + "</ol>";
+    }).join("") + "<li>" + gap(S.flow.steps.length) + "</li></ol>";
   }
+  function note() { return S.text === S.saved ? "No changes yet" : "Unsaved changes"; }
   function drawStatus() {
     var c = S.check, html = "";
     if (!c) { html = '<span class="subtle">Checking</span>';
@@ -121,7 +142,7 @@
       html = '<span class="check check--bad">Not valid JSON, line ' + c.line + '</span><span class="subtle">' + esc(c.problems[0].text) + "</span>";
     } else {
       var errors = c.problems.filter(function (p) { return p.severity === "error"; }).length;
-      html = c.ok ? '<span class="check check--ok">Valid</span><span class="subtle">' + (S.text === S.saved ? "No changes yet" : "Unsaved changes") + "</span>"
+      html = c.ok ? '<span class="check check--ok">Valid</span><span class="subtle">' + note() + "</span>"
         : '<span class="check check--bad">' + errors + " problem" + (errors === 1 ? "" : "s") + " to fix before saving</span>";
       if (c.problems.length) {
         html += "<ul>" + c.problems.map(function (p) {
@@ -142,7 +163,11 @@
   function changed() {
     parse();
     drawCode(); drawOutline(); drawButtons();
+    // The last answer stays up until the next one, but this part is known now.
+    var said = $("fe-status").querySelector(".check--ok + .subtle");
+    if (said) { said.textContent = note(); }
     askCheck();
+    tell("change");
   }
 
   /* ---- the server ---- */
@@ -261,9 +286,23 @@
   document.addEventListener("click", function (e) {
     var t = e.target;
     if (t.closest("[aria-disabled='true']")) { return; }
-    var step = t.closest("[data-step]"), go = t.closest("[data-goto]");
-    if (step) { if (!S.bad) { show(+step.getAttribute("data-step")); } return; }
-    if (go) { show(+go.getAttribute("data-goto")); return; }
+    var step = t.closest("[data-step]"), go = t.closest("[data-goto]"), gap = t.closest("[data-gap]");
+    if (step || go) {
+      if (S.bad) { return; }
+      var i = +(step ? step.getAttribute("data-step") : go.getAttribute("data-goto"));
+      show(i);
+      tell("pick", i);
+      return;
+    }
+    if (gap) {
+      if (S.bad) { return; }
+      S.pos = +gap.getAttribute("data-gap");
+      S.sel = null;
+      drawCode(); drawOutline();
+      document.querySelector('[data-gap="' + S.pos + '"]').focus({ preventScroll: true });
+      tell("gap", S.pos);
+      return;
+    }
     if (t.closest("#fe-save")) { save(); return; }
     if (t.closest("#fe-undo")) { travel(-1); return; }
     if (t.closest("#fe-redo")) { travel(1); return; }
@@ -286,6 +325,10 @@
   window.addEventListener("beforeunload", function (e) {
     if (!leaving && S.text !== S.saved) { e.preventDefault(); e.returnValue = ""; }
   });
+
+  // What the panel beside the text works through; the text stays the only copy.
+  window.StepperEditor = { state: S, data: data, esc: esc, post: post, apply: apply, toast: toast,
+    reveal: reveal, outline: drawOutline, on: function (name, f) { hooks[name].push(f); } };
 
   // A reload can bring back what the browser remembers of the field: the file wins.
   area.value = S.text;

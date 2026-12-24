@@ -13,7 +13,7 @@ import stepper.bootstrap.project as project
 from stepper import agent_api
 from stepper.engine.reporter.redact import MASK
 from stepper.ui.app import MAX_FLOW_BYTES, create_app
-from stepper.ui.flow_editor import check_text, draft_text, free_name, hide_secrets
+from stepper.ui.flow_editor import check_text, draft_text, free_name, hide_secrets, panel_actions
 from stepper.ui.security import COOKIE
 
 PORT = 8765
@@ -190,7 +190,7 @@ def test_an_invalid_flow_is_not_saved(client, home):
     assert flow_file(home).read_bytes() == before
 
 
-@pytest.mark.parametrize("url", ["/flows/check", "/flows/my_flow/save"])
+@pytest.mark.parametrize("url", ["/flows/check", "/flows/change", "/flows/my_flow/save"])
 def test_the_editor_routes_refuse_other_sites_and_unusable_bodies(client, url):
     body = {"text": "{}"}
     assert client.post(url, json=body, headers={"Origin": "http://evil.example"}).status_code == 403
@@ -208,3 +208,102 @@ def test_the_edit_page_names_the_schedules_that_run_the_flow(client, monkeypatch
         {"id": "bbbbbbbb", "flows": ["other"]}]})
     page = client.get("/flows/my_flow/edit").text
     assert "Nightly" in page and "bbbbbbbb" not in page
+
+
+# ── one change to a flow ──────────────────────────────────────────────────────
+
+ECHO = {"action": "noop_echo", "description": "read", "extra": {"key": "n"}}
+NESTED = {"steps": [
+    FLOW["steps"][0],
+    {"action": "for_each_item", "description": "loop", "extra": {"steps": [
+        {"action": "parallel", "description": "both", "extra": {"steps": [
+            {"action": "wait", "description": "w", "wait_for": "#a"}]}}]}},
+    {"action": "for_each_item", "description": "flat", "steps": []}]}
+
+
+def described(steps):
+    return [s["description"] for s in steps]
+
+
+def test_insert_replace_and_remove_leave_the_input_alone():
+    two = {"steps": [FLOW["steps"][0], {**ECHO, "description": "last"}]}
+    before = json.dumps(two)
+    assert described(agent_api.change_flow(two, "insert", "steps[1]", ECHO)["flow"]["steps"]) \
+        == ["store", "read", "last"]
+    assert described(agent_api.change_flow(two, "insert", "steps[2]", ECHO)["flow"]["steps"]) \
+        == ["store", "last", "read"]
+    assert described(agent_api.change_flow(two, "replace", "steps[0]", ECHO)["flow"]["steps"]) \
+        == ["read", "last"]
+    got = agent_api.change_flow(json.dumps(two), "remove", "steps[0]")
+    assert described(got["flow"]["steps"]) == ["last"] and got["issues"] == []
+    assert json.dumps(two) == before
+
+
+def test_a_new_step_gets_its_domain_and_its_own_issues():
+    flow = {"steps": [{"action": "nope", "description": "bad already"}]}
+    got = agent_api.change_flow(flow, "insert", "steps[1]", {"action": "noop_echo", "description": "d"})
+    assert got["flow"]["steps"][1]["domain"] == "noop"
+    assert {i["path"] for i in got["issues"]} == {"steps[1].extra.key"}
+    assert any(i["path"] == "steps[0].action" for i in got["errors"])
+
+
+@pytest.mark.parametrize("path", ["steps[1].extra.steps[1]", "steps[1].extra.steps[0].extra.steps[0]",
+                                  "steps[2].steps[0]"])
+def test_a_path_reaches_nested_steps(path):
+    got = agent_api.change_flow(NESTED, "insert", path, {"action": "wait", "description": "in", "wait_for": "#b"})
+    assert got["ok"] and got["path"] == path
+    assert json.dumps(got["flow"]).count('"in"') == 1
+    assert agent_api.change_flow(got["flow"], "remove", path)["flow"] == NESTED
+
+
+@pytest.mark.parametrize("path", [
+    "steps[9]", "steps", "steps[-1]", "steps[0].extra.steps[0]", "steps[1].extra.other[0]",
+    "steps[1].steps[0]", "steps[1].extra[0]", "extra.steps[0]", "variables[0]", "steps[0]x", "", None, 3])
+def test_a_path_to_no_step_is_refused(path):
+    assert agent_api.change_flow(NESTED, "insert", path, ECHO)["code"] == "bad_path"
+
+
+def test_a_change_made_for_an_older_draft_is_refused():
+    version = agent_api.draft_version(FLOW)
+    assert agent_api.change_flow(FLOW, "insert", "steps[0]", ECHO, expected_version=version)["ok"]
+    got = agent_api.change_flow({**FLOW, "name": "x"}, "remove", "steps[0]", expected_version=version)
+    assert (got["ok"], got["code"]) == (False, "changed")
+
+
+def test_unusable_changes_are_refused():
+    assert agent_api.change_flow("{", "remove", "steps[0]")["code"] == "not_json"
+    assert agent_api.change_flow("3", "remove", "steps[0]")["code"] == "not_a_flow"
+    assert agent_api.change_flow(FLOW, "move", "steps[0]")["code"] == "bad_op"
+    assert agent_api.change_flow(FLOW, "insert", "steps[0]")["code"] == "bad_step"
+
+
+# ── the actions panel ─────────────────────────────────────────────────────────
+
+def test_the_panel_lists_every_action_but_the_test_only_ones():
+    from stepper.engine.catalog import build_catalog
+    blocks = build_catalog()["blocks"]
+    names = {a["name"] for a in panel_actions()}
+    assert names == {n for n, b in blocks.items() if b["domain"] != "noop"}
+    assert {a["name"] for a in panel_actions(["noop"])} == set(blocks)
+    click = next(a for a in panel_actions() if a["name"] == "click")
+    assert click["needs"] == ["element"] and click["group"] == "Browser"
+
+
+def test_the_change_route_adds_a_step_or_says_which_field_is_wrong(client):
+    text = json.dumps(FLOW)
+    good = post(client, "/flows/change", {"text": text, "op": "insert", "index": 1, "step": ECHO}).json()
+    assert good["applied"] and described(json.loads(good["text"])["steps"]) == ["store", "read"]
+    bad = post(client, "/flows/change", {"text": text, "op": "insert", "index": 1,
+                                         "step": {"action": "noop_echo", "description": "d"}}).json()
+    assert not bad["applied"] and [i["field"] for i in bad["issues"]] == ["key"]
+    gone = post(client, "/flows/change", {"text": text, "op": "remove", "index": 7}).json()
+    assert not gone["applied"] and gone["error"]
+    for index in ("1", True, None):
+        assert post(client, "/flows/change",
+                    {"text": text, "op": "remove", "index": index}).status_code == 400
+
+
+def test_the_change_route_keeps_a_mask_as_it_is(client):
+    text = json.dumps({"steps": [{**ECHO, "extra": {"key": "n"}}], "variables": {"password": f"{MASK} 1"}})
+    got = post(client, "/flows/change", {"text": text, "op": "insert", "index": 0, "step": ECHO}).json()
+    assert got["applied"] and f"{MASK} 1" in got["text"]

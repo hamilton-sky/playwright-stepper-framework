@@ -318,6 +318,22 @@ Cmd+S saves. Saving never runs the flow.
   holds a mask is refused.
 - A flow that a schedule runs says so: its next run uses what you save.
 
+### Adding a step from a form
+
+The **Actions** panel on the right lists every action, the ones for this kind of
+flow first. Search it, pick an action, fill in its fields and press **Add step**.
+
+- **Where it goes**: click a line between two steps in the outline ("New step goes
+  here"), or choose in **Where** above the button. A new step goes last until you do.
+- **Changing a step**: click it in the outline and its form opens, with **Update
+  step** and **Remove**. What the form has no field for, such as `when`, stays as it is.
+- A step with an error is not added: the message is shown at the field it is about.
+- "Values you can use here" names the flow's variables and what earlier steps store.
+- The button at the panel's top collapses it to a strip; the browser remembers that.
+- Steps nested inside another step are edited in the JSON.
+
+The form only writes into the text beside it. Nothing reaches the file until you save.
+
 ## Deleting
 
 Reports, screenshots, saved flows and schedules each have a Delete button.
