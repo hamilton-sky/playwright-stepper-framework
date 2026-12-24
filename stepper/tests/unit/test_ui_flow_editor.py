@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import stat
+from pathlib import Path
 
 import pytest
 from starlette.testclient import TestClient
@@ -101,8 +102,8 @@ def test_a_masked_value_is_never_saved(home):
 # ── the text and its checks ───────────────────────────────────────────────────
 
 def test_secrets_get_their_own_numbered_masks():
-    flow = {"steps": [{"action": "x", "extra": {"password": "hunter2", "n": 1}},
-                      {"action": "x", "extra": {"token": "tok", "password": "{{pw}}"}}]}
+    flow = {"steps": [{"action": "x", "extra": {"password": "hunter2", "n": 1}},  # nosec B105 - a test value
+                      {"action": "x", "extra": {"token": "tok", "password": "{{pw}}"}}]}  # nosec B105 - test values
     hidden, masks = hide_secrets(flow)
     text = draft_text(hidden)
     assert "hunter2" not in text and "tok\"" not in text and "{{pw}}" in text
@@ -137,7 +138,7 @@ def test_a_shipped_flow_offers_a_copy_and_your_own_an_edit(client):
 def test_the_edit_page_holds_the_text_and_no_open_secret(client, home):
     agent_api.save_flow({"steps": [{"action": "noop_set", "description": "</script><b>",
                                     "extra": {"key": "api_token", "value": 1}}],
-                         "variables": {"password": "hunter2"}}, "secret_flow", "noop")
+                         "variables": {"password": "hunter2"}}, "secret_flow", "noop")  # nosec B105 - a test value
     page = client.get("/flows/secret_flow/edit").text
     assert "Show hidden values" in page
     area = re.search(r"<textarea id=\"fe-text\".*?</textarea>", page, re.S)[0]
@@ -167,7 +168,7 @@ def test_a_shipped_flow_is_only_saved_as_a_copy(client, home):
     assert post(client, "/flows/noop_smoke/save", {"text": text, "save_as": "../x"}).status_code == 400
     made = post(client, "/flows/noop_smoke/save", {"text": text, "save_as": "noop_mine"})
     assert made.json() == {"saved": True, "name": "noop_mine",
-                           "shown": "domains/noop/workflows/noop_mine.json"}
+                           "shown": str(Path("domains/noop/workflows/noop_mine.json"))}
     assert flow_file(home, "noop_mine").is_file()
     assert agent_api.read_flow("noop_smoke")["version"] == source["version"]
 
