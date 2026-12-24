@@ -5,6 +5,7 @@ stepper/agent_api.py — the functions an agent builds a flow with.
     find_blocks(query, domain)     which blocks fit what you need
     make_step(action, description, extra, ...)   one well-formed step + its issues
     validate_flow(flow)            every problem in a whole flow
+    change_flow(flow, op, path, step)   insert, replace or remove one step of a draft
     save_flow(flow, name, ...)     validate, then write it into workflows/
 
     list_flows(site, domain)       every saved flow: valid, ready here, last run
@@ -1556,3 +1557,84 @@ def run_schedule(schedule_id, *, stepper_root: Path | None = None) -> dict:
     from stepper.schedules import fire
     root = stepper_root or _STEPPER_ROOT
     return _schedule_answer("ran", False, lambda project: fire.run(project, schedule_id, root), root)
+
+
+# ── one change to a flow ──────────────────────────────────────────────────────
+
+#: One hop to a step: the list's key and the index, after `extra.` when it sits there.
+_PATH_HOP = re.compile(r"(?:^|\.)(extra\.)?([A-Za-z_]\w*)\[(\d{1,6})\]")
+
+
+def draft_version(flow) -> str:
+    """The version of a flow that is not a file yet: a hash of what it holds."""
+    return flow_version(json.dumps(flow, sort_keys=True, ensure_ascii=False,
+                                   separators=(",", ":")).encode("utf-8", "surrogatepass"))
+
+
+def _step_list_at(flow: dict, path) -> tuple[list | None, int]:
+    """The list of steps `path` points into and its index: steps[2].extra.steps[0]."""
+    from stepper.engine.catalog import resolve_name
+
+    hops = list(_PATH_HOP.finditer(path)) if isinstance(path, str) else []
+    if not hops or "".join(h[0] for h in hops) != path or hops[0][1] or hops[0][2] != "steps":
+        return None, 0
+    cat = _catalog()
+    steps, index = flow.get("steps"), int(hops[0][3])
+    for hop in hops[1:]:
+        if not isinstance(steps, list) or index >= len(steps) or not isinstance(steps[index], dict):
+            return None, 0
+        step, key = steps[index], hop[2]
+        action = step.get("action")
+        name = resolve_name(action, cat) if isinstance(action, str) else None
+        # Sub-steps sit in `extra`, or beside the action when the step has no extra.
+        body = step.get("extra") if hop[1] else None if "extra" in step else step
+        if not name or key not in cat["blocks"][name]["sub_step_keys"] or not isinstance(body, dict):
+            return None, 0
+        steps, index = body.get(key), int(hop[3])
+    return (steps, index) if isinstance(steps, list) else (None, 0)
+
+
+def change_flow(flow, op: str, path: str, step: dict | None = None, *,
+                expected_version: str | None = None) -> dict:
+    """
+    One change to a flow that is not saved: `op` is insert, replace or remove, and
+    `path` names the step, in the form validate_flow reports: `steps[3]`, or
+    `steps[2].extra.steps[0]` inside a block that runs steps. An insert puts the
+    step before the one at `path`; an index one past the end appends.
+
+    Answers {"ok", "flow", "version", "path", "issues", "errors", "warnings"}: the
+    changed copy, its draft version, and `issues`, the part of the flow's errors
+    and warnings that belongs to the step at `path`. With `expected_version` (the
+    draft_version of the flow the change was made for) a flow that has changed
+    since is refused, code "changed". Nothing is written.
+    """
+    data, bad = _parse(flow)
+    if bad:
+        return {"ok": False, "code": "not_json", "error": bad}
+    if isinstance(data, list):
+        data = {"steps": data}
+    if not isinstance(data, dict):
+        return {"ok": False, "code": "not_a_flow", "error": "a workflow is an object with 'steps'"}
+    if expected_version is not None and draft_version(data) != expected_version:
+        return {"ok": False, "code": "changed",
+                "error": "the flow changed since this change was made for it"}
+    if op not in ("insert", "replace", "remove"):
+        return {"ok": False, "code": "bad_op", "error": "op must be insert, replace or remove"}
+    if op != "remove" and not isinstance(step, dict):
+        return {"ok": False, "code": "bad_step", "error": f"{op} needs a step"}
+    data = copy.deepcopy(data)
+    steps, index = _step_list_at(data, path)
+    if steps is None or index > len(steps) or (index == len(steps) and op != "insert"):
+        return {"ok": False, "code": "bad_path", "error": f"no step at {_shown(path)}"}
+    if op == "remove":
+        del steps[index]
+    else:
+        new = copy.deepcopy(step)
+        _stamp_domains([new], _catalog())
+        steps[index:index if op == "insert" else index + 1] = [new]
+    result = validate_flow(data)
+    own = [] if op == "remove" else [
+        i for i in [*result["errors"], *result["warnings"]]
+        if i["path"] == path or i["path"].startswith((f"{path}.", f"{path}["))]
+    return {"ok": True, "flow": data, "version": draft_version(data), "path": path,
+            "issues": own, "errors": result["errors"], "warnings": result["warnings"]}

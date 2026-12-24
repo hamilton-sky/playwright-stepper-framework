@@ -939,3 +939,54 @@ h3 { margin: 0; }
 .fe-dialog h2 { font-size: var(--fs-lg); }
 .fe-dialog p { margin: 8px 0 20px; color: var(--text-2); }
 @media (max-width: 760px) { .fe-saveas { flex: 1 1 100%; } .fe-saveas .input { flex: 1; width: auto; min-width: 0; } }
+
+/* ---- the actions panel beside the flow editor ---- */
+.flow-layout.has-panel { grid-template-columns: 216px minmax(0, 1fr) 336px; }
+.flow-layout.has-strip { grid-template-columns: 216px minmax(0, 1fr) 48px; }
+.has-panel .fe-step, .has-strip .fe-step { padding-top: 4px; padding-bottom: 4px; }
+.content:has(#flow-editor) { max-width: 1560px; }
+.fe-gap { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 12px; border: 0; background: none; color: var(--text-3); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.fe-gap::before, .fe-gap::after { content: ""; flex: 1; height: 1px; }
+.fe-gap span { opacity: 0; }
+.fe-gap:hover span, .fe-gap:focus-visible span, .fe-gap[aria-pressed="true"] span { opacity: 1; }
+.fe-gap:hover::before, .fe-gap:hover::after { background: var(--border-control); }
+.fe-gap[aria-pressed="true"] { color: var(--link); font-weight: 600; }
+.fe-gap[aria-pressed="true"]::before, .fe-gap[aria-pressed="true"]::after { background: var(--accent); }
+.fe-panel { position: sticky; top: 16px; display: flex; flex-direction: column; max-height: calc(100vh - 32px); overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.fe-panel.is-shut { align-items: center; gap: 12px; padding: 4px 0 16px; color: var(--text-2); cursor: pointer; }
+.fe-panel.is-shut span { writing-mode: vertical-rl; font-size: var(--fs-sm); font-weight: 600; }
+.fe-panel h3, .fe-panel h4 { margin: 0; font-size: var(--fs-md); }
+.fe-panel-head { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); }
+.fe-panel-head:has(#fp-back) { padding-left: 8px; }
+.fe-panel-head h3 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fe-panel-head h3:focus { outline: none; }
+.fe-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-2); cursor: pointer; }
+.fe-icon:hover { background: var(--chip); color: var(--text); }
+.fe-panel-body { display: flex; flex-direction: column; gap: 16px; padding: 12px 16px 16px; overflow: auto; overscroll-behavior: contain; }
+.fe-panel-foot { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.fe-panel-foot > .btn { justify-content: center; }
+.fe-panel .input { width: 100%; }
+.fe-panel textarea.input { min-height: 72px; font-family: var(--font-mono); font-size: var(--fs-sm); resize: vertical; }
+.fe-panel .input[aria-invalid="true"] { border-color: var(--failed-fg); }
+.fe-panel h4.fp-group { font-size: var(--fs-xs); color: var(--text-2); }
+#fp-list ul { list-style: none; margin: 4px -8px 16px; padding: 0; }
+.fp-action { display: block; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.fp-action:hover { background: var(--chip); }
+.fp-action b { display: block; font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 500; color: var(--link); }
+.fp-action small { display: block; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-3); }
+.fp-field { display: flex; flex-direction: column; gap: 4px; }
+.fp-field > label, .fp-find > legend { font-size: var(--fs-sm); font-weight: 600; }
+.fp-field i, .fp-find i { font-style: normal; font-weight: 400; color: var(--text-3); }
+.fp-field .hint { font-size: var(--fs-xs); line-height: 1.4; color: var(--text-3); overflow-wrap: anywhere; }
+.fp-error { font-size: var(--fs-xs); color: var(--failed-fg); overflow-wrap: anywhere; }
+.fp-find { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.fe-panel summary { padding: 4px 0; font-size: var(--fs-sm); font-weight: 600; color: var(--link); cursor: pointer; }
+.fe-panel details > div { display: flex; flex-direction: column; gap: 16px; padding-top: 12px; }
+@media (max-width: 1100px) {
+  .flow-layout.has-panel, .flow-layout.has-strip { grid-template-columns: minmax(0, 1fr); }
+  .has-panel .outline, .has-strip .outline { position: static; }
+  .fe-panel { position: static; max-height: none; }
+  .fe-panel-body { max-height: 480px; }
+  .fe-panel.is-shut { flex-direction: row; padding: 4px 16px; }
+  .fe-panel.is-shut span { writing-mode: horizontal-tb; }
+}

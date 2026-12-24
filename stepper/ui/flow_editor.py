@@ -76,3 +76,52 @@ def free_name(name: str, taken) -> str:
         new = f"{base}_{n}"
         n += 1
     return new
+
+
+# ── the actions panel ─────────────────────────────────────────────────────────
+
+_DOMAIN_LABELS = {"web": "Browser", "db": "Database", "http": "HTTP", "mac": "Mac",
+                  "noop": "Test only", None: "Any flow"}
+
+
+def panel_actions(used=()) -> list[dict]:
+    """
+    Every action as the panel lists it, from the same catalog the validator reads.
+    The noop domain only tests the engine, so it is left out unless the flow
+    uses it. `needs` holds the step fields the form asks for.
+    """
+    from stepper.engine.catalog import build_catalog
+
+    out = []
+    for b in build_catalog()["blocks"].values():
+        if b["domain"] == "noop" and "noop" not in used:
+            continue
+        site = b["kind"] == "site"
+        example = b.get("example") or {}
+        out.append({
+            "name": b["name"], "aliases": b["aliases"], "summary": b["summary"],
+            "group": b["component"] if site else _DOMAIN_LABELS.get(b["domain"], b["domain"]),
+            "fields": b["fields"],
+            "needs": [f for f in ("element", "url") if f in b["fields"] and f in example],
+            "params": [{k: p[k] for k in ("name", "type", "required", "default", "doc", "enum",
+                                          "one_of", "aliases") if k in p} for p in b["params"]],
+        })
+    return out
+
+
+def change_text(text: str, op: str, index, step) -> dict:
+    """
+    One change to the editor's text. {"applied": True, "text"} or, when the step
+    itself has errors, {"applied": False, "issues": [{"field", "message"}]}.
+    """
+    from stepper import agent_api
+
+    path = f"steps[{index}]"
+    got = agent_api.change_flow(text, op, path, step)
+    if not got["ok"]:
+        return {"applied": False, "error": got["error"], "issues": []}
+    issues = [{"field": i["path"][len(path) + 1:].removeprefix("extra.").split(".")[0].split("[")[0],
+               "message": i["message"]} for i in got["issues"] if i["severity"] == "error"]
+    if op != "remove" and issues:
+        return {"applied": False, "issues": issues}
+    return {"applied": True, "text": draft_text(got["flow"]), "issues": []}

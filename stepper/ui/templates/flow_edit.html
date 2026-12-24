@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Edit {{ flow_name }}{% endblock %}
 {% block content %}
+<svg width="0" height="0" class="visually-hidden" aria-hidden="true"><symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol></svg>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/flows">Flows</a> / <a class="mono" href="/flows/{{ flow_name }}">{{ flow_name }}</a> / <span aria-current="page">Edit</span></nav>
 <header class="page-head">
   <div class="fe-title">
@@ -18,7 +19,7 @@
 <noscript><p class="callout callout--warn">Editing needs JavaScript in this browser.</p></noscript>
 <section class="panel" aria-label="Edit flow JSON" id="flow-editor">
   <h2>Flow JSON</h2>
-  <div class="flow-layout">
+  <div class="flow-layout" id="fe-layout">
     <nav class="outline" aria-label="Steps in this flow" id="fe-outline"></nav>
     <div class="code-wrap fe-wrap">
       <div class="code-bar">
@@ -34,9 +35,11 @@
       </div></div>
       <div class="fe-status" id="fe-status" role="status"></div>
     </div>
+    <aside class="fe-panel" id="fe-panel" aria-label="Actions" hidden></aside>
   </div>
 </section>
 <dialog class="fe-dialog" id="fe-dialog" aria-labelledby="fe-dialog-title"></dialog>
 <script type="application/json" id="fe-data">{{ data | tojson }}</script>
 <script src="/static/flow_editor.js"></script>
+<script src="/static/flow_panel.js"></script>
 {% endblock %}
