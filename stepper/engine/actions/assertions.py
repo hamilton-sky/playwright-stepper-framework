@@ -10,7 +10,9 @@ decision: read something off the page, then either judge it or remember it.
 """
 
 from __future__ import annotations
+import asyncio
 import logging
+import time
 
 from stepper.engine.interfaces import (
     ActionStrategy, StepConfig, StepResult, ExecutionContext,
@@ -164,12 +166,50 @@ class AssertTextAction(ActionStrategy):
         return StepResult(step=step, status="failed", error=msg)
 
 
+# How much of the element can be seen, 0 to 1. The browser's own IntersectionObserver
+# answers, so scrolled-away parts are cut by the window and by every scrolling panel
+# around the element, not by the window alone.
+_RATIO_IN_VIEW_JS = """el => new Promise(resolve => {
+  const seen = new IntersectionObserver(entries => {
+    seen.disconnect();
+    resolve(entries[0].intersectionRatio);
+  });
+  seen.observe(el);
+})"""
+
+
+def _ratio_rule(value) -> str | None:
+    return None if 0 < value <= 1 else f"{value} is not above 0 and at most 1"
+
+
+def _positive_rule(value) -> str | None:
+    return None if value > 0 else f"{value} is not above 0"
+
+
 class AssertVisibleAction(ActionStrategy):
-    """Assert that an element is visible (or hidden if extra.hidden=true)."""
+    """
+    Assert that an element is visible (or hidden if extra.hidden=true).
+
+    "Visible" means rendered: an element scrolled out of the window, or out of a
+    scrolling panel, still counts. Set `in_view` to require that a person can see
+    it without scrolling, for example after a click that should scroll to it. It
+    waits up to `timeout_s` for a smooth scroll to arrive. It cannot see an
+    element covered by another one, such as a sticky header.
+    """
     action_name = "assert_visible"
     fields = ("element",)
     params = (
         Param("hidden", "bool", default=False, doc="Assert the element is hidden instead."),
+        Param("in_view", "bool", default=False,
+              doc="Also require the element to be scrolled into view, in the window and in "
+                  "every scrolling panel around it. Not together with `hidden`."),
+        Param("min_ratio", "number", default=0.95,
+              rule=_ratio_rule, rule_doc="be above 0 and at most 1",
+              doc="With `in_view`: how much of the element's area must show. Lower it for "
+                  "an element taller than the screen or its panel."),
+        Param("timeout_s", "number", default=5,
+              rule=_positive_rule, rule_doc="be greater than 0",
+              doc="With `in_view`: longest wait for the element to scroll into view."),
     )
     example = {"action": "assert_visible", "description": "The cart badge is shown",
                "element": {"css": ".shopping_cart_badge"}}
@@ -179,6 +219,13 @@ class AssertVisibleAction(ActionStrategy):
     async def _execute(self, page, step: StepConfig, resolver,
                        context: ExecutionContext, behaviour=None) -> StepResult:
         hidden = bool(step.extra.get("hidden", False))
+        in_view = bool(step.extra.get("in_view", False))
+        min_ratio = step.extra.get("min_ratio", 0.95)
+        timeout_s = step.extra.get("timeout_s", 5)
+        if hidden and in_view:
+            return StepResult(step=step, status="failed",
+                              error="assert_visible: extra.hidden and extra.in_view contradict "
+                                    "each other; use one")
         # strict: an assertion must check the element it names. Under the full
         # cascade a cfg that matches nothing falls through to a description-based
         # match, so the check passes against some other element entirely.
@@ -194,6 +241,14 @@ class AssertVisibleAction(ActionStrategy):
         is_visible = await result.locator.first.is_visible()
         expected_visible = not hidden
 
+        if is_visible and in_view:
+            ratio = await self._wait_in_view(result.locator.first, min_ratio, timeout_s)
+            if ratio < min_ratio:
+                msg = (f"assert_visible FAILED: the element is on the page but scrolled out of view: "
+                       f"{ratio:.0%} of it shows, expected at least {min_ratio:.0%}")
+                logger.error(msg)
+                return StepResult(step=step, status="failed", error=msg)
+
         if is_visible == expected_visible:
             state = "hidden" if hidden else "visible"
             logger.info(f"✓ assert_visible: element is {state}")
@@ -204,6 +259,16 @@ class AssertVisibleAction(ActionStrategy):
         msg = f"assert_visible FAILED: expected {expected_state}, element is {actual_state}"
         logger.error(msg)
         return StepResult(step=step, status="failed", error=msg)
+
+    @staticmethod
+    async def _wait_in_view(locator, min_ratio: float, timeout_s: float) -> float:
+        """The share of the element in view, once it reaches min_ratio or time is up."""
+        deadline = time.monotonic() + timeout_s
+        while True:
+            ratio = await locator.evaluate(_RATIO_IN_VIEW_JS)
+            if ratio >= min_ratio or time.monotonic() >= deadline:
+                return ratio
+            await asyncio.sleep(0.1)
 
 
 class StoreCountAction(ActionStrategy):

@@ -6,6 +6,15 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-24
+
+### Added
+
+- **`assert_visible` can check that an element is in view**: `"extra": {"in_view": true}` fails when
+  the element is on the page but scrolled out of the window, or out of a scrolling panel. It waits
+  up to `timeout_s` (5) for a scroll to arrive; `min_ratio` (0.95) is how much of it must show.
+  Without `in_view` nothing changes.
+
 ### Fixed
 
 - `stepper ui`: clicking a step on a flow's page, or **Show in flow** on a run report, scrolls the
