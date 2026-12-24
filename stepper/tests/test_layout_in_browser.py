@@ -68,6 +68,46 @@ async def test_a_wide_element_fails_on_a_phone_with_its_selector(make_page):
     assert '[offscreen] [data-testid="wide"]' in result.error
 
 
+def _page(*navs, footer=""):
+    return HEAD + "".join(navs) + f"<main><h1>Plan</h1></main><footer>{footer}</footer>"
+
+
+MAIN_NAV = '<nav aria-label="Main"><a href="/a">Alpha</a></nav>'
+
+
+async def test_several_named_menus_are_fine(make_page):
+    page = await make_page()
+    labelled = '<h2 id="lang">Languages</h2><nav aria-labelledby="lang"><a href="/he">Hebrew</a></nav>'
+    await page.set_content(_page(MAIN_NAV, footer=labelled))
+    result = await _layout(page, checks=["nav-landmark"])
+    assert result.status == "passed", result.error
+
+
+async def test_menus_with_no_name_or_the_same_name_still_fail(make_page):
+    page = await make_page()
+    for navs, reason in (
+        ((MAIN_NAV, '<nav><a href="/b">Beta</a></nav>'), "needs a name"),
+        ((MAIN_NAV, MAIN_NAV), 'both named "Main"'),
+        ((), "no <nav> landmark"),
+    ):
+        await page.set_content(_page(*navs))
+        result = await _layout(page, checks=["nav-landmark"])
+        assert result.status == "failed" and reason in result.error
+
+
+async def test_a_footer_menu_on_a_phone_is_not_the_main_menu(make_page):
+    page = await make_page("390x844@mobile")
+    toggle = '<button aria-expanded="false" style="min-width:44px;min-height:44px">Menu</button>'
+    hidden = MAIN_NAV.replace("<a ", '<a style="visibility:hidden" ')
+    footer = '<nav aria-label="Languages"><a href="/he">Hebrew</a></nav>'
+    await page.set_content(_page(toggle, hidden, footer=footer))
+    result = await _layout(page, checks=["nav-landmark", "phone-nav"])
+    assert result.status == "passed", result.error
+    await page.set_content(_page(toggle, MAIN_NAV, footer=footer))
+    result = await _layout(page, checks=["phone-nav"])
+    assert result.status == "failed" and "1 main-menu link" in result.error
+
+
 async def test_ignore_removes_a_subtree_from_the_check(make_page):
     page = await make_page("390x844@mobile")
     await page.set_content(WIDE)

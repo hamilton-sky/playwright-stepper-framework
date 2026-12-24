@@ -304,13 +304,18 @@
       });
     }
 
-    // nav-landmark: one main menu <nav>, every <nav> named, unique names, one <main>.
+    // nav-landmark: a <nav> for the menu, every <nav> named when there are several, unique names, one <main>.
+    // Several named navs are fine (WCAG allows them): a footer menu, a view switch, an outline.
     // An open modal dialog makes the rest of the page aria-hidden or inert; its landmarks are still there.
     var modalOpen = shown.some(function (el) { return el.matches('[role="dialog"][aria-modal="true"], [role="alertdialog"], dialog[open]'); });
     var navs = Array.prototype.filter.call(document.querySelectorAll('nav, [role="navigation"]'), function (n) {
       return cs(n).display !== "none" && (modalOpen || inA11yTree(n)) && !ignored(n);
     });
-    var main = navs.filter(function (n) { return !/pagination|breadcrumb|page|pager/i.test(n.getAttribute("aria-label") || ""); });
+    var navName = function (n) { return clean(n.getAttribute("aria-label")) || (n.getAttribute("aria-labelledby") ? accessibleName(n) : ""); };
+    var menus = navs.filter(function (n) { return !/pagination|breadcrumb|page|pager/i.test(navName(n)); });
+    // The main menu is the one outside the page's content and footer, where there is one.
+    var main = menus.filter(function (n) { return !n.closest('main, [role="main"], footer, [role="contentinfo"]'); });
+    if (!main.length) main = menus;
     // On a phone the menu may be unmounted until a visible button with aria-expanded opens it.
     // A modal drawer makes the page behind it inert, the menu button included: that button still says the menu is open.
     var toggles = Array.prototype.filter.call(document.querySelectorAll("button[aria-expanded], [role=button][aria-expanded]"), function (t) { return rendered(t, true); });
@@ -322,14 +327,14 @@
       return (ctl && ctl.querySelector("a[href]")) || /menu|navigation/i.test(accessibleName(t));
     });
     if (on["nav-landmark"]) {
-      if (main.length !== 1 && !(phone && !menuOpen && main.length === 0 && toggles.length)) {
+      if (menus.length === 0 && !(phone && !menuOpen && toggles.length)) {
         out.push({ rule: "nav-landmark", selector: "body", text: "", rect: plainRect(rectOf(document.body)),
-          detail: main.length === 0 ? "no <nav> landmark for the main menu" : main.length + " main-menu <nav> landmarks (exactly one)" });
+          detail: "no <nav> landmark for the main menu" });
       }
       var names = {};
       navs.forEach(function (n) {
-        var nm = clean(n.getAttribute("aria-label") || "");
-        if (navs.length > 1 && !nm) add("nav-landmark", n, "with several <nav> landmarks each needs an aria-label");
+        var nm = navName(n);
+        if (navs.length > 1 && !nm) add("nav-landmark", n, "with several <nav> landmarks each needs a name (aria-label or aria-labelledby)");
         else if (nm) { if (names[nm]) add("nav-landmark", n, "two <nav> landmarks are both named \"" + nm + "\""); names[nm] = 1; }
       });
       var mains = Array.prototype.filter.call(document.querySelectorAll('main, [role="main"]'), function (m) { return cs(m).display !== "none" && !ignored(m); });
@@ -339,11 +344,11 @@
       }
     }
 
-    // nav-link-name: every link in the main menu has an accessible name, rail or not.
+    // nav-link-name: every link in a menu has an accessible name, rail or not.
     if (on["nav-link-name"]) {
-      main.forEach(function (n) {
+      menus.forEach(function (n) {
         Array.prototype.filter.call(n.querySelectorAll("a[href], button"), function (a) { return cs(a).display !== "none"; }).forEach(function (a) {
-          if (!accessibleName(a)) add("nav-link-name", a, "a main-menu link has no accessible name (text, aria-label or title)");
+          if (!accessibleName(a)) add("nav-link-name", a, "a menu link has no accessible name (text, aria-label or title)");
         });
       });
     }
