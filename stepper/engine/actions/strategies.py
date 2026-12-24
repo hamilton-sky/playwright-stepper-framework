@@ -10,7 +10,8 @@ The classes themselves live in focused modules alongside this one:
     data.py         extract_data, load_test_data
     flow.py         actions that dispatch sub-steps — for_each_item,
                     ensure_login, paginate, parallel, run_workflow
-    measurement.py  measure_performance, visual_compare
+    measurement.py  measure_performance, visual_compare, assert_layout
+    accessibility.py  assert_accessible
     _common.py      helpers shared by more than one of the above
 
 This module re-exports all of them. It was a single 1331-line file holding 23
@@ -65,6 +66,7 @@ from stepper.engine.actions.measurement import (
     VisualCompareAction,
     AssertLayoutAction,
 )
+from stepper.engine.actions.accessibility import AssertAccessibleAction
 
 __all__ = [
     # basic
@@ -81,4 +83,6 @@ __all__ = [
     "ParallelAction", "RunWorkflowAction",
     # measurement
     "MeasurePerformanceAction", "VisualCompareAction", "AssertLayoutAction",
+    # accessibility
+    "AssertAccessibleAction",
 ]

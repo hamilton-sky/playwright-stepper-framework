@@ -1,0 +1,13 @@
+{
+  "name": "web_accessibility_check",
+  "use_when": "Check a page for accessibility problems (contrast, labels, alt text, ARIA) and keep a screenshot as evidence.",
+  "description": "Open a page, save a named screenshot, then fail on any WCAG 2.2 AA violation axe-core finds. Repeat the last step after each dialog or menu you open.",
+  "steps": [
+    {"action": "navigate", "domain": "web", "description": "open the page",
+     "url": "{{base_url}}/"},
+    {"action": "web_screenshot", "domain": "web", "description": "keep the page as evidence",
+     "extra": {"name": "home"}},
+    {"action": "assert_accessible", "domain": "web", "description": "the page meets WCAG 2.2 AA",
+     "extra": {"level": "AA"}}
+  ]
+}

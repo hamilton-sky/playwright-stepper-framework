@@ -6,6 +6,15 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Accessibility checks: `assert_accessible`.** A step that runs axe-core 4.14.1 in the page
+  and fails on every WCAG 2.2 AA violation it finds (contrast, labels, alt text, ARIA, page
+  language), with the element, the reason and a link to the fix. Visible iframes are checked
+  too. What axe cannot decide is listed as `needs_review` and does not fail the step. axe-core
+  is bundled unmodified under MPL-2.0, so the check needs no network and no API key.
+  `stepper book recipe/web_accessibility_check`.
+
 ## [0.2.1] - 2026-12-21
 
 A patch release. The engine's code is unchanged from 0.2.0; this release carries the

@@ -36,6 +36,17 @@ with the run) and `assert_layout` (measures the page in the browser and lists
 every violation) after the step that brings the page to the state you care
 about. See `recipe/web_layout_check`.
 
+## Accessibility checks
+
+`assert_accessible` runs axe-core in the page and fails on every WCAG 2.2 A or
+AA violation it finds: contrast, missing labels and alt text, bad ARIA, page
+language. It needs no network and no API key. Put it after the step that opens
+the state you care about (a dialog, a menu), once per state. For an app with
+many old failures, start with `checks` (only these rules) or `skip` (all but
+these) and tighten later. A pass means no automatic failure: what axe cannot
+decide is in the step's output as `needs_review`, and keyboard use still needs
+a person. See `recipe/web_accessibility_check`.
+
 ## Domains
 
 A run opens one session per domain its steps use. The **first** step that acts
