@@ -1,0 +1,13 @@
+{
+  "name": "web_style_check",
+  "use_when": "Check a page's fonts, text sizes and spacing against the project's own style rules; run it with `run <flow> --viewports phone,tablet,desktop`.",
+  "description": "Open a page, save a named screenshot, then fail on any value style_rules.json does not allow. To draft that file from the page, add \"suggest\": true to the last step and run it once.",
+  "steps": [
+    {"action": "navigate", "domain": "web", "description": "open the page",
+     "url": "{{base_url}}/"},
+    {"action": "web_screenshot", "domain": "web", "description": "keep the page as evidence",
+     "extra": {"name": "home"}},
+    {"action": "assert_style", "domain": "web", "description": "the page follows our style rules",
+     "extra": {"rules": "style_rules.json"}}
+  ]
+}
