@@ -96,7 +96,7 @@ async def test_web_screenshot_writes_a_png_of_the_whole_page(make_page, tmp_path
 def test_viewports_opens_each_size_in_its_own_context(tmp_path):
     """The real command: too wide for a phone, fine on a desktop, so one of two sizes fails."""
     import json
-    import subprocess
+    import subprocess  # nosec B404 - runs this checkout's own CLI
     html = tmp_path / "page.html"
     html.write_text(HEAD + '<main><h1>Plan</h1><div style="width:900px">wide</div></main>', encoding="utf-8")
     flow = tmp_path / "sizes.json"
@@ -104,7 +104,8 @@ def test_viewports_opens_each_size_in_its_own_context(tmp_path):
         {"action": "navigate", "description": "open", "url": html.as_uri()},
         {"action": "assert_layout", "description": "fits {{screen_size}}", "extra": {"checks": ["page-hscroll"]}}]}))
     ci = tmp_path / "ci.json"
-    done = subprocess.run([sys.executable, "-m", "stepper", "run", str(flow), "--viewports", "phone,desktop",
+    done = subprocess.run([  # nosec B603 - argv list, no shell; every argument is built here
+                           sys.executable, "-m", "stepper", "run", str(flow), "--viewports", "phone,desktop",
                            "--ci", "--ci-output", str(ci)], env={**os.environ, "STEPPER_HOME": str(tmp_path)},
                           capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert done.returncode == 1, done.stderr

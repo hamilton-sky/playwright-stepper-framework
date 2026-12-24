@@ -45,7 +45,7 @@ playwright-stepper-framework/
 │   │   ├── domain.py                 # Domain contract + registry (register_domain, get_domain)
 │   │   ├── session.py                # SessionAdapter contract, NullSession, SessionSet
 │   │   ├── actions/                  # basic / assertions / data / flow /
-│   │   │                             #   subflow / measurement / accessibility,
+│   │   │                             #   subflow / measurement / accessibility / style,
 │   │   │                             #   + factory; vendor/axe-core is third-party;
 │   │   │                             #   strategies.py re-exports them all
 │   │   ├── glue/                     # PageModule ABC + GlueAction base (was pages/)
@@ -284,6 +284,11 @@ python stepper/main.py run <workflow> --viewports phone,tablet,desktop
 # vendored axe-core in the page, with no network. Items it cannot decide are in the
 # step's output as `needs_review`. The recipe shows it:
 python stepper/main.py book recipe/web_accessibility_check
+
+# Hold a page to the project's own fonts, text sizes and spacing: `assert_style` compares
+# computed styles with style_rules.json in the project folder. `"suggest": true` drafts that
+# file from the page. The recipe shows both:
+python stepper/main.py book recipe/web_style_check
 
 # Drive a running Electron app instead of launching a browser. Still the web
 # domain — same actions, same POMs, same resolver cascade; only the page's

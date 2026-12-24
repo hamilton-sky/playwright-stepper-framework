@@ -52,6 +52,24 @@ these) and tighten later. A pass means no automatic failure: what axe cannot
 decide is in the step's output as `needs_review`, and keyboard use still needs
 a person. See `recipe/web_accessibility_check`.
 
+## Style checks
+
+`assert_style` holds a page to the project's own rules: fonts, text sizes,
+smallest text, spacing step and side margin. They live in `style_rules.json` in
+the project folder, and any value may be given per screen size:
+
+```json
+{"fonts": ["Inter"], "text_sizes": [14, 16, 20, 32],
+ "min_text_size": {"phone": 14, "desktop": 12}, "spacing_step": 4,
+ "min_side_margin": {"phone": 16, "desktop": 32}}
+```
+
+With no file yet, run the step once with `"suggest": true`: it drafts
+`style_rules.suggested.json` from the page and checks nothing. Each page and
+screen size adds to the draft, so `--viewports phone,tablet,desktop` fills all
+three. A person decides which of those values are rules; then rename the file and
+take `suggest` out. See `recipe/web_style_check`.
+
 ## Domains
 
 A run opens one session per domain its steps use. The **first** step that acts

@@ -19,6 +19,11 @@ All notable changes to Stepper are listed here, newest first. The format follows
   each in a fresh browser context, and ends with one line and one report per size. A size that
   fails does not stop the others, and any failure makes the command exit 1. Works with `--data`
   and `--ci`; the flow gets a `screen_size` variable.
+- **Your own style rules: `assert_style`.** A step that compares the page's fonts, text sizes,
+  margins, paddings and gaps with `style_rules.json` in your project, with values per screen size
+  where you want them. It names each value that breaks a rule, how many elements use it and where.
+  `"suggest": true` drafts the file from a page as it is today, without touching your own rules.
+  `stepper book recipe/web_style_check`.
 
 ## [0.2.1] - 2026-12-21
 

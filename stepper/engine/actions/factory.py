@@ -152,6 +152,7 @@ def build_default_registry(
     )
     from stepper.engine.actions.data import PaginateAction
     from stepper.engine.actions.accessibility import AssertAccessibleAction
+    from stepper.engine.actions.style import AssertStyleAction
     from stepper.engine.actions.measurement import (
         MeasurePerformanceAction, VisualCompareAction, AssertLayoutAction,
     )
@@ -183,6 +184,7 @@ def build_default_registry(
         .register(VisualCompareAction())
         .register(AssertLayoutAction())
         .register(AssertAccessibleAction())
+        .register(AssertStyleAction())
         .register(ExtractDataAction())
         .register(paginate)
         .register(parallel)
