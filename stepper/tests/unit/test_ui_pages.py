@@ -157,7 +157,7 @@ def test_stylesheet_holds_the_tokens_and_blocks(client):
     css = client.get("/static/app.css")
     assert css.status_code == 200
     low = css.text.lower()
-    for colour in ("#18181b", "#f6f6f4", "#2453d6"):
+    for colour in ("#0c203f", "#f3f8ff", "#1559ed"):
         assert colour in low
     for needle in ("prefers-color-scheme: dark", '[data-theme="dark"]', '[data-theme="light"]',
                    ".sidebar-collapsed", "max-width: 760px", "prefers-reduced-motion"):
