@@ -255,6 +255,50 @@ def _domains(flow) -> list[str]:
 
 # ── save_flow ─────────────────────────────────────────────────────────────────
 
+def flow_version(raw: bytes) -> str:
+    """The version of a flow file: a hash of its bytes, as read_flow reports it."""
+    import hashlib
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def _masked_paths(value, path: str = "") -> list[str]:
+    """Where a flow holds the mask a secret is shown as, instead of a real value."""
+    from stepper.engine.reporter.redact import MASK
+    if isinstance(value, dict):
+        return [p for k, v in value.items()
+                for p in _masked_paths(v, f"{path}.{k}" if path else str(k))]
+    if isinstance(value, list):
+        return [p for i, v in enumerate(value) for p in _masked_paths(v, f"{path}[{i}]")]
+    return [path] if isinstance(value, str) and MASK in value else []
+
+
+def _replace_file(target: Path, text: str) -> None:
+    """Write `target` whole or not at all: a new file beside it, swapped into its place."""
+    import os
+    import tempfile
+    # A link stays a link: the file it points at is the one that changes.
+    target = target.resolve()
+    data = text.encode("utf-8")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.stem}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        if target.exists():
+            mode = target.stat().st_mode & 0o777
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+        os.chmod(tmp, mode)
+        os.replace(tmp, target)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 def _stamp_domains(steps, cat) -> None:
     """Write each step's domain, as the decision on per-step domains has it."""
     from stepper.engine.catalog import resolve_name
@@ -276,13 +320,19 @@ def _stamp_domains(steps, cat) -> None:
 
 
 def save_flow(flow, name: str, component: str | None = None, *,
-              replace: bool = False, stepper_root: Path | None = None) -> dict:
+              replace: bool = False, expected_version: str | None = None,
+              stepper_root: Path | None = None) -> dict:
     """
     Validate the flow, write each step's domain, and save it as
     <component>/workflows/<name>.json. The component defaults to the one that
     owns the flow's first site or domain block. Refuses to overwrite an
     existing workflow unless `replace` is true, and refuses a name another
     component already uses — `run <name>` resolves across all of them.
+
+    `expected_version` is the `version` read_flow gave for the file being
+    replaced: when the file has changed since, or is gone, nothing is written
+    and the answer's code is "changed". A flow that holds the mask a secret is
+    shown as is refused ("masked"), so the mask never replaces the real value.
     """
     from stepper.bootstrap import discovery
 
@@ -298,9 +348,14 @@ def save_flow(flow, name: str, component: str | None = None, *,
         return {"saved": False,
                 "error": "name must be lower_snake_case, 2-64 characters, starting with a letter"}
 
+    hidden = _masked_paths(data)
+    if hidden:
+        return {"saved": False, "code": "masked", "paths": hidden,
+                "error": f"{hidden[0]} holds a hidden value, not the real one; type the value"}
+
     result = validate_flow(data)
     if not result["ok"]:
-        return {"saved": False, "error": "the flow has errors; fix them and save again",
+        return {"saved": False, "code": "invalid", "error": "the flow has errors; fix them and save again",
                 "errors": result["errors"], "warnings": result["warnings"]}
 
     cat = _catalog()
@@ -334,10 +389,10 @@ def save_flow(flow, name: str, component: str | None = None, *,
         target = Path(folder) / "workflows" / f"{name}.json"
     others = [p for p in discovery.workflow_files(root, name) if p.resolve() != target.resolve()]
     if others:
-        return {"saved": False,
+        return {"saved": False, "code": "exists",
                 "error": f"another workflow is already named '{name}': {others[0]}"}
     if target.exists() and not replace:
-        return {"saved": False, "error": f"{target} exists; pass replace=true to overwrite it",
+        return {"saved": False, "code": "exists", "error": f"{target} exists; pass replace=true to overwrite it",
                 "path": str(target)}
 
     data.pop("domain", None)                    # the deprecated top-level key
@@ -349,11 +404,18 @@ def save_flow(flow, name: str, component: str | None = None, *,
     ordered["steps"] = data["steps"]
 
     text = json.dumps(ordered, indent=2, ensure_ascii=False) + "\n"
-    # Check UTF-8 before write_text opens and truncates the target.
-    text.encode("utf-8")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
+    if expected_version is not None:
+        try:
+            now = flow_version(target.read_bytes())
+        except OSError:
+            now = None
+        if now != expected_version:
+            return {"saved": False, "code": "changed", "path": str(target),
+                    "error": f"{target.name} changed on disk since it was read; read it again "
+                             "before saving"}
+    _replace_file(target, text)
     return {"saved": True, "path": str(target), "component": component,
+            "version": flow_version(text.encode("utf-8")),
             "domains": result["domains"], "warnings": result["warnings"],
             "run": f"stepper run {name}  (or run_flow)"}
 
@@ -515,11 +577,13 @@ def read_flow(name: str, *, stepper_root: Path | None = None) -> dict:
     if err:
         return err
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        raw = path.read_bytes()
+        data = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return {"error": f"unreadable: {exc}", "path": str(path)}
     check = validate_flow(data)
     return {"name": name, "component": _component_of(path, root), "path": str(path),
+            "own": _is_own(path, root), "version": flow_version(raw),
             "flow": data, **check,
             "recent_runs": list_runs(flow=name, limit=3, stepper_root=root)["runs"],
             "save_with": f"save_flow(flow, '{name}', replace=true)"}

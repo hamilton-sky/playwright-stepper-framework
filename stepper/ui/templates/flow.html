@@ -17,6 +17,7 @@
   <div class="btn-row">
     {% if row.disabled %}<button class="btn btn--primary" type="button" aria-disabled="true" aria-describedby="why-run" title="{{ row.disabled }}"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run</button><span class="visually-hidden" id="why-run">{{ row.disabled }}</span>
     {% else %}<form method="post" action="/runs"><button class="btn btn--primary" type="submit" name="flow" value="{{ flow_name }}"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Run</button></form>{% endif %}
+    <a class="btn" href="/flows/{{ flow_name | urlencode }}/edit"><svg class="icon" aria-hidden="true"><use href="#i-pencil"/></svg>{{ "Edit" if own else "Edit a copy" }}</a>
     {% if not row.disabled %}<a class="btn" href="/run-settings?flow={{ flow_name | urlencode }}" data-run-settings><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Run settings</a>{% endif %}
     <a class="btn" href="/reports?flow={{ flow_name | urlencode }}">All runs</a>
     {% if overrides %}<a class="badge badge--flow" href="/settings#ovr-{{ flow_name }}" title="{% for it in overrides %}{{ it.key }}: {{ it.text }}{% if not loop.last %}, {% endif %}{% endfor %}">{{ overrides | length }} own setting{{ "" if overrides | length == 1 else "s" }}</a>{% endif %}
@@ -43,7 +44,7 @@
     {% endif %}
     <div class="code-wrap" data-codeview>
       <div class="code-bar">
-        <span class="path">{{ path }}</span><span class="subtle">&middot; read-only &middot; {{ line_count }} lines</span>
+        <span class="path">{{ path }}</span><span class="subtle">&middot; {{ line_count }} lines</span>
         <span class="spacer"></span>
         <button class="btn btn--sm" type="button" data-fold-steps aria-pressed="false">Fold steps</button>
         <button class="btn btn--sm" type="button" data-copy><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>

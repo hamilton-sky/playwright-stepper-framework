@@ -111,8 +111,8 @@ web pages in your browser can reach `127.0.0.1` too. Every request is checked:
 - **An HttpOnly, SameSite=Strict cookie.** The cookie (`stepper_ui`) holds the
   launch token. Page scripts cannot read it, and the browser does not send it
   on a request started by another site. A request without it is a 403.
-- **An Origin check.** A `POST` (start a run, stop a run, save, pause, resume
-  or delete a schedule, delete a report, a screenshot or a flow, quit) must
+- **An Origin check.** A `POST` (start a run, stop a run, check or save a
+  flow, save, pause, resume or delete a schedule, delete a report, a screenshot or a flow, quit) must
   carry an `Origin` of the server's own address, or it is a 403.
 - **Locked-down responses.** A Content-Security-Policy that allows only the
   page's own scripts and styles and forbids framing, `nosniff`, and no
@@ -274,7 +274,7 @@ An id that is not a schedule is a 404. A form the schedule store refuses
 ## Flow JSON and step detail
 
 A flow's name on the Flows page opens `/flows/<name>`: the flow file as JSON,
-read-only, with a step outline beside it, Fold steps and Copy. `#flow-step-N`
+with a step outline beside it, Fold steps and Copy. `#flow-step-N`
 links to one step.
 
 On a run's page each step row opens in place (`#step-N` links to it). An open
@@ -296,6 +296,27 @@ disk, so a run's page has nothing to reveal. On the Flow page the file is
 yours anyway: the value shows as dots with a Show button, and Copy keeps it
 masked until shown. A bare `{{variable}}` is never masked. The mask is for
 shared screens and screenshots, not access control.
+
+## Editing a flow
+
+**Edit** on a flow's page opens `/flows/<name>/edit`, where the JSON can be typed
+in. The text is checked as you type: a broken line, or the step at fault, is
+marked and named under the text, and Save stays off until the flow is valid.
+Undo and Redo (Ctrl or Cmd+Z, with Shift to redo) cover every change, and Ctrl or
+Cmd+S saves. Saving never runs the flow.
+
+- **A flow that ships with Stepper opens as "Edit a copy"** and is saved under a
+  new name in your project folder, because an update replaces the shipped file.
+  Your own flows are saved in place.
+- **A file that changed on disk is not overwritten.** The page keeps the version
+  it opened (a hash of the file). If the file is different when you save, you
+  can save yours as a new flow, load the version on disk, or keep editing.
+- **The file is laid out again on save**: two-space JSON, with each step's
+  `domain` written in.
+- **Secrets** show as numbered masks until you press Show hidden values. Saving
+  puts the real value back under the key it came from, and a flow that still
+  holds a mask is refused.
+- A flow that a schedule runs says so: its next run uses what you save.
 
 ## Deleting
 

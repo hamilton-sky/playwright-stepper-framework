@@ -155,5 +155,14 @@
   window.StepperCode = { initCodeview: initCodeview, reveal: reveal, readData: readData, toast: toast };
 
   var page = document.getElementById("flow-page");
-  if (page) { initFlowPage(page, readData()); }
+  if (page) {
+    initFlowPage(page, readData());
+    // The editor leaves a message here, then opens this page.
+    try {
+      var saved = window.sessionStorage.getItem("stepper.saved");
+      window.sessionStorage.removeItem("stepper.saved");
+      // The toast sits below this script in the page.
+      if (saved) { document.addEventListener("DOMContentLoaded", function () { toast(saved); }); }
+    } catch (e) { /* no storage: no message */ }
+  }
 })();

@@ -180,7 +180,8 @@ TOOLS = {
                   "writing each step's domain. Use when: the flow validates. Pitfalls: "
                   "refuses to overwrite unless replace is true, refuses a name another "
                   "component uses, and needs component when the flow has only engine "
-                  "blocks."),
+                  "blocks. Pass expected_version (read_flow's version) with replace, so a "
+                  "file someone changed meanwhile is not overwritten."),
     "list_flows": (list_flows,
                    "Every saved workflow: name, component, title, steps, domains, valid, "
                    "ready (can this machine run it as configured) and its last run; "

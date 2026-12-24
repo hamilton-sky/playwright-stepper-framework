@@ -27,6 +27,7 @@ _MESSAGES = {
 
 MAX_FLOWS = 20
 MAX_FORM_BYTES = 64 * 1024
+MAX_FLOW_BYTES = 1024 * 1024
 MAX_DELETE_RUNS = 200
 _SCHEDULE_ID = re.compile(r"[0-9a-f]{8}")
 _RUN_FOLDER = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_[a-z0-9_.-]+_\d{3}")
@@ -599,7 +600,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
 
         lines = json_lines(flow, steps_at=True)
         return _page(request, "flow.html", "flows", flow_name=name, flow=flow, row=row,
-                     overrides=_flow_overrides(root)[0].get(name, []),
+                     overrides=_flow_overrides(root)[0].get(name, []), own=got["own"],
                      steps=[s if isinstance(s, dict) else {} for s in steps],
                      path=_shown_path(got.get("path", "")), line_count=len(lines),
                      recent=got.get("recent_runs") or [],
@@ -936,6 +937,88 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             return _refusal(request, answer)
         return RedirectResponse(back, status_code=303)
 
+    def edit_flow_page(request):
+        from stepper import agent_api
+        from stepper.bootstrap import discovery
+        from stepper.ui.flow_editor import draft_text, free_name, hide_secrets
+
+        root = request.app.state.stepper_root
+        name = request.path_params["name"]
+        got = agent_api.read_flow(name, stepper_root=root)
+        if "error" in got or not isinstance(got.get("flow"), dict):
+            return error_page(request, 404)
+        taken = {p.stem for p in discovery.workflow_files(Path(root or HERE.parent))}
+        copy_name = free_name(name, taken)
+        hidden, masks = hide_secrets(got["flow"])
+        rows = agent_api.list_schedules(stepper_root=root).get("schedules", []) if got["own"] else []
+        return _page(request, "flow_edit.html", "flows", flow_name=name, own=got["own"],
+                     copy_name=copy_name,
+                     schedules=[r.get("label") or r["id"] for r in rows if name in r.get("flows", [])],
+                     data={"name": name, "own": got["own"], "version": got["version"],
+                           "copy_name": copy_name, "text": draft_text(hidden), "masks": masks})
+
+    async def _read_json(request):
+        """The JSON object a POST holds, or None when unusable."""
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_FLOW_BYTES:
+                return None
+        try:
+            got = json.loads(body.decode("utf-8"))
+        except (ValueError, RecursionError):
+            return None
+        return got if isinstance(got, dict) and isinstance(got.get("text"), str) else None
+
+    _UNUSABLE = "That could not be read. A flow can be at most 1 MB."
+
+    async def check_flow_route(request):
+        from stepper.ui.flow_editor import check_text
+
+        got = await _read_json(request)
+        if got is None:
+            return JSONResponse({"error": _UNUSABLE}, status_code=400)
+        return JSONResponse(await asyncio.to_thread(check_text, got["text"]))
+
+    async def save_flow_route(request):
+        got = await _read_json(request)
+        if got is None:
+            return JSONResponse({"saved": False, "error": _UNUSABLE}, status_code=400)
+        answer = await asyncio.to_thread(_save_flow, request.app.state.stepper_root,
+                                         request.path_params["name"], got)
+        if answer.get("saved"):
+            return JSONResponse({"saved": True, "name": Path(answer["path"]).stem,
+                                 "shown": _shown_path(answer["path"])})
+        status = {"changed": 409, "exists": 409, "shipped": 403}.get(answer.get("code"), 400)
+        return JSONResponse({"saved": False, "code": answer.get("code"),
+                             "error": answer.get("error")}, status_code=status)
+
+    def _save_flow(root, name, got):
+        """Save the editor's text over the user's own flow, or as a new one (`save_as`)."""
+        from stepper import agent_api
+
+        source = agent_api.read_flow(name, stepper_root=root)
+        try:
+            if "save_as" in got:
+                new = got["save_as"]
+                answer = agent_api.save_flow(got["text"], new, component=source.get("component"),
+                                             stepper_root=root)
+                if answer.get("code") == "exists":
+                    answer["error"] = f"A flow named {new} already exists. Pick another name."
+                return answer
+            if "error" in source:       # removed, or unreadable, since the editor opened it
+                return {"saved": False, "code": "changed", "error": source["error"]}
+            if not source["own"]:
+                return {"saved": False, "code": "shipped",
+                        "error": f"{name} ships with Stepper; save your changes as a copy."}
+            if not isinstance(got.get("version"), str):
+                return {"saved": False, "error": "The version you edited is missing."}
+            return agent_api.save_flow(got["text"], name, component=source["component"],
+                                       replace=True, expected_version=got["version"],
+                                       stepper_root=root)
+        except (OSError, UnicodeEncodeError) as exc:
+            return {"saved": False, "error": f"The file could not be written: {exc}"}
+
     async def delete_flow_route(request):
         from stepper import agent_api
 
@@ -1160,6 +1243,9 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/runs/{run_id}/delete", delete_run_route, methods=["POST"]),
             Route("/runs/{run_id}/screenshots/{name}/delete", delete_screenshot_route,
                   methods=["POST"]),
+            Route("/flows/check", check_flow_route, methods=["POST"]),
+            Route("/flows/{name}/edit", edit_flow_page, methods=["GET"]),
+            Route("/flows/{name}/save", save_flow_route, methods=["POST"]),
             Route("/flows/{name}/delete", delete_flow_route, methods=["POST"]),
             Route("/flows/{name}", flow_page, methods=["GET"]),
             Route("/runs/{run_id}/screenshots/{name}", screenshot_file, methods=["GET"]),
