@@ -6,6 +6,12 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `stepper ui`: clicking a step on a flow's page, or **Show in flow** on a run report, scrolls the
+  JSON to that step. It used to stop well past it, with the step out of view. On a phone the page
+  now moves down to the JSON as well.
+
 ## [0.3.3] - 2026-12-24
 
 ### Changed
