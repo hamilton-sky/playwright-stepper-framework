@@ -6,6 +6,25 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Edit a flow in `stepper ui`.** A flow's page has an **Edit** button that opens its JSON for
+  typing, with Undo, Redo, a check as you type that names the line or the step at fault, and Save.
+  A flow that ships with Stepper opens as **Edit a copy** and is saved into your project. Saving
+  never runs the flow. Secrets stay hidden until you press Show hidden values, and are kept.
+- `read_flow` answers the file's `version` and whether it is your `own`; `save_flow` takes
+  `expected_version` and refuses to replace a file that changed since it was read.
+
+### Changed
+
+- `save_flow` swaps the new file into place, so a crash cannot leave half a flow, and refuses a flow
+  that still holds the mask a secret is shown as.
+
+### Fixed
+
+- `stepper ui`: a switched-off Run button has readable text, and the step you pick in the flow JSON
+  is one flat tint with no bar at its left edge.
+
 ## [0.3.4] - 2026-12-24
 
 ### Added

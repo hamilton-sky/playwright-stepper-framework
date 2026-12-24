@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ flow_name }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/flows">Flows</a> / <a class="mono" href="/flows/{{ flow_name }}">{{ flow_name }}</a> / <span aria-current="page">Edit</span></nav>
+<header class="page-head">
+  <div class="fe-title">
+    <div class="run-title"><h1 class="mono">{{ flow_name }}</h1></div>
+    <p class="lede" id="fe-why" {% if own %}hidden{% endif %}>{% if not own %}This flow ships with Stepper and an update would replace it, so your changes go to a copy in your project.{% endif %}</p>
+    {% if schedules %}<p class="lede" id="fe-sched">{{ "Schedules" if schedules | length > 1 else "Schedule" }} {{ schedules | join(", ") }} {{ "run" if schedules | length > 1 else "runs" }} this flow, and will use what you save.</p>{% endif %}
+  </div>
+  <div class="btn-row">
+    <span class="fe-saveas" id="fe-saveas" {% if own %}hidden{% endif %}><label for="fe-name">Save as</label><input class="input mono" id="fe-name" value="{{ copy_name }}" maxlength="64" spellcheck="false" autocomplete="off" autocapitalize="off"></span>
+    <button class="btn btn--primary" type="button" id="fe-save" aria-disabled="true">{{ "Save" if own else "Save copy" }}</button>
+    <a class="btn" href="/flows/{{ flow_name }}" id="fe-cancel">Cancel</a>
+  </div>
+</header>
+
+<noscript><p class="callout callout--warn">Editing needs JavaScript in this browser.</p></noscript>
+<section class="panel" aria-label="Edit flow JSON" id="flow-editor">
+  <h2>Flow JSON</h2>
+  <div class="flow-layout">
+    <nav class="outline" aria-label="Steps in this flow" id="fe-outline"></nav>
+    <div class="code-wrap fe-wrap">
+      <div class="code-bar">
+        <span class="path" id="fe-file">{{ flow_name if own else copy_name }}.json</span><span class="subtle">&middot; click in the text to edit</span>
+        <span class="spacer"></span>
+        <button class="btn btn--sm" type="button" id="fe-reveal" {% if not data.masks %}hidden{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Show hidden values</button>
+        <button class="btn btn--sm" type="button" id="fe-undo" aria-disabled="true">Undo</button>
+        <button class="btn btn--sm" type="button" id="fe-redo" aria-disabled="true">Redo</button>
+      </div>
+      <div class="fe-code" id="fe-code"><div class="fe-layers">
+        <pre aria-hidden="true"></pre>
+        <textarea id="fe-text" aria-label="Flow JSON" aria-describedby="fe-status" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">{{ "\n" + data.text }}</textarea>
+      </div></div>
+      <div class="fe-status" id="fe-status" role="status"></div>
+    </div>
+  </div>
+</section>
+<dialog class="fe-dialog" id="fe-dialog" aria-labelledby="fe-dialog-title"></dialog>
+<script type="application/json" id="fe-data">{{ data | tojson }}</script>
+<script src="/static/flow_editor.js"></script>
+{% endblock %}

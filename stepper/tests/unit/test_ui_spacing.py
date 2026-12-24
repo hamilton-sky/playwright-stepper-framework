@@ -27,7 +27,6 @@ def test_no_coloured_side_lines_on_cards_and_no_small_capitals():
     """The looks `check_ai_look` counts, which the UI had: a line on one side of a card, tiny capitals."""
     rules = re.findall(r"([^{}]+)\{([^{}]*)\}", CSS)
     assert rules and "text-transform: uppercase" not in CSS
-    # The code viewer marks a found line in its gutter, as editors do.
     lined = [name.strip() for name, body in rules
-             if re.search(r"inset (?:-?\d+px 0|0 -?\d+px) 0", body) and ".gut" not in name]
+             if re.search(r"inset (?:-?\d+px 0|0 -?\d+px) 0", body)]
     assert lined == []
