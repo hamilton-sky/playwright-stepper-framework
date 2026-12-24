@@ -119,9 +119,14 @@
         if (!first) { return; }
         var b = first.querySelector(".fold");
         if (b) { setFold(b, true); }
-        var top = first.offsetTop - 24;
-        if (pre.scrollHeight > pre.clientHeight) { pre.scrollTop = top; }
-        else { first.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" }); }
+        // Measured against the panel itself: offsetTop counts from the page, not from here.
+        pre.scrollTop += first.getBoundingClientRect().top - pre.getBoundingClientRect().top - 24;
+        // The panel can be off screen too: on a phone it sits below the step list.
+        var y = first.getBoundingClientRect().top;
+        if (y < 0 || y > window.innerHeight * 0.8) {
+          var target = pre.scrollHeight > pre.clientHeight ? wrap : first;
+          target.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+        }
       }
     };
   }

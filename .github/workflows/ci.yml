@@ -121,7 +121,7 @@ jobs:
         run: playwright install chromium --with-deps
 
       - name: Run offline browser tests
-        run: pytest stepper/tests/test_layout_in_browser.py stepper/tests/test_accessibility_in_browser.py stepper/tests/test_style_in_browser.py stepper/tests/test_ai_look_in_browser.py -v --junitxml=reports/junit-layout.xml
+        run: pytest stepper/tests/test_layout_in_browser.py stepper/tests/test_accessibility_in_browser.py stepper/tests/test_style_in_browser.py stepper/tests/test_ai_look_in_browser.py stepper/tests/test_ui_step_scroll_in_browser.py stepper/tests/test_in_view_in_browser.py -v --junitxml=reports/junit-layout.xml
 
       - name: Upload offline browser results
         if: always()

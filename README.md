@@ -633,7 +633,7 @@ domain and are handed no session at all.
 | `store_count` | Count elements via CSS selectors, store in context |
 | `assert_count` | Assert element count matches expected |
 | `assert_text` | Assert an element's text |
-| `assert_visible` | Assert an element is visible |
+| `assert_visible` | Assert an element is visible; `in_view` also requires it to be scrolled into view |
 | `extract_data` | Scrape DOM data into `context.extracted_data` |
 | `paginate` | Loop pages, accumulate into `context.paginated_data` |
 | `for_each_item` | Loop `context.collected_items`, run sub-steps per item |
