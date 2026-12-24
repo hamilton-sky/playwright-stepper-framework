@@ -4,6 +4,10 @@
 <pre class="log log-box" tabindex="0" role="region" aria-label="Installer log">{{ lines | join("\n") }}</pre></details>{% endif %}
 {% endmacro %}
 
+{% macro dismiss() %}
+<form method="post" action="/browser/dismiss"><button class="btn btn--sm" type="submit" aria-label="Dismiss the browser message">Dismiss</button></form>
+{% endmacro %}
+
 {% macro browser_notice(install, reasons, installable) %}
 {% if install.state == "running" %}
 <section class="callout callout--info notice" role="status"><div class="callout-main">
@@ -18,7 +22,7 @@
 <h2>Browser installed</h2>
 <p>Stepper runs web flows in its own browser, separate from the one you use every day. It is ready, so you can run your web flows now.</p>
 {{ install_log(install.tail) }}
-</div></section>
+</div>{{ dismiss() }}</section>
 {% elif reasons or install.state == "failed" %}
 {% set failed = install.state == "failed" %}
 <section class="callout {{ "callout--bad" if failed else "callout--warn" }} notice" role="status"><div class="callout-main">
@@ -32,6 +36,6 @@
 {% for reason in reasons %}<p class="notice-reason">{{ reason }}</p>{% endfor %}
 {% if failed %}{{ install_log(install.tail, open=true) }}{% endif %}
 {% if installable %}<form method="post" action="/browser/install"><button class="btn btn--primary" type="submit">{{ "Try again" if failed else "Install browser" }}</button></form>{% endif %}
-</div></section>
+</div>{% if failed and not reasons %}{{ dismiss() }}{% endif %}</section>
 {% endif %}
 {% endmacro %}

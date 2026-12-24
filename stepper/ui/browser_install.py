@@ -56,6 +56,15 @@ class BrowserInstall:
                     "download": dict(self._download) if self._download else None,
                     "exit_code": self._exit_code}
 
+    def dismiss(self) -> None:
+        """Forget a finished install, so the page stops reporting it. A running one is left alone."""
+        with self._lock:
+            if self._state != "running":
+                self._state = "idle"
+                self._tail.clear()
+                self._download = None
+                self._exit_code = None
+
     def stop(self) -> None:
         """End a running install (used at shutdown)."""
         with self._lock:

@@ -28,7 +28,8 @@ Web flows need a browser. When none is installed, the Flows page shows a notice
 that says why, with an **Install browser** button. The button runs
 `stepper install-browser` (the same command, with the Python that runs the UI),
 and the page shows a progress bar until it ends. The installer's own output is
-under **Installer log**, which is closed unless the install failed. One install runs at a time; a
+under **Installer log**, which is closed unless the install failed. **Dismiss**
+removes the message once the browser is there. One install runs at a time; a
 second press while one runs is refused. The button is a POST behind the same
 one-time sign-in as every other action, and it takes no input: the command is
 fixed. Quitting the server stops a running install.
