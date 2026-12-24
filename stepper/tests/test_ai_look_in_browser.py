@@ -48,6 +48,13 @@ SVG = '<svg width="24" height="24"><circle r="9"/></svg>'
 @pytest.mark.parametrize("sign, count, body", [
     ("side_border", 1, '<div style="border-left:3px solid #c9b4ff;border-radius:12px;padding:9px">Summary</div>'),
     ("side_border", 1, '<div style="border:1px solid #333;border-right:4px solid oklch(0.7 0.2 150);border-radius:8px;padding:9px">x</div>'),
+    # The same line along the top, and drawn four other ways.
+    ("side_border", 1, '<div style="border-top:4px solid #63f;border-radius:12px;height:90px">x</div>'),
+    ("side_border", 1, '<div style="box-shadow:inset 0 4px 0 #8fb3ff,0 1px 2px #0003;border:1px solid #333;border-radius:22px;height:90px">x</div>'),
+    ("side_border", 1, '<div style="box-shadow:inset 3px 0 0 #8fb3ff;border-radius:22px;padding:9px">x</div>'),
+    ("side_border", 1, '<style>#g::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,#0ea5e9,#22c55e)}</style>'
+                       '<div id="g" style="position:relative;overflow:hidden;border-radius:12px;height:90px">x</div>'),
+    ("side_border", 1, '<div style="overflow:hidden;border-radius:12px;height:90px"><div style="height:4px;background:#22c55e"></div>x</div>'),
     ("gradient_text", 1, '<h2 style="background:linear-gradient(90deg,#f00,#fa0);-webkit-background-clip:text;color:transparent">Big</h2>'),
     ("purple_gradient", 1, '<section style="height:200px;background:linear-gradient(#6366f1,#ec4899)">x</section>'),
     ("purple_gradient", 1, '<style>#g::before{content:"";position:absolute;inset:0;background:radial-gradient(#8b5cf6,transparent)}</style><div id="g">x</div>'),
@@ -70,6 +77,14 @@ async def test_each_sign_is_found(check, sign, count, body):
     '<div style="border:3px solid #63f;border-radius:9px">x</div>',
     '<div style="border-left:3px solid #ccc;border-radius:9px">x</div>',
     '<div style="width:20px;height:20px;border-left:3px solid #63f;border-radius:50%">.</div>',
+    # A selected tab, a grey top line, a square card, an inner glow, a progress bar inside a card.
+    '<button style="height:40px;width:120px;border:0;border-bottom:3px solid #63f;border-radius:6px">Steps</button>',
+    '<div style="box-shadow:inset 0 4px 0 #ccc;border-radius:12px;height:90px">x</div>',
+    '<div style="box-shadow:inset 0 4px 0 #63f;height:90px">x</div>',
+    '<div style="box-shadow:inset 0 4px 12px #63f;border-radius:12px;height:90px">x</div>',
+    '<div style="border-radius:12px;height:90px;padding:16px"><div style="height:6px;background:#22c55e"></div>x</div>',
+    # Three cards whose only icon is on a button.
+    "<div>" + _card("").replace("</div>", f"<button>{SVG}</button></div>") * 3 + "</div>",
     # A blue gradient, a dark navy one, a flat purple.
     '<div style="height:90px;background:linear-gradient(#0ea5e9,#0369a1)">x</div>',
     '<div style="height:90px;background:linear-gradient(#0a0d20,#121731)">x</div>',

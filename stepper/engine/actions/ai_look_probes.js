@@ -55,12 +55,60 @@
     || colour(s.backgroundColor).alpha > 0 || s.backgroundImage !== "none");
   const ownText = el => [...el.childNodes].filter(n => n.nodeType === 3).map(n => clean(n.data)).join(" ").trim();
 
-  /** A rounded box that holds an icon, a heading and a line or two. */
+  const pseudo = (el, which) => { const p = getComputedStyle(el, which); return p.content === "none" ? null : p; };
+  const SIDES = ["Top", "Right", "Bottom", "Left"];
+  const flat = side => side === "Top" || side === "Bottom";
+
+  /** The side of the box a thin coloured strip lies along, given its size and its distance from each side. */
+  function stripSide(box, width, height, gap, css) {
+    if (!coloured(css, 0.15)) return null;
+    return SIDES.find(side => (flat(side) ? height >= 2 && height <= 8 && width >= 0.8 * box.width
+                                          : width >= 2 && width <= 8 && height >= 0.8 * box.height)
+                              && Math.abs(gap[side]) <= 2) || null;
+  }
+
+  /**
+   * A coloured line along one side of a rounded box, however it was drawn: a border, a hard inset
+   * shadow, a ::before or ::after strip, or an empty child laid along the edge.
+   */
+  function hasSideLine(el, s, box) {
+    if (box.width < 80 || box.height < 24) return false;
+    if (!["TopLeft", "TopRight", "BottomLeft", "BottomRight"].some(c => px(s[`border${c}Radius`]) > 0)) return false;
+    // Along the top or bottom, a tab, a button or a field has one too: only a card-sized box counts.
+    const counts = side => side && (!flat(side) || box.height >= 60);
+
+    for (const side of SIDES) {
+      const rest = Math.max(...SIDES.filter(o => o !== side).map(o => px(s[`border${o}Width`])));
+      if (counts(side) && px(s[`border${side}Width`]) >= 2 && rest <= 1
+          && s[`border${side}Style`] !== "none" && coloured(s[`border${side}Color`], 0.15)) return true;
+    }
+    for (const one of s.boxShadow.split(/,(?![^(]*\))/)) {
+      const [x, y, blur, spread] = (one.replace(COLOUR, "").match(/-?[\d.]+px/g) || []).map(px), c = one.match(COLOUR);
+      if (!/inset/.test(one) || !c || blur > 1 || spread || !!x === !!y || Math.abs(x || y) < 2 || Math.abs(x || y) > 8) continue;
+      if (counts(x > 0 ? "Left" : x < 0 ? "Right" : y > 0 ? "Top" : "Bottom") && coloured(c[0], 0.15)) return true;
+    }
+    const paint = l => gradientColours(l)[0] || l.backgroundColor;
+    for (const l of [pseudo(el, "::before"), pseudo(el, "::after")]) {
+      if (!l || l.position !== "absolute" || s.position === "static") continue;
+      if (counts(stripSide(box, px(l.width), px(l.height), { Top: px(l.top), Right: px(l.right), Bottom: px(l.bottom), Left: px(l.left) }, paint(l)))) return true;
+    }
+    return [...el.children].some(c => {
+      if (clean(c.textContent) || c.children.length || !shown(c)) return false;
+      const r = c.getBoundingClientRect();
+      return counts(stripSide(box, r.width, r.height,
+        { Top: r.top - box.top, Right: box.right - r.right, Bottom: box.bottom - r.bottom, Left: r.left - box.left }, paint(style(c))));
+    });
+  }
+
+  /** A rounded box that holds an icon, a heading and a line or two. An icon on a button is the button's. */
   function isIconCard(el) {
     if (!boxed(style(el)) && !(el.children.length === 1 && boxed(style(el.firstElementChild)))) return false;
     const heading = el.querySelector("h2, h3, h4, h5, h6"), text = clean(el.innerText);
     if (!heading || text.length > 300 || text.length <= clean(heading.innerText).length) return false;
-    const icon = el.querySelector("svg, img, i");
+    const icon = [...el.querySelectorAll("svg, img, i")].find(i => {
+      const control = i.closest("button, a, label");
+      return !control || control.contains(heading) || !el.contains(control);
+    });
     return startsWithEmoji(text) || !!icon && icon.getBoundingClientRect().width <= 72;
   }
 
@@ -69,19 +117,11 @@
     if (SKIP.has(el.tagName) || el.closest("svg") || opts.ignore.some(q => el.closest(q)) || !shown(el)) continue;
     const s = style(el), box = el.getBoundingClientRect(), own = ownText(el);
 
-    // One coloured edge on a rounded box, where the other edges are thin or absent.
-    const edges = { Left: px(s.borderLeftWidth), Right: px(s.borderRightWidth) };
-    for (const [side, other] of [["Left", "Right"], ["Right", "Left"]]) {
-      const rest = Math.max(edges[other], px(s.borderTopWidth), px(s.borderBottomWidth));
-      const round = ["TopLeft", "TopRight", "BottomLeft", "BottomRight"].some(c => px(s[`border${c}Radius`]) > 0);
-      if (edges[side] >= 2 && rest <= 1 && round && box.width >= 80 && box.height >= 24
-          && s[`border${side}Style`] !== "none" && coloured(s[`border${side}Color`], 0.15)) add("side_border", el);
-    }
+    if (hasSideLine(el, s, box)) add("side_border", el);
 
     const clipped = (s.backgroundClip || s.webkitBackgroundClip || "").includes("text");
     if (clipped && new Set(gradientColours(s)).size > 1) add("gradient_text", el);
-    const layers = [clipped ? null : s, style2("::before"), style2("::after")].filter(Boolean);
-    function style2(pseudo) { const p = getComputedStyle(el, pseudo); return p.content === "none" ? null : p; }
+    const layers = [clipped ? null : s, pseudo(el, "::before"), pseudo(el, "::after")].filter(Boolean);
     if (box.width >= 40 && box.height >= 16
         && layers.some(l => { const c = gradientColours(l); return new Set(c).size > 1 && c.some(purple); })) add("purple_gradient", el);
 

@@ -233,10 +233,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .table-wrap { position: relative; overflow-x: auto; }
 .t { width: 100%; min-width: 860px; border-collapse: collapse; }
 .t th, .t td { padding: 12px 16px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border); }
-.t thead th { background: var(--surface-sub); font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+.t thead th { background: var(--surface-sub); font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
 .t tbody tr:last-child td, .t tbody tr:last-child th { border-bottom: 0; }
 .t th[scope="row"] { font-weight: 500; }
-.t .group th { background: var(--surface-sub); font-size: var(--fs-xs); color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+.t .group th { background: var(--surface-sub); font-size: var(--fs-xs); color: var(--text-2); }
 .check-col { width: 44px; }
 .run-col { text-align: right; white-space: nowrap; }
 .sub { font-weight: 400; color: var(--text-3); font-size: var(--fs-xs); margin-top: 4px; }
@@ -457,21 +457,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
   overflow-wrap: anywhere; max-width: 560px;
   /* the whole message is one click away, in the step's detail, and in the title */
   }
-.step-row.is-failed > :first-child { box-shadow: inset 3px 0 0 var(--failed-solid); }
 .step-row.is-open > * { background: var(--surface-sub); border-bottom-color: transparent; }
-.step-row.is-open > :first-child { box-shadow: inset 3px 0 0 var(--accent); }
-.step-row.is-open.is-failed > :first-child { box-shadow: inset 3px 0 0 var(--failed-solid); }
 /* a gallery thumbnail is hovered: point at its row */
 .step-row.is-hinted > * { background: var(--accent-soft); }
-.step-row.is-hinted > :first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .step-row.is-not-run { cursor: default; }
 .step-row.is-not-run > * { color: var(--text-3); }
 
 .step-detail > td { padding: 0 16px 20px 16px; background: var(--surface-sub); }
 .detail { display: grid; grid-template-columns: minmax(0, 1fr) 248px; gap: 20px; padding: 4px 0 0 48px; }
 .detail-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.detail h3 { margin: 0 0 8px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; display: flex; align-items: center; gap: 8px; }
-.detail h3 .link { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: var(--fs-sm); }
+.detail h3 { margin: 0 0 8px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); display: flex; align-items: center; gap: 8px; }
+.detail h3 .link { margin-left: auto; font-weight: 500; font-size: var(--fs-sm); }
 .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: var(--fs-sm); }
 .kv dt { color: var(--text-3); }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -627,8 +623,8 @@ a.step-tag:hover { text-decoration: none; filter: brightness(1.08); }
 
 /* ---- banner: one row of tiles that answers "is anything wrong?" ---- */
 .banner { display: flex; flex-direction: column; gap: 8px; }
-.banner-cap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
-.banner-cap .subtle { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.banner-cap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
+.banner-cap .subtle { font-weight: 400; }
 .banner-tiles {
   display: grid; gap: 12px;
   grid-template-columns: minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.5fr) minmax(0, 1.5fr);
@@ -657,8 +653,8 @@ a.tile .tile-more { margin-top: auto; font-size: var(--fs-xs); color: var(--link
 
 /* ---- day groups ---- */
 .day { display: flex; flex-direction: column; gap: 12px; }
-.day-head { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
-.day-head .n { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text-3); }
+.day-head { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+.day-head .n { font-weight: 400; color: var(--text-3); }
 .day-head::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--border); align-self: center; }
 
 /* ---- the grid ---- */
@@ -674,27 +670,18 @@ a.tile .tile-more { margin-top: auto; font-size: var(--fs-xs); color: var(--link
    The checkbox and Stop sit above that overlay (z-index 2), so they keep their own
    clicks and are reached by Tab on their own. */
 .run-card {
-  --card-accent: var(--skipped-solid);
   position: relative; min-width: 0; display: flex; flex-direction: column;
   overflow: hidden; border-radius: 22px;
-  box-shadow: inset 0 4px 0 var(--card-accent);
   transition: border-color .12s, box-shadow .12s, transform .12s;
 }
-.run-card[data-status="passed"]     { --card-accent: var(--passed-solid); }
-.run-card[data-status="failed"],
-.run-card[data-status="stopped"],
-.run-card[data-status="not_started"] { --card-accent: var(--failed-solid); }
-.run-card[data-status="healed"],
-.run-card[data-status="running"]    { --card-accent: var(--healed-solid); }
-.run-card[data-status="incomplete"] { --card-accent: var(--warn-fg); }
-.run-card[data-status="queued"]     { --card-accent: var(--border-strong); }
+/* The badge says the status; a failed card also has a red edge all round. No coloured line on one side. */
 .run-card[data-status="failed"] { border-color: color-mix(in srgb, var(--failed-solid) 45%, var(--border)); }
-.run-card:hover { border-color: var(--text-3); transform: translateY(-1px); box-shadow: inset 0 4px 0 var(--card-accent), var(--shadow-1); }
+.run-card:hover { border-color: var(--text-3); transform: translateY(-1px); box-shadow: var(--shadow-1); }
 .run-card:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* the checkbox / Stop has focus: the ring goes on that control, not the whole card */
 .run-card:has(.run-card__check:focus-visible, .run-card__stop :focus-visible, .flow-card__ovr:focus-visible, .flow-card__badge :focus-visible, .flow-card__actions :focus-visible) { outline: 0; }
 
-.run-card__thumb { position: relative; margin: 4px 0 0; aspect-ratio: 16 / 10; background: var(--surface-sub); border-bottom: 1px solid var(--border); overflow: hidden; }
+.run-card__thumb { position: relative; aspect-ratio: 16 / 10; background: var(--surface-sub); border-bottom: 1px solid var(--border); overflow: hidden; }
 .run-card__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .run-card__noshot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; color: var(--text-3); font-size: var(--fs-sm); }
 .run-card__noshot .glyph { font-size: var(--fs-xl); line-height: 1; }
@@ -751,15 +738,14 @@ a.tile .tile-more { margin-top: auto; font-size: var(--fs-xs); color: var(--link
 .meter--passed i { background: var(--passed-solid); }
 .meter--failed i { background: var(--failed-solid); }
 .run-card__now { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); color: var(--text-2); }
-.run-card__now .lbl { flex: none; font-size: var(--fs-xs); font-weight: 600; color: var(--healed-fg); text-transform: uppercase; letter-spacing: .04em; }
+.run-card__now .lbl { flex: none; font-size: var(--fs-xs); font-weight: 600; color: var(--healed-fg); }
 .run-card__now .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .run-card__foot .subtle { font-size: var(--fs-sm); }
 .run-card__stop { position: relative; z-index: 2; margin: 0; }
 
 /* queued: compact, no thumbnail, no meter */
-.run-card--queued { box-shadow: inset 3px 0 0 var(--card-accent); border-style: dashed; border-color: var(--border-strong); }
-.run-card--queued:hover { box-shadow: inset 3px 0 0 var(--card-accent), var(--shadow-1); }
+.run-card--queued { border-style: dashed; border-color: var(--border-strong); }
 .run-card--queued .run-card__body { padding: 12px 16px 12px 16px; }
 .queue-pos { font-size: var(--fs-sm); color: var(--text-2); }
 .queue-pos b { color: var(--text); font-weight: 600; }

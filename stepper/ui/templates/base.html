@@ -41,7 +41,7 @@
       <a href="/flows" aria-label="Flows"{% if active == "flows" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-flows"/></svg><span class="label">Flows</span></a>
       <a href="/reports" aria-label="Reports"{% if active == "reports" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg><span class="label">Reports</span></a>
       <a href="/schedules" aria-label="Schedules"{% if active == "schedules" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-schedules"/></svg><span class="label">Schedules</span></a>
-      <a href="/live" aria-label="Live{% if live_count %}, {{ live_count }} active{% endif %}" id="live-link"{% if active == "live" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-live"/></svg><span class="label">Live</span><span class="count" id="live-count" aria-hidden="true"{% if not live_count %} hidden{% endif %}>{{ live_count or "" }}</span></a>
+      <a href="/live" aria-label="Live{% if live_count %}, {{ live_count }} active{% endif %}" id="live-link"{% if active == "live" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-live"/></svg><span class="label">Live</span> <span class="count" id="live-count" aria-hidden="true"{% if not live_count %} hidden{% endif %}>{{ live_count or "" }}</span></a>
       <a href="/settings" aria-label="Settings"{% if active == "settings" %} aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg><span class="label">Settings</span></a>
     </nav>
     <div class="sidebar-foot">
