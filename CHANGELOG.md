@@ -6,6 +6,11 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+A minor release: four new checks for how a page looks and reads, and a new look for the local UI.
+Nothing existing changes how it behaves.
+
 ### Added
 
 - **Accessibility checks: `assert_accessible`.** A step that runs axe-core 4.14.1 in the page
@@ -24,6 +29,15 @@ All notable changes to Stepper are listed here, newest first. The format follows
   where you want them. It names each value that breaks a rule, how many elements use it and where.
   `"suggest": true` drafts the file from a page as it is today, without touching your own rules.
   `stepper book recipe/web_style_check`.
+- **Does the page look AI-made: `check_ai_look`.** A step that scores a page from 0 to 100 on the
+  signs people read as generic AI output (a coloured line on one side of a rounded box, purple
+  gradients, gradient text, emoji as icons, rows of icon cards, glows, stock phrases, placeholder
+  text) and names each sign, its points and where it is. It only reports, unless you set
+  `max_score`. No model, no network. `stepper book recipe/web_ai_look_check`.
+
+### Changed
+
+- **The local UI has the Sky Studio colours, style and icon (#82).**
 
 ## [0.2.1] - 2026-12-21
 

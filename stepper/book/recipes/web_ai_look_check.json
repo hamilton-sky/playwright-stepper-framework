@@ -1,0 +1,12 @@
+{
+  "name": "web_ai_look_check",
+  "use_when": "Find out whether a page looks or sounds like generic AI output, and which parts give that impression.",
+  "description": "Open a page, save a named screenshot, then score the signs of generic AI output. The step only reports; add \"extra\": {\"max_score\": 40} to fail above a limit you choose.",
+  "steps": [
+    {"action": "navigate", "domain": "web", "description": "open the page",
+     "url": "{{base_url}}/"},
+    {"action": "web_screenshot", "domain": "web", "description": "keep the page as evidence",
+     "extra": {"name": "home"}},
+    {"action": "check_ai_look", "domain": "web", "description": "score the signs of generic AI output"}
+  ]
+}
