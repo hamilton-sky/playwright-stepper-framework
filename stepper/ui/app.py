@@ -1107,6 +1107,10 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             return error_page(request, 409, "A browser install is already running.")
         return RedirectResponse("/flows", status_code=303)
 
+    async def dismiss_browser_route(request):
+        request.app.state.browser_install.dismiss()
+        return RedirectResponse("/flows", status_code=303)
+
     async def quit_server(request):
         from starlette.background import BackgroundTask
 
@@ -1160,6 +1164,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/flows/{name}", flow_page, methods=["GET"]),
             Route("/runs/{run_id}/screenshots/{name}", screenshot_file, methods=["GET"]),
             Route("/browser/install", install_browser_route, methods=["POST"]),
+            Route("/browser/dismiss", dismiss_browser_route, methods=["POST"]),
             Route("/quit", quit_server, methods=["POST"]),
             Route("/api/health", health, methods=["GET"]),
             Route("/api/open-code", open_code, methods=["POST"]),

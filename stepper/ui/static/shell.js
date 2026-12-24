@@ -7,6 +7,7 @@
   var THEME = "stepper.theme";
   var SIDEBAR = "stepper.sidebar";
   var FOCUS = "stepper.focus";
+  var LOG = "stepper.installLog";
 
   function read(key) {
     try { return window.localStorage.getItem(key); } catch (e) { return null; }
@@ -91,6 +92,17 @@
         });
       }
     });
+
+    // The page reloads every 2 seconds during a browser install: a log opened then stays open.
+    var log = document.querySelector("#install-log[data-reloads]");
+    if (log) {
+      try {
+        if (window.sessionStorage.getItem(LOG) === "open") { log.open = true; }
+        log.addEventListener("toggle", function () {
+          window.sessionStorage.setItem(LOG, log.open ? "open" : "closed");
+        });
+      } catch (e) { /* no storage: the log closes on reload */ }
+    }
 
     // A button marked aria-disabled stays focusable but does nothing.
     document.addEventListener("click", function (event) {

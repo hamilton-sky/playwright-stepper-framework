@@ -843,6 +843,22 @@ h3 { margin: 0; }
 .rs-overrides li:first-child { border-top: 0; }
 .rs-chips { display: inline-flex; flex-wrap: wrap; gap: 8px; flex: 1 1 240px; }
 .callout--ok { background: var(--passed-bg); color: var(--passed-fg); border-color: var(--passed-fg); }
+.callout--info { background: var(--healed-bg); border-color: var(--healed-fg); }
+/* a notice: the border and heading carry the state, the words stay in the text colour */
+.notice { color: var(--text); }
+.notice h2 { color: var(--text); }
+.notice.callout--ok h2 { color: var(--passed-fg); }
+.notice.callout--warn h2 { color: var(--warn-fg); }
+.notice.callout--bad h2 { color: var(--failed-fg); }
+.notice.callout--info h2 { color: var(--healed-fg); }
+.notice p { max-width: 72ch; margin: 0; }
+.notice-reason { color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.notice-progress { max-width: 480px; font-variant-numeric: tabular-nums; }
+.notice .meter { background: var(--border-strong); }
+.log-details summary { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; color: var(--link); font-size: var(--fs-sm); cursor: pointer; }
+.log-details summary::before { content: "\25B8"; }
+.log-details[open] summary::before { content: "\25BE"; }
+.log-box { max-height: 240px; overflow: auto; padding: 12px 16px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text-2); }
 .btn--icon { padding-left: 8px; padding-right: 8px; }
 .rs-dialog { width: min(760px, calc(100vw - 32px)); max-height: min(880px, calc(100vh - 32px)); padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); color: inherit; overflow: auto; }
 .rs-dialog::backdrop { background: var(--backdrop); }

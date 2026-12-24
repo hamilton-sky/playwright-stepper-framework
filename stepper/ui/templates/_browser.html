@@ -1,0 +1,41 @@
+{# The Flows page's browser notice: missing, installing, installed or failed. One look for all four. #}
+{% macro install_log(lines, open=false, reloads=false) %}
+{% if lines %}<details class="log-details" id="install-log"{% if reloads %} data-reloads{% endif %}{% if open %} open{% endif %}><summary>Installer log</summary>
+<pre class="log log-box" tabindex="0" role="region" aria-label="Installer log">{{ lines | join("\n") }}</pre></details>{% endif %}
+{% endmacro %}
+
+{% macro dismiss() %}
+<form method="post" action="/browser/dismiss"><button class="btn btn--sm" type="submit" aria-label="Dismiss the browser message">Dismiss</button></form>
+{% endmacro %}
+
+{% macro browser_notice(install, reasons, installable) %}
+{% if install.state == "running" %}
+<section class="callout callout--info notice" role="status"><div class="callout-main">
+<h2>Installing the browser...</h2>
+<p>Stepper runs web flows in its own browser, separate from the one you use every day. This is a one-time download of a few hundred MB, and this page updates by itself.</p>
+{% if install.download %}<div class="notice-progress"><p>Downloading {{ install.download.name or "the browser" }}: {{ install.download.percent }}%{% if install.download.size %} of {{ install.download.size }}{% endif %}</p>
+<div class="meter meter--live" aria-hidden="true"><i style="width:{{ install.download.percent }}%"></i></div></div>{% endif %}
+{{ install_log(install.tail, reloads=true) }}
+</div></section>
+{% elif install.state == "passed" and not reasons %}
+<section class="callout callout--ok notice" role="status"><div class="callout-main">
+<h2>Browser installed</h2>
+<p>Stepper runs web flows in its own browser, separate from the one you use every day. It is ready, so you can run your web flows now.</p>
+{{ install_log(install.tail) }}
+</div>{{ dismiss() }}</section>
+{% elif reasons or install.state == "failed" %}
+{% set failed = install.state == "failed" %}
+<section class="callout {{ "callout--bad" if failed else "callout--warn" }} notice" role="status"><div class="callout-main">
+{% if failed %}
+<h2>Browser install failed</h2>
+<p>{% if reasons %}Web flows cannot run until the browser is installed. {% endif %}The installer stopped with exit code {{ install.exit_code }}. Its log below says why. If it is a network error, check your connection and try again.</p>
+{% else %}
+<h2>Web flows need a browser</h2>
+{% if installable %}<p>Stepper runs web flows in its own browser, separate from the one you use every day. Installing it is a one-time download of a few hundred MB.</p>{% endif %}
+{% endif %}
+{% for reason in reasons %}<p class="notice-reason">{{ reason }}</p>{% endfor %}
+{% if failed %}{{ install_log(install.tail, open=true) }}{% endif %}
+{% if installable %}<form method="post" action="/browser/install"><button class="btn btn--primary" type="submit">{{ "Try again" if failed else "Install browser" }}</button></form>{% endif %}
+</div>{% if failed and not reasons %}{{ dismiss() }}{% endif %}</section>
+{% endif %}
+{% endmacro %}

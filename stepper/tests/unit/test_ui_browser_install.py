@@ -92,7 +92,8 @@ def _post(client, **headers):
 # ── BrowserInstall on its own ────────────────────────────────────────────────
 
 def test_a_fresh_install_object_is_idle():
-    assert BrowserInstall().status() == {"state": "idle", "tail": [], "exit_code": None}
+    assert BrowserInstall().status() == {"state": "idle", "tail": [], "download": None,
+                                         "exit_code": None}
 
 
 def test_start_runs_once_and_keeps_the_tail(monkeypatch):
@@ -105,6 +106,35 @@ def test_start_runs_once_and_keeps_the_tail(monkeypatch):
     assert status["exit_code"] == 0
     assert len(status["tail"]) == 30
     assert status["tail"][-1] == "line 49"
+
+
+def _playwright_log(size="194.3 MiB"):
+    """What `playwright install` prints into a pipe, one bar line per 10%."""
+    return ["Downloading Chrome for Testing 161.0.8219.4 (playwright chromium v1260) from https://cdn.test/a.zip",
+            *(f"|{'■' * n * 8:<80}| {n * 10:3}% of {size}" for n in range(11)),
+            "Chrome for Testing 161.0.8219.4 (playwright chromium v1260) downloaded to /cache/chromium-1260"]
+
+
+def test_progress_lines_collapse_to_the_latest_one():
+    install = BrowserInstall()
+    heading, *bars, done = _playwright_log()
+    for line in [heading, *bars[:5]]:
+        install._on_line(line)
+    assert install.status()["tail"] == [heading, bars[4]]
+    assert install.status()["download"] == {"name": "Chrome for Testing", "percent": 40,
+                                            "size": "194.3 MiB"}
+    for line in [*bars[5:], done, *_playwright_log("103 MiB")]:
+        install._on_line(line)
+    tail = install.status()["tail"]
+    assert len(tail) == 6                       # heading, last bar, done, for each download
+    assert [line for line in tail if "% of" in line] == [bars[10], _playwright_log("103 MiB")[11]]
+
+
+def test_a_new_download_starts_its_progress_again():
+    install = BrowserInstall()
+    for line in [*_playwright_log(), "Downloading FFmpeg (playwright ffmpeg v1011) from https://cdn.test/f.zip"]:
+        install._on_line(line)
+    assert install.status()["download"] == {"name": "FFmpeg", "percent": 0, "size": ""}
 
 
 def test_a_nonzero_exit_is_failed(monkeypatch):
@@ -224,7 +254,40 @@ def test_after_success_the_page_says_installed(ui, monkeypatch):
     monkeypatch.setattr(PREFLIGHT, _present)
     _post(ui)
     assert _wait(lambda: "Browser installed" in ui.get("/flows").text)
-    assert "done line" in ui.get("/flows").text
+    html = ui.get("/flows").text
+    assert "done line" in html
+    assert "separate from the one you use every day" in html
+    assert '<details class="log-details" id="install-log"><summary>' in html      # closed
+
+
+def test_dismiss_removes_the_installed_message(ui, monkeypatch):
+    monkeypatch.setattr(INSTALL_COMMAND, lambda: [sys.executable, "-c", "print('done')"])
+    monkeypatch.setattr(PREFLIGHT, _present)
+    _post(ui)
+    assert _wait(lambda: 'action="/browser/dismiss"' in ui.get("/flows").text)
+    r = ui.post("/browser/dismiss", data={}, headers={"Origin": ORIGIN})
+    assert (r.status_code, r.headers["location"]) == (303, "/flows")
+    assert "Browser installed" not in ui.get("/flows").text
+
+
+def test_dismiss_leaves_a_running_install_alone(ui, monkeypatch, slow):
+    monkeypatch.setattr(PREFLIGHT, _missing)
+    _post(ui)
+    assert _wait(lambda: slow.count() == 1)
+    ui.post("/browser/dismiss", data={}, headers={"Origin": ORIGIN})
+    html = ui.get("/flows").text
+    assert "Installing the browser" in html
+    assert "/browser/dismiss" not in html
+
+
+def test_dismiss_without_the_cookie_or_from_a_foreign_origin_is_403(bare, ui):
+    assert bare.post("/browser/dismiss", data={}, headers={"Origin": ORIGIN}).status_code == 403
+    assert ui.post("/browser/dismiss", data={}, headers={"Origin": "http://evil.example"}).status_code == 403
+
+
+def test_a_missing_browser_cannot_be_dismissed(ui, monkeypatch):
+    monkeypatch.setattr(PREFLIGHT, _missing)
+    assert "/browser/dismiss" not in ui.get("/flows").text
 
 
 def test_after_a_nonzero_exit_the_page_says_failed_and_shows_the_tail(ui, monkeypatch):
@@ -235,6 +298,8 @@ def test_after_a_nonzero_exit_the_page_says_failed_and_shows_the_tail(ui, monkey
     assert _wait(lambda: "Browser install failed" in ui.get("/flows").text)
     html = ui.get("/flows").text
     assert "boom detail" in html
+    assert "exit code 4" in html
+    assert 'id="install-log" open>' in html         # the reason is in the log: show it
     assert 'http-equiv="refresh"' not in html
     assert 'action="/browser/install"' in html     # it can be tried again
 

@@ -6,6 +6,17 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-24
+
+### Changed
+- `stepper ui`: the browser message on the Flows page says what the browser is for, shows a
+  progress bar while it downloads, and keeps the installer's log in a closed box that wraps.
+  Before, the raw log ran past the edge of the message.
+
+### Added
+- `stepper ui`: a Dismiss button on the "Browser installed" message, which used to stay until
+  the UI restarted.
+
 ## [0.3.1] - 2026-12-24
 
 ### Fixed
