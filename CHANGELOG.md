@@ -14,6 +14,11 @@ All notable changes to Stepper are listed here, newest first. The format follows
   too. What axe cannot decide is listed as `needs_review` and does not fail the step. axe-core
   is bundled unmodified under MPL-2.0, so the check needs no network and no API key.
   `stepper book recipe/web_accessibility_check`.
+- **One command, several screen sizes: `run <flow> --viewports phone,tablet,desktop`.** The flow
+  runs once per size (390x844@mobile, 768x1024@mobile, 1440x900, or your own `WxH[@mobile]`),
+  each in a fresh browser context, and ends with one line and one report per size. A size that
+  fails does not stop the others, and any failure makes the command exit 1. Works with `--data`
+  and `--ci`; the flow gets a `screen_size` variable.
 
 ## [0.2.1] - 2026-12-21
 

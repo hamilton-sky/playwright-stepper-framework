@@ -17,7 +17,8 @@ from stepper import cli
 from stepper.cli import CommandError, build_parser
 from stepper.domains.web.session import WebSession, web_preflight
 from stepper.domains.web.viewport import (VIEWPORT_VAR, Viewport, default_viewport,
-                                          parse_viewport, viewport_from_env)
+                                          parse_viewport, parse_viewports,
+                                          viewport_from_env, viewport_scope)
 
 
 @pytest.fixture(autouse=True)
@@ -166,3 +167,123 @@ def test_a_bad_flag_is_a_command_error_naming_the_flag(tmp_path):
     with pytest.raises(CommandError, match="--viewport"):
         cli.cmd_run(args, _pipeline(tmp_path, seen))
     assert seen == {}            # refused before the pipeline ran
+
+
+# ── --viewports: one flow, several sizes ──────────────────────────────────────
+
+def test_sizes_are_named_or_spelled_out():
+    assert [(n, str(v)) for n, v in parse_viewports("Phone, tablet,desktop,1024x600")] == [
+        ("phone", "390x844@mobile"), ("tablet", "768x1024@mobile"),
+        ("desktop", "1440x900"), ("1024x600", "1024x600")]
+
+
+@pytest.mark.parametrize("raw", ["", "phone,", "watch", "phone,phone", "phone,390x844@mobile"])
+def test_a_bad_size_list_is_refused(raw):
+    with pytest.raises(ValueError):
+        parse_viewports(raw)
+
+
+@pytest.mark.parametrize("before", [None, "800x600"])
+def test_the_scope_puts_the_variable_back(monkeypatch, before):
+    if before:
+        monkeypatch.setenv(VIEWPORT_VAR, before)
+    with pytest.raises(RuntimeError), viewport_scope(parse_viewport("390x844@mobile")):
+        assert str(viewport_from_env()) == "390x844@mobile"
+        raise RuntimeError
+    assert (str(viewport_from_env()) if before else viewport_from_env()) == before
+
+
+@pytest.mark.parametrize("flags", [
+    ["--viewports", "watch"], ["--viewports", "phone", "--viewport", "390x844"]])
+def test_a_bad_viewports_flag_is_a_command_error(tmp_path, flags):
+    wf = tmp_path / "wf.json"
+    wf.write_text('{"steps": []}')
+    with pytest.raises(CommandError, match="--viewports"):
+        cli.cmd_run(build_parser().parse_args(["run", str(wf), *flags]), _pipeline(tmp_path, {}))
+
+
+def test_viewports_does_not_take_a_task(tmp_path):
+    args = build_parser().parse_args(["run", "--task", "log in", "--viewports", "phone"])
+    with pytest.raises(CommandError, match="workflow"):
+        cli.cmd_run(args, _pipeline(tmp_path, {}))
+
+
+@pytest.fixture
+def web_flow(tmp_path, monkeypatch):
+    """A web flow whose session is faked: it records the size it was opened at."""
+    import os
+    from contextlib import asynccontextmanager
+    from dataclasses import replace
+    from stepper.bootstrap import pipeline
+    from stepper.engine.interfaces import StepConfig, StepResult
+    monkeypatch.setenv("STEPPER_HOME", str(tmp_path))
+    monkeypatch.delenv("STEPPER_ELECTRON_CDP_PORT", raising=False)
+    wf = tmp_path / "wf.json"
+    wf.write_text('{"steps": [{"action": "navigate", "description": "open {{screen_size}}", "url": "http://x/"}]}')
+    seen = []
+
+    @asynccontextmanager
+    async def shared(cfg, settings):
+        yield None
+
+    async def build(prepared, sessions):
+        return prepared
+
+    async def execute(prepared, *, data_row):
+        size = os.environ[VIEWPORT_VAR]
+        seen.append((size, prepared.steps[0].description))
+        status = "failed" if size == "390x844@mobile" else "passed"
+        return [StepResult(step=StepConfig(action="navigate"), status=status)], 0.1, None
+
+    web = replace(pipeline.get_domain("web"), shared=shared)
+    monkeypatch.setattr(pipeline, "get_domain", lambda name: web)
+    monkeypatch.setattr(pipeline, "preflight_domains", lambda *a: {})
+    monkeypatch.setattr(pipeline, "build_session_set", lambda prepared, shared=None: MagicMock())
+    monkeypatch.setattr(pipeline, "close_run", AsyncMock())
+    monkeypatch.setattr(pipeline, "build_pipeline", build)
+    monkeypatch.setattr(pipeline, "_execute_pipeline", execute)
+    return wf, seen
+
+
+def test_a_failing_size_does_not_stop_the_others_and_fails_the_command(web_flow, tmp_path, capsys):
+    import json
+    from stepper.bootstrap import pipeline
+    wf, seen = web_flow
+    out = tmp_path / "ci.json"
+    args = build_parser().parse_args(["run", str(wf), "--viewports", "phone,tablet,desktop",
+                                      "--ci", "--ci-output", str(out)])
+    assert cli.cmd_run(args, pipeline) == 1
+    assert seen == [("390x844@mobile", "open phone"), ("768x1024@mobile", "open tablet"),
+                    ("1440x900", "open desktop")]
+    err = capsys.readouterr().err
+    assert "phone 390x844@mobile" in err and "FAIL  1 of 1 steps failed" in err
+    summary = json.loads(out.read_text(encoding="utf-8"))
+    assert summary["total_steps"] == 3
+    assert [(v["name"], v["failed"]) for v in summary["viewports"]] == [
+        ("phone", 1), ("tablet", 0), ("desktop", 0)]
+    assert len({v["report_dir"] for v in summary["viewports"]}) == 3
+    assert viewport_from_env() is None
+
+
+def test_every_data_row_runs_at_every_size(web_flow, tmp_path):
+    from stepper.bootstrap import pipeline
+    wf, seen = web_flow
+    rows = tmp_path / "rows.json"
+    rows.write_text('[{"q": 1}, {"q": 2}]')
+    args = build_parser().parse_args(["run", str(wf), "--viewports", "tablet,desktop", "--data", str(rows)])
+    assert cli.cmd_run(args, pipeline) == 0
+    assert [size for size, _ in seen] == ["768x1024@mobile"] * 2 + ["1440x900"] * 2
+
+
+async def test_a_flow_with_no_browser_or_an_electron_app_is_refused(web_flow, tmp_path, monkeypatch):
+    from stepper.bootstrap import pipeline
+    from stepper.engine.domain import DomainNotReadyError
+    wf, seen = web_flow
+    plain = tmp_path / "plain.json"
+    plain.write_text('{"steps": [{"action": "noop_set", "description": "d", "extra": {"key": "k", "value": 1}}]}')
+    with pytest.raises(DomainNotReadyError, match="opens a browser"):
+        await pipeline.run_viewports(pipeline.RunConfig(workflow_path=str(plain)), parse_viewports("phone"))
+    monkeypatch.setenv("STEPPER_ELECTRON_CDP_PORT", "9222")
+    with pytest.raises(DomainNotReadyError, match="Electron"):
+        await pipeline.run_viewports(pipeline.RunConfig(workflow_path=str(wf)), parse_viewports("phone"))
+    assert seen == []

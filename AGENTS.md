@@ -276,6 +276,10 @@ python stepper/main.py run <workflow> --screenshots failures --slow-mo 250
 # lists every violation. `python stepper/main.py book recipe/web_layout_check`.
 python stepper/main.py run <workflow> --viewport 390x844@mobile
 
+# The same flow at several sizes, with one result line and one report per size; exits 1 if
+# any size failed. It really runs once per size, so use a flow that only looks at pages.
+python stepper/main.py run <workflow> --viewports phone,tablet,desktop
+
 # Fail a flow on accessibility violations (WCAG 2.2 AA): `assert_accessible` runs the
 # vendored axe-core in the page, with no network. Items it cannot decide are in the
 # step's output as `needs_review`. The recipe shows it:

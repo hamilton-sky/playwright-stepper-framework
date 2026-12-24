@@ -36,6 +36,11 @@ with the run) and `assert_layout` (measures the page in the browser and lists
 every violation) after the step that brings the page to the state you care
 about. See `recipe/web_layout_check`.
 
+`run <flow> --viewports phone,tablet,desktop` runs the flow once per size and
+ends with a result per size. Each run has a `screen_size` variable, so give
+`visual_compare` a baseline per size: `"snapshot_name": "home-{{screen_size}}"`.
+The flow really runs each time: one that places an order places three.
+
 ## Accessibility checks
 
 `assert_accessible` runs axe-core in the page and fails on every WCAG 2.2 A or

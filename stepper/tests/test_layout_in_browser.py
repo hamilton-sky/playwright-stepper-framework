@@ -9,6 +9,7 @@ The pages are inline, so there is no server and no network.
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest_asyncio
 
@@ -90,3 +91,23 @@ async def test_web_screenshot_writes_a_png_of_the_whole_page(make_page, tmp_path
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
     assert width == 390 and height > 3000
+
+
+def test_viewports_opens_each_size_in_its_own_context(tmp_path):
+    """The real command: too wide for a phone, fine on a desktop, so one of two sizes fails."""
+    import json
+    import subprocess
+    html = tmp_path / "page.html"
+    html.write_text(HEAD + '<main><h1>Plan</h1><div style="width:900px">wide</div></main>', encoding="utf-8")
+    flow = tmp_path / "sizes.json"
+    flow.write_text(json.dumps({"name": "sizes", "steps": [
+        {"action": "navigate", "description": "open", "url": html.as_uri()},
+        {"action": "assert_layout", "description": "fits {{screen_size}}", "extra": {"checks": ["page-hscroll"]}}]}))
+    ci = tmp_path / "ci.json"
+    done = subprocess.run([sys.executable, "-m", "stepper", "run", str(flow), "--viewports", "phone,desktop",
+                           "--ci", "--ci-output", str(ci)], env={**os.environ, "STEPPER_HOME": str(tmp_path)},
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert done.returncode == 1, done.stderr
+    summary = json.loads(ci.read_text(encoding="utf-8"))
+    assert [(v["name"], v["failed"]) for v in summary["viewports"]] == [("phone", 1), ("desktop", 0)]
+    assert "at 390x844" in next(s["error"] for s in summary["steps"] if s["status"] == "failed")

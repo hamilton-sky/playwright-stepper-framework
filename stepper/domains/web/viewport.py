@@ -9,6 +9,8 @@ layout: a flow that clicked "Menu" on a 390px screen had no way to get one.
                                         mobile viewport, so `(max-width: 767px)`
                                         and `(pointer: coarse)` rules apply
     python stepper/main.py run <workflow> --viewport 390x844@mobile
+    python stepper/main.py run <workflow> --viewports phone,tablet,desktop
+                                        once per size, each in its own context
 
 One environment variable rather than a field on every site's Settings, for the
 reason `STEPPER_ELECTRON_CDP_PORT` is one: how big the window is describes the
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import os
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 VIEWPORT_VAR = "STEPPER_VIEWPORT"
@@ -60,6 +63,49 @@ def parse_viewport(raw: str) -> Viewport:
     if not (_MIN <= width <= _MAX and _MIN <= height <= _MAX):
         raise ValueError(f"{VIEWPORT_VAR}={raw!r}: width and height must be between {_MIN} and {_MAX}")
     return Viewport(width, height, mobile=bool(m.group(3)))
+
+
+#: The sizes `run --viewports` knows by name: the ones the UI's Settings page offers.
+PRESETS = {
+    "phone":   Viewport(390, 844, mobile=True),
+    "tablet":  Viewport(768, 1024, mobile=True),
+    "desktop": Viewport(1440, 900),
+}
+
+
+def parse_viewports(raw: str) -> list[tuple[str, Viewport]]:
+    """`phone,1024x768` as (name, Viewport) pairs, in order; ValueError says what is wrong."""
+    sizes: list[tuple[str, Viewport]] = []
+    for part in (p.strip() for p in raw.split(",")):
+        size = PRESETS.get(part.lower())
+        if size is None:
+            try:
+                size = parse_viewport(part)
+            except ValueError as exc:
+                raise ValueError(f"{part!r} is not a screen size; use {', '.join(PRESETS)} or "
+                                 f"<width>x<height>[@mobile], each side {_MIN} to {_MAX}, "
+                                 "separated by commas") from exc
+        if any(size == seen for _, seen in sizes):
+            raise ValueError(f"{part!r} is listed twice")
+        sizes.append((part.lower() if part.lower() in PRESETS else str(size), size))
+    return sizes
+
+
+@contextmanager
+def viewport_scope(size: Viewport | None):
+    """Open sessions at `size` inside the block, then put the variable back. None changes nothing."""
+    if size is None:
+        yield
+        return
+    before = os.environ.get(VIEWPORT_VAR)
+    os.environ[VIEWPORT_VAR] = str(size)
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(VIEWPORT_VAR, None)
+        else:
+            os.environ[VIEWPORT_VAR] = before
 
 
 def viewport_from_env() -> Viewport | None:
