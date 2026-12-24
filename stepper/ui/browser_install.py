@@ -1,11 +1,17 @@
 """One browser install at a time, run from the UI and followed through its output tail."""
 from __future__ import annotations
 
+import re
 import threading
 from collections import deque
 
 TAIL_LINES = 30
 STOP_GRACE_S = 5
+
+# What `playwright install` prints when its output is not a terminal: a heading per
+# download, then one bar line for every 10%.
+_DOWNLOAD = re.compile(r"^Downloading (.+?)(?: v?\d[\d.]*)? \(playwright\b")
+_PROGRESS = re.compile(r"^\|.*\|\s*(\d{1,3})% of (.+)$")
 
 
 class BrowserInstall:
@@ -21,6 +27,7 @@ class BrowserInstall:
         self._lock = threading.Lock()
         self._state = "idle"
         self._tail: deque[str] = deque(maxlen=TAIL_LINES)
+        self._download: dict | None = None
         self._exit_code: int | None = None
         self._child = None
         self._thread: threading.Thread | None = None
@@ -33,6 +40,7 @@ class BrowserInstall:
                 return False
             self._state = "running"
             self._tail.clear()
+            self._download = None
             self._exit_code = None
             self._child = None
             self._stopping = False
@@ -42,8 +50,10 @@ class BrowserInstall:
             return True
 
     def status(self) -> dict:
+        """`download` is the file being fetched: its name, percent and size, or None."""
         with self._lock:
             return {"state": self._state, "tail": list(self._tail),
+                    "download": dict(self._download) if self._download else None,
                     "exit_code": self._exit_code}
 
     def stop(self) -> None:
@@ -61,7 +71,16 @@ class BrowserInstall:
             thread.join(timeout=STOP_GRACE_S)
 
     def _on_line(self, line: str) -> None:
+        """Keep a line. A progress line replaces the one before it, as a terminal would show it."""
+        progress, heading = _PROGRESS.match(line), _DOWNLOAD.match(line)
         with self._lock:
+            if progress:
+                self._download = {"name": (self._download or {}).get("name", ""),
+                                  "percent": min(int(progress[1]), 100), "size": progress[2]}
+                if self._tail and _PROGRESS.match(self._tail[-1]):
+                    self._tail.pop()
+            elif heading:
+                self._download = {"name": heading[1], "percent": 0, "size": ""}
             self._tail.append(line)
 
     def _on_start(self, child) -> None:
