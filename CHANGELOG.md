@@ -6,6 +6,14 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The local UI, checked with Stepper's own page checks.** A long flow name wraps instead of being cut
+  off, and no longer makes Flows or Reports scroll sideways. The links to failing flows are tall
+  enough to tap. On a run report, the Status column stays in view on a tablet and the error line
+  shows up to four lines. Every margin, padding and gap in the stylesheet is now a multiple of
+  4px, and every text size comes from the scale; `test_ui_spacing.py` keeps it that way.
+
 ## [0.3.0] - 2026-12-24
 
 A minor release: four new checks for how a page looks and reads, and a new look for the local UI.

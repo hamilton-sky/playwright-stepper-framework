@@ -64,7 +64,7 @@
       {% for s in steps %}
       <tr class="step-row{% if s.status == 'failed' %} is-failed{% endif %}{% if s.status == 'notrun' %} is-not-run{% endif %}" id="step-{{ s.num }}" data-step="{{ s.num }}">
         <td class="num-col subtle"><svg class="icon chev" aria-hidden="true"><use href="#i-chev"/></svg>{{ s.num }}</td>
-        <th scope="row"><button class="step-toggle" type="button" aria-expanded="true" aria-controls="step-{{ s.num }}-detail"><span class="mono action">{{ s.action }}</span><span class="sub">{{ s.description }}</span>{% if s.status == "failed" and s.error %}<span class="step-err1" aria-hidden="true">{{ s.error.split("\n")[0] }}</span>{% endif %}</button></th>
+        <th scope="row"><button class="step-toggle" type="button" aria-expanded="true" aria-controls="step-{{ s.num }}-detail"><span class="mono action">{{ s.action }}</span><span class="sub">{{ s.description }}</span>{% if s.status == "failed" and s.error %}<span class="step-err1" aria-hidden="true" title="{{ s.error.split("\n")[0] }}">{{ s.error.split("\n")[0] }}</span>{% endif %}</button></th>
         <td class="status-col">{{ badge(s.status) }}</td>
         <td class="shot-col">{% if s.shots %}<svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg> <span>{{ s.shots | length }}</span><span class="visually-hidden"> screenshot{{ "s" if s.shots | length > 1 }}</span>{% else %}<span aria-hidden="true">&ndash;</span><span class="visually-hidden">no screenshot</span>{% endif %}</td>
         <td class="time-col mono">{% if s.status == "notrun" %}-{% else %}{{ s.get("duration_ms") | duration }}{% endif %}</td>
