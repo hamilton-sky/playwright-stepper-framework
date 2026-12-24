@@ -6,6 +6,8 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-24
+
 ### Changed
 
 - **The local UI drops two looks that read as AI-generated.** Flow, run and live cards no longer
