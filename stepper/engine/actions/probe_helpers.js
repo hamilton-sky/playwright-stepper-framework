@@ -10,6 +10,8 @@
   function shown(el) {
     const s = style(el);
     if (s.visibility !== "visible" || el.closest("[inert]")) return false;
+    // The content of a closed <details> still has a size, but it is not painted.
+    if (el.checkVisibility && !el.checkVisibility()) return false;
     const box = el.getBoundingClientRect();
     if (box.right + scrollX <= 0 || box.bottom + scrollY <= 0) return false;
     for (let e = el; e && e !== document.body; e = e.parentElement) {

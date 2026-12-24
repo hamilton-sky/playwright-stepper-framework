@@ -80,6 +80,7 @@ async def test_each_sign_is_found(check, sign, count, body):
     f"<div>{_card('') * 3}</div>", f"<div>{_card(SVG) * 2}</div>",
     "<table><tr>" + '<th style="font-size:12px;letter-spacing:1px;text-transform:uppercase">Name</th>' * 6 + "</tr></table>",
     '<p style="display:none">Lorem ipsum</p>',
+    "<details><summary>More</summary><p>Lorem ipsum</p></details>",
 ])
 async def test_ordinary_design_is_left_alone(check, body):
     signs, result = await check(body)

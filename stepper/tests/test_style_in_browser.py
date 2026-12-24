@@ -76,6 +76,7 @@ async def test_each_broken_page_fails_on_its_rule(check, rule, value, body):
     '<div style="width:101px;margin:0 auto">x</div>', '<div style="margin-left:7%">x</div>',
     # Nobody sees these.
     '<p style="display:none;font-size:9px">x</p>',
+    '<details><summary>More</summary><p style="font-size:9px">x</p></details>',
     '<p style="position:absolute;left:-999px;font-size:9px">skip link</p>',
     '<p style="position:absolute;width:1px;height:1px;overflow:hidden;font-size:9px">for a screen reader</p>',
     # A strip that scrolls sideways may run to the edge.
