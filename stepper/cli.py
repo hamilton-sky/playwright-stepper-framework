@@ -600,6 +600,19 @@ def cmd_run(args, pipeline) -> int:
                 '--vars must be a JSON object, e.g. \'{"query":"Dune"}\''
             )
 
+    sizes = None
+    if getattr(args, "viewports", None):
+        from stepper.domains.web.viewport import parse_viewports
+        if args.viewport:
+            raise CommandError("Give --viewport or --viewports, not both.")
+        if args.task:
+            raise CommandError("--viewports needs a workflow: a --task would be planned "
+                               "again for each size.")
+        try:
+            sizes = parse_viewports(args.viewports)
+        except ValueError as exc:
+            raise CommandError(f"--viewports: {exc}") from exc
+
     if getattr(args, "viewport", None):
         from stepper.domains.web.viewport import VIEWPORT_VAR, parse_viewport
         try:
@@ -632,6 +645,8 @@ def cmd_run(args, pipeline) -> int:
         rows = json.loads(data_path.read_text(encoding="utf-8"))
         if not isinstance(rows, list):
             raise CommandError("--data file must contain a JSON array of objects")
+        if sizes:
+            return _run_sizes(args, pipeline, cfg, sizes, rows, cli_vars)
         results = asyncio.run(pipeline.run_data_rows(cfg, rows, cli_vars))
         if args.allure_serve:
             pipeline.serve_allure(pipeline._stepper_root)
@@ -639,6 +654,9 @@ def cmd_run(args, pipeline) -> int:
         # command. This returned 0 unconditionally, so a data-driven CI job
         # whose every row failed still went green.
         return _exit_code(results)
+
+    if sizes:
+        return _run_sizes(args, pipeline, cfg, sizes, None, cli_vars)
 
     results = asyncio.run(pipeline.run(**{
         "workflow_path":     cfg.workflow_path,
@@ -659,6 +677,27 @@ def cmd_run(args, pipeline) -> int:
     }))
     # A failing workflow is a failing command — CI depends on the exit code.
     return _exit_code(results)
+
+
+def _run_sizes(args, pipeline, cfg, sizes, rows, cli_vars) -> int:
+    """Run at every size, then say per size how it went. 1 if any size failed."""
+    runs = asyncio.run(pipeline.run_viewports(cfg, sizes, rows, cli_vars))
+    lines = ["", "  Screen sizes"]
+    for run in runs:
+        state = f"FAIL  {run.failed} of {len(run.results)} steps failed" if run.failed \
+            else f"PASS  {len(run.results)} steps"
+        label = run.name if run.name == str(run.size) else f"{run.name} {run.size}"
+        lines.append(f"  {label:<24} {state}")
+        if run.report_dir:
+            lines.append(f"  {'':<24} {run.report_dir}")
+    # --ci's stdout ends with the JSON summary, which already has this per size.
+    if args.ci:
+        print("\n".join(lines), file=sys.stderr)
+    else:
+        _out("\n".join(lines))
+    if args.allure_serve:
+        pipeline.serve_allure(pipeline._stepper_root)
+    return _exit_code([r for run in runs for r in run.results])
 
 
 def _exit_code(results) -> int:
@@ -935,6 +974,10 @@ def build_parser() -> argparse.ArgumentParser:
     browser.add_argument("--viewport", metavar="WxH[@mobile]",
                          help="Browser window size, e.g. 390x844@mobile for a phone "
                               "(default 1280x800). The same as STEPPER_VIEWPORT")
+    browser.add_argument("--viewports", metavar="SIZES",
+                         help="Run the workflow once per screen size and show the results "
+                              "together: phone,tablet,desktop (390x844@mobile, 768x1024@mobile, "
+                              "1440x900) or your own WxH[@mobile], separated by commas")
     browser.add_argument("--video", action="store_true",
                          help="Record video into the run's report directory")
     browser.add_argument("--slow-mo", type=_slow_mo_ms, default=None, metavar="MS",

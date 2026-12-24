@@ -17,6 +17,7 @@ import os
 import time
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -755,8 +756,14 @@ async def _logged_run(prepared: PreparedRun, sessions):
             await close_run(prepared, sessions)
 
 
-def _write_ci_summary(cfg: RunConfig, results, drift_score: float | None, duration_s: float) -> None:
+def _write_ci_summary(cfg: RunConfig, results, drift_score: float | None, duration_s: float,
+                      size_runs: list | None = None) -> None:
     summary = _build_ci_summary(results, cfg.workflow_path, drift_score, duration_s)
+    if size_runs:
+        summary["viewports"] = [
+            {"name": run.name, "viewport": str(run.size), "total_steps": len(run.results),
+             "failed": run.failed, "report_dir": str(run.report_dir) if run.report_dir else None}
+            for run in size_runs]
     rendered = json.dumps(redact_output(summary), indent=2)
     print(rendered)
     if cfg.ci_output:
@@ -1089,10 +1096,56 @@ async def run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> lis
     exit code. It used to return None and the CLI exited 0 whatever the rows did.
     """
     with _run_form_scope():
-        return await _run_data_rows(cfg, rows, cli_vars)
+        runs = await _run_matrix(cfg, rows, cli_vars, [(None, None)])
+        return [r for run in runs for r in run.results]
 
 
-async def _run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> list:
+@dataclass(frozen=True)
+class SizeRun:
+    """One run of a flow at one screen size, and where its report is."""
+
+    name: str | None
+    size: Any
+    results: list
+    report_dir: Path | None = None
+
+    @property
+    def failed(self) -> int:
+        return sum(1 for r in self.results if r.status == "failed")
+
+
+async def run_viewports(cfg: RunConfig, sizes: list, rows: list[dict] | None = None,
+                        cli_vars: dict | None = None) -> list[SizeRun]:
+    """
+    Run one workflow once per screen size (and per data row, when given).
+
+    `sizes` is what viewport.parse_viewports returns. Each size gets its own
+    browser context, not a resized page: touch and the mobile viewport are
+    fixed when a context opens. A size that fails does not stop the next one,
+    so one command shows all of them. The flow really runs once per size: one
+    that places an order places one each time.
+
+    Each run also gets a `screen_size` variable with the size's name.
+    """
+    with _run_form_scope():
+        return await _run_matrix(cfg, rows if rows is not None else [{}], cli_vars or {}, sizes)
+
+
+def _refuse_sizes_without_a_browser(cfg: RunConfig, steps) -> None:
+    """Sizes a run cannot apply would give the same result N times and call it a check."""
+    from stepper.domains.web.launch import ELECTRON_PORT_VAR
+    if "web" not in plan_domains(cfg, steps, _catalog_registry()):
+        raise DomainNotReadyError(
+            f"--viewports needs a flow that opens a browser; {cfg.run_label} does not", {})
+    if os.environ.get(ELECTRON_PORT_VAR, "").strip():
+        raise DomainNotReadyError(
+            f"--viewports cannot resize a running Electron app; unset {ELECTRON_PORT_VAR}", {})
+
+
+async def _run_matrix(cfg: RunConfig, rows: list[dict], cli_vars: dict, sizes: list) -> list[SizeRun]:
+    """Every row at every size, on one shared resource. A size of None is the default window."""
+    from stepper.domains.web.viewport import viewport_scope
+
     settings = build_settings(cfg)
     resolver = build_resolver(settings.use_visual_ai)
     # Domains register themselves from each folder's register(), which
@@ -1101,28 +1154,41 @@ async def _run_data_rows(cfg: RunConfig, rows: list[dict], cli_vars: dict) -> li
     # "Unknown domain: 'db'".
     register_domains()
     # The shared resource belongs to the primary domain, which the steps name.
-    first = replace(cfg, variables={**rows[0], **cli_vars}) if rows else cfg
-    cfg      = replace(cfg, domain=primary_domain(cfg, plan_steps(first), _catalog_registry()))
+    sized = any(size is not None for _, size in sizes)
+    named = {"screen_size": sizes[0][0]} if sized else {}
+    first = replace(cfg, variables={**named, **rows[0], **cli_vars}) if rows else cfg
+    steps    = plan_steps(first)
+    if sized:
+        _refuse_sizes_without_a_browser(cfg, steps)
+    cfg      = replace(cfg, domain=primary_domain(cfg, steps, _catalog_registry()))
     domain   = get_domain(cfg.domain)
-    all_results: list = []
+    runs: list[SizeRun] = []
     duration_s = 0.0
     drift_score = None
 
     async with domain.shared(cfg, settings) as shared:
-        for i, row in enumerate(rows, 1):
+        for (name, size), (i, row) in product(sizes, enumerate(rows, 1)):
             merged = {**row, **cli_vars}
-            logger.info("[data-driven] row %s/%s", i, len(rows))
+            if sized:
+                # Lets a flow keep one baseline per size: "home-{{screen_size}}".
+                merged = {"screen_size": name, **merged}
+                logger.info("[screen size] %s (%s), row %s/%s", name, size, i, len(rows))
+            else:
+                logger.info("[data-driven] row %s/%s", i, len(rows))
 
-            with _run_form_scope():
+            with viewport_scope(size), _run_form_scope():
                 row_cfg  = replace(cfg, variables=merged, allure_serve=False)
                 prepared = prepare_run(row_cfg, resolver=resolver)
                 sessions = build_session_set(prepared, shared=shared)
                 async with _logged_run(prepared, sessions):
                     pipeline = await build_pipeline(prepared, sessions)
                     results, row_duration_s, drift_score = await _execute_pipeline(pipeline, data_row=True)
-                    all_results.extend(results)
+                    reporter = prepared.test_reporter
+                    runs.append(SizeRun(name, size, results,
+                                        reporter.manager.current_test_dir if reporter else None))
                     duration_s += row_duration_s
 
     if cfg.ci:
-        _write_ci_summary(cfg, all_results, drift_score, duration_s)
-    return all_results
+        _write_ci_summary(cfg, [r for run in runs for r in run.results], drift_score, duration_s,
+                          size_runs=runs if sized else None)
+    return runs
