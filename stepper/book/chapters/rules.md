@@ -70,6 +70,16 @@ screen size adds to the draft, so `--viewports phone,tablet,desktop` fills all
 three. A person decides which of those values are rules; then rename the file and
 take `suggest` out. See `recipe/web_style_check`.
 
+## Does it look AI-made
+
+`check_ai_look` scores a page from 0 to 100 on the signs people read as generic
+AI output: a coloured line on one side of a rounded box, purple gradients,
+gradient text, emoji as icons, rows of icon cards, stock phrases, placeholder
+text. It lists each sign with its points and where it is. It passes whatever the
+score, unless you set `max_score`. The score is about looks, not proof of who
+made the page, so report the reasons and let a person decide. See
+`recipe/web_ai_look_check`.
+
 ## Domains
 
 A run opens one session per domain its steps use. The **first** step that acts

@@ -13,6 +13,7 @@ The classes themselves live in focused modules alongside this one:
     measurement.py  measure_performance, visual_compare, assert_layout
     accessibility.py  assert_accessible
     style.py        assert_style
+    ai_look.py      check_ai_look
     _common.py      helpers shared by more than one of the above
 
 This module re-exports all of them. It was a single 1331-line file holding 23
@@ -69,6 +70,7 @@ from stepper.engine.actions.measurement import (
 )
 from stepper.engine.actions.accessibility import AssertAccessibleAction
 from stepper.engine.actions.style import AssertStyleAction
+from stepper.engine.actions.ai_look import CheckAiLookAction
 
 __all__ = [
     # basic
@@ -89,4 +91,6 @@ __all__ = [
     "AssertAccessibleAction",
     # style
     "AssertStyleAction",
+    # ai_look
+    "CheckAiLookAction",
 ]

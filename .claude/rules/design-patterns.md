@@ -141,7 +141,8 @@ Put the class in the `stepper/engine/actions/` module that matches what it does 
 (rows in and out), `flow.py` (dispatches sub-steps), `subflow.py` (runs another
 workflow), `measurement.py` (judge the render against a threshold),
 `accessibility.py` (judge the page against WCAG with axe-core), `style.py` (judge
-the page against the project's own style rules) — re-export it
+the page against the project's own style rules), `ai_look.py` (score how generic the
+page looks) — re-export it
 from `strategies.py`, then register it
 in `build_default_registry()` in `stepper/engine/actions/factory.py`.
 

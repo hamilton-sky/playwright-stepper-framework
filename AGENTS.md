@@ -45,7 +45,7 @@ playwright-stepper-framework/
 │   │   ├── domain.py                 # Domain contract + registry (register_domain, get_domain)
 │   │   ├── session.py                # SessionAdapter contract, NullSession, SessionSet
 │   │   ├── actions/                  # basic / assertions / data / flow /
-│   │   │                             #   subflow / measurement / accessibility / style,
+│   │   │                             #   subflow / measurement / accessibility / style / ai_look,
 │   │   │                             #   + factory; vendor/axe-core is third-party;
 │   │   │                             #   strategies.py re-exports them all
 │   │   ├── glue/                     # PageModule ABC + GlueAction base (was pages/)
@@ -289,6 +289,10 @@ python stepper/main.py book recipe/web_accessibility_check
 # computed styles with style_rules.json in the project folder. `"suggest": true` drafts that
 # file from the page. The recipe shows both:
 python stepper/main.py book recipe/web_style_check
+
+# Score how much a page looks and reads like generic AI output, with the reasons:
+# `check_ai_look`. It only reports, unless the flow sets `max_score`:
+python stepper/main.py book recipe/web_ai_look_check
 
 # Drive a running Electron app instead of launching a browser. Still the web
 # domain — same actions, same POMs, same resolver cascade; only the page's

@@ -23,6 +23,7 @@ import json
 import logging
 from pathlib import Path
 
+from stepper.engine.actions._probes import reason, run_probe
 from stepper.engine.actions.measurement import _data_root
 from stepper.engine.interfaces import (
     ActionStrategy, StepConfig, StepResult, ExecutionContext,
@@ -30,8 +31,6 @@ from stepper.engine.interfaces import (
 from stepper.engine.params import Param
 
 logger = logging.getLogger(__name__)
-
-_PROBES_JS = Path(__file__).resolve().parent / "style_probes.js"
 
 DEFAULT_RULES = "style_rules.json"
 
@@ -230,11 +229,6 @@ def _never_fails(value) -> str | None:
     return "a step that suggests rules checks nothing and never fails" if value else None
 
 
-def _reason(exc: BaseException) -> str:
-    text = str(exc)
-    return text.splitlines()[0] if text else type(exc).__name__
-
-
 class AssertStyleAction(ActionStrategy):
     """
     Fail the step when the page uses a font, text size or spacing your rules do not allow.
@@ -302,18 +296,15 @@ class AssertStyleAction(ActionStrategy):
             except FileNotFoundError:
                 return fail(f"no rules file at {path}; run the step once with \"suggest\": true to draft one")
             except (OSError, ValueError) as exc:
-                return fail(f"{source} could not be read as JSON: {_reason(exc)}")
+                return fail(f"{source} could not be read as JSON: {reason(exc)}")
             problem = check_rules(rules)
             if problem:
                 return fail(f"{source.name}: {problem}")
 
-        ignore = extra.get("ignore") or []
-        ignore = [ignore] if isinstance(ignore, str) else list(ignore)
         try:
-            seen = await page.evaluate(
-                f"({_PROBES_JS.read_text(encoding='utf-8')})({json.dumps({'ignore': ignore})})")
+            seen = await run_probe(page, "style_probes.js", extra.get("ignore"))
         except Exception as exc:
-            return fail(f"the page could not be measured: {_reason(exc)}")
+            return fail(f"the page could not be measured: {reason(exc)}")
         if not seen["text"]:
             return fail("the page shows no text, so nothing was checked")
         size = screen_size(seen["viewport"]["width"])
@@ -342,7 +333,7 @@ class AssertStyleAction(ActionStrategy):
             target.write_text(json.dumps(draft, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         except OSError as exc:
             return StepResult(step=step, status="failed",
-                              error=f"assert_style: the draft could not be written: {_reason(exc)}")
+                              error=f"assert_style: the draft could not be written: {reason(exc)}")
         logger.warning("assert_style: checked nothing; wrote a draft of the rules to %s", target)
         return StepResult(step=step, status="passed",
                           output={**output, "suggested": draft, "written_to": str(target)})
