@@ -300,8 +300,9 @@ class AssertLayoutAction(ActionStrategy):
         table-cell        a cell is over 4 lines tall, or breaks a word mid-word
         target-size       an interactive target is smaller than `min_target` px
         dialog-fits       an open dialog or its buttons leave the viewport
-        nav-landmark      not exactly one main-menu <nav>/<main>, or unnamed navs
-        nav-link-name     a main-menu link has no accessible name
+        nav-landmark      no menu <nav>, not exactly one <main>, or several
+                          <nav>s without a name each, or sharing one
+        nav-link-name     a menu link has no accessible name
         phone-nav         below `phone_max` the menu shows before it is opened
         no-permanent-drawer-on-phone   a persistent side panel on a phone
 

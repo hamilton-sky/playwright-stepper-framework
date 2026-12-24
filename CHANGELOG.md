@@ -6,8 +6,16 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-24
+
 ### Fixed
 
+- **`assert_layout` no longer fails a page for having two menus.** `nav-landmark` accepts any
+  number of `<nav>` landmarks as long as each has its own name (`aria-label` or
+  `aria-labelledby`), as WCAG does. It still fails a page with no menu, with unnamed or
+  same-named menus, or without exactly one `<main>`. On a phone, `phone-nav` and
+  `no-permanent-drawer-on-phone` look at the main
+  menu only, not at one in the page's content or footer.
 - **The local UI, checked with Stepper's own page checks.** A long flow name wraps instead of being cut
   off, and no longer makes Flows or Reports scroll sideways. The links to failing flows are tall
   enough to tap. On a run report, the Status column stays in view on a tablet and the error line
