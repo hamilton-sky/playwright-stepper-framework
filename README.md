@@ -1172,4 +1172,5 @@ Patterns used and where: [.claude/rules/design-patterns.md](.claude/rules/design
 
 ## License
 
-See [LICENSE](LICENSE).
+See [LICENSE](LICENSE). The bundled [axe-core](stepper/engine/actions/vendor/axe-core/README.md) is
+by Deque Systems, under the Mozilla Public License 2.0.

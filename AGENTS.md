@@ -45,7 +45,8 @@ playwright-stepper-framework/
 │   │   ├── domain.py                 # Domain contract + registry (register_domain, get_domain)
 │   │   ├── session.py                # SessionAdapter contract, NullSession, SessionSet
 │   │   ├── actions/                  # basic / assertions / data / flow /
-│   │   │                             #   subflow / measurement, + factory;
+│   │   │                             #   subflow / measurement / accessibility,
+│   │   │                             #   + factory; vendor/axe-core is third-party;
 │   │   │                             #   strategies.py re-exports them all
 │   │   ├── glue/                     # PageModule ABC + GlueAction base (was pages/)
 │   │   ├── resolvers/                # Element resolution cascade
@@ -274,6 +275,11 @@ python stepper/main.py run <workflow> --screenshots failures --slow-mo 250
 # `assert_layout` measures the DOM (stepper/engine/actions/layout_probes.js) and
 # lists every violation. `python stepper/main.py book recipe/web_layout_check`.
 python stepper/main.py run <workflow> --viewport 390x844@mobile
+
+# Fail a flow on accessibility violations (WCAG 2.2 AA): `assert_accessible` runs the
+# vendored axe-core in the page, with no network. Items it cannot decide are in the
+# step's output as `needs_review`. The recipe shows it:
+python stepper/main.py book recipe/web_accessibility_check
 
 # Drive a running Electron app instead of launching a browser. Still the web
 # domain — same actions, same POMs, same resolver cascade; only the page's

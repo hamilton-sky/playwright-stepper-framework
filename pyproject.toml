@@ -89,6 +89,8 @@ exclude = ["stepper.tests*", "stepper.sites.*"]
     "chapters/*.md", "recipes/*.json",
     # assert_layout's in-page probe script, next to the action that runs it.
     "layout_probes.js",
+    # assert_accessible's engine, with the licenses that must travel with it.
+    "vendor/axe-core/*",
     # The local web UI's pages and assets.
     "templates/*.html",
     "static/*.css", "static/*.js", "static/*.svg", "static/*.png", "static/*.ico",

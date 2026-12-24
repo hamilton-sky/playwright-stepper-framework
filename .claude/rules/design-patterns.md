@@ -139,7 +139,8 @@ dispatcher's domain or none, and `validate` refuses one that is not
 Put the class in the `stepper/engine/actions/` module that matches what it does —
 `basic.py` (page primitives), `assertions.py` (check or record state), `data.py`
 (rows in and out), `flow.py` (dispatches sub-steps), `subflow.py` (runs another
-workflow), `measurement.py` (judge the render against a threshold) — re-export it
+workflow), `measurement.py` (judge the render against a threshold),
+`accessibility.py` (judge the page against WCAG with axe-core) — re-export it
 from `strategies.py`, then register it
 in `build_default_registry()` in `stepper/engine/actions/factory.py`.
 
