@@ -2,7 +2,7 @@
 
 **Proposed for review · baseline `a9e3e8f` · no runtime changes**
 
-Read with the [Jobatarium plan](https://github.com/zakaihamilton/jobatarium/blob/main/docs/production-readiness.md), which owns the proposed v1 contract, rollout and E01–E09 test matrix. S and J identifiers denote proposed work items. Each S item includes an independently reviewable deliverable. The first release targets approved workflows on a managed worker with browser concurrency one.
+Read with the [Jobatarium plan](jobatarium-production-readiness.md), which owns the proposed v1 contract, rollout and E01–E09 test matrix. S and J identifiers denote proposed work items. Each S item includes an independently reviewable deliverable. The first release targets approved workflows on a managed worker with browser concurrency one.
 
 ## Starting point and scope
 
