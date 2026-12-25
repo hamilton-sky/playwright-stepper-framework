@@ -34,6 +34,14 @@ Why mac is off by default: `mac_run_script` runs AppleScript on the machine.
 It still needs `confirm: true` in the flow, but in job mode the flow can come
 from the job itself.
 
+## External integration boundary
+
+Stepper runs the flow and returns its report. The external client controls scheduling, lease renewal, retries and artifact delivery. Jobatarium is one example. Its deployment and release cycle are independent of [Stepper's production readiness plan](production-readiness.md).
+
+For an optional compatibility check, run a local read-only fixture through a configured client. Compare its report with a direct Stepper run, then repeat with a deliberately failing assertion. Check that the client preserves the failed workflow verdict even though the tool returned a report. Use synthetic data and inspect exported artifacts before sharing them.
+
+A timeout or lost connection can follow a successful write. Check the run report and the destination before submitting that operation again. The proposed v1 response format in the plan is future work. Existing clients can continue using the interface documented here.
+
 ## Running a flow that is not saved
 
 `run_flow` takes `flow`: a workflow object, a list of steps, or either as JSON
