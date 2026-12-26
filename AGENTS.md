@@ -25,6 +25,7 @@ playwright-stepper-framework/
 │   │                                 #   book, blocks, schema, mcp, runs, init, ui, schedule, delete)
 │   ├── run_settings.py               # run_settings.json: global + per-flow run settings,
 │   │                                 #   merged for the UI and schedules (not `run`/MCP)
+│   ├── run_compare.py                # `compare`: the page checks' problems of two saved runs, new / fixed / still there
 │   ├── agent_api.py                  # book, find_blocks, make_step, validate_flow, save_flow,
 │   │                                 #   list_flows, read_flow, run_flow, list_runs, read_run
 │   ├── mcp_server.py                 # the same over MCP (stdio), plus view_screenshot
@@ -101,6 +102,7 @@ playwright-stepper-framework/
 │   ├── adding-your-app.md            # Point Stepper at your own app — six files
 │   ├── playwright-pitfalls.md        # Seven failure modes and their guards
 │   ├── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
+│   ├── compare-runs.md               # Before and after: what a change did to a page
 │   ├── mac-domain.md                 # The mac domain
 │   ├── ui.md                         # The local web UI: install, security, launcher
 │   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
@@ -136,6 +138,7 @@ Read the relevant rule file **before** making changes in that area:
 | Generating a site from a live crawl | `/discover-site` then `/generate-poms` |
 | Playwright failure modes the POMs guard against | [docs/playwright-pitfalls.md](docs/playwright-pitfalls.md) |
 | Step statuses, exit codes, what counts as failed | [docs/statuses-and-exit-codes.md](docs/statuses-and-exit-codes.md) |
+| Comparing two runs (`stepper compare`) | [docs/compare-runs.md](docs/compare-runs.md) |
 | Running flows from a job queue (`stepper mcp --job`) | [docs/job-runners.md](docs/job-runners.md) |
 | The local web UI (`stepper ui`) | [docs/ui.md](docs/ui.md) |
 | Running flows on a schedule (`stepper schedule`) | [docs/schedules.md](docs/schedules.md) |
@@ -280,6 +283,11 @@ python stepper/main.py run <workflow> --viewport 390x844@mobile
 # The same flow at several sizes, with one result line and one report per size; exits 1 if
 # any size failed. It really runs once per size, so use a flow that only looks at pages.
 python stepper/main.py run <workflow> --viewports phone,tablet,desktop
+
+# What a change did to the pages: run the same checks on the old and the new version, then
+# compare. One id of a --viewports run brings all its sizes. Exits 1 on a new problem, 2 when
+# something was not compared. docs/compare-runs.md
+python stepper/main.py compare <run_id_before> <run_id_after>
 
 # Fail a flow on accessibility violations (WCAG 2.2 AA): `assert_accessible` runs the
 # vendored axe-core in the page, with no network. Items it cannot decide are in the

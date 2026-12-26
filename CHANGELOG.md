@@ -20,6 +20,11 @@ All notable changes to Stepper are listed here, newest first. The format follows
 - `read_flow` answers the file's `version` and whether it is your `own`; `save_flow` takes
   `expected_version` and refuses to replace a file that changed since it was read.
 
+- **`stepper compare BEFORE AFTER`: what a change did to a page.** It subtracts the problems an
+  older run's `assert_layout`, `assert_accessible` and `assert_style` already had, and lists what
+  is new, fixed and could not be compared, screen size by screen size. One run id of a
+  `run --viewports` stands for all its sizes. Exits 1 on a new problem. See
+  [docs/compare-runs.md](docs/compare-runs.md).
 - **Ask again when an answer was lost.** `run_flow` takes a `request_id` you choose. The same id runs
   the flow once: sent again it answers with the first run's report and `repeated: true`, or refuses
   when that run is still going or did not finish. `read_run(request_id=...)` finds the run too, and

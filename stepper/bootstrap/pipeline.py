@@ -15,6 +15,7 @@ import re
 import logging
 import os
 import time
+import uuid
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import product
@@ -1187,6 +1188,7 @@ async def _run_matrix(cfg: RunConfig, rows: list[dict], cli_vars: dict, sizes: l
     runs: list[SizeRun] = []
     duration_s = 0.0
     drift_score = None
+    group = uuid.uuid4().hex
 
     async with domain.shared(cfg, settings) as shared:
         for (name, size), (i, row) in product(sizes, enumerate(rows, 1)):
@@ -1201,6 +1203,8 @@ async def _run_matrix(cfg: RunConfig, rows: list[dict], cli_vars: dict, sizes: l
             with viewport_scope(size), _run_form_scope():
                 row_cfg  = replace(cfg, variables=merged, allure_serve=False)
                 prepared = prepare_run(row_cfg, resolver=resolver)
+                if sized and prepared.test_reporter is not None:
+                    prepared.test_reporter.size_run = {"group": group, "size": name, "row": i}
                 sessions = build_session_set(prepared, shared=shared)
                 async with _logged_run(prepared, sessions):
                     pipeline = await build_pipeline(prepared, sessions)

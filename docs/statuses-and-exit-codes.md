@@ -50,6 +50,7 @@ true`, which turns that page into an empty result.
 | `run <workflow>` | any step is `failed` |
 | `run <workflow> --data rows.json` | any step in **any row** is `failed` |
 | `validate` | any workflow is malformed (unknown action, bad nesting, bad JSON) |
+| `compare <before> <after>` | the newer run has a problem the older one does not. It exits 2 when nothing is new but something was not compared, or the runs cannot be compared ([compare-runs.md](compare-runs.md)) |
 
 `validate` does **not** fail for a domain that is unready on this machine (no
 browser installed, no credentials) — it marks that workflow `OK ?`. `run` is where

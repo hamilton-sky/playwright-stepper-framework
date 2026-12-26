@@ -108,6 +108,9 @@ class RunReportReporter(ReporterStrategy):
         #: The run's settings as they took effect (show, viewport, heal, ...),
         #: set by the pipeline; written to metadata.json as `run_options`.
         self.run_options: dict[str, Any] | None = None
+        #: Which `--viewports` command made this run, at which size and data row, so
+        #: `compare` finds a run's other sizes. None for a run on its own.
+        self.size_run: dict[str, Any] | None = None
 
         self._results: list[StepResult] = []
         self._suite_name = ""
@@ -266,6 +269,7 @@ class RunReportReporter(ReporterStrategy):
             "total_duration_ms": total_duration_ms,
             "step_count": len(self._results),
             **({"run_options": self.run_options} if self.run_options else {}),
+            **({"size_run": self.size_run} if self.size_run else {}),
         })
 
         passed  = sum(1 for r in self._results if r.status == "passed")
