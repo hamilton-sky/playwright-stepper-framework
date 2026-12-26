@@ -155,7 +155,9 @@ DAMAGE = [
 ]
 
 
-@pytest.mark.parametrize("name, content", DAMAGE)
+# Short ids: pytest puts the id in an environment variable, and Windows limits its length.
+@pytest.mark.parametrize("name, content", DAMAGE,
+                         ids=[f"{name}-{n}" for n, (name, _) in enumerate(DAMAGE)])
 def test_a_damaged_file_makes_only_that_run_incomplete(tmp_path, name, content):
     run = _evidence(tmp_path, ["passed", "passed"], planned=2)
     _fake_run(tmp_path, GREEN_ID, failed=False)
