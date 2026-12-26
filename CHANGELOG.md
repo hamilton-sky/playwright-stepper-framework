@@ -30,11 +30,11 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ### Fixed
 
+- `stepper ui`: a switched-off Run button has readable text, and the step you pick in the flow JSON
+  is one flat tint with no bar at its left edge.
 - **A run that lost part of its evidence is no longer reported as passed.** When fewer steps were
   recorded than the run counted or planned, and none failed, `stepper runs`, the UI and the agent
   tools now say `incomplete`. Older reports are read the same way.
-- `stepper ui`: a switched-off Run button has readable text, and the step you pick in the flow JSON
-  is one flat tint with no bar at its left edge.
 
 ## [0.3.4] - 2026-12-24
 
