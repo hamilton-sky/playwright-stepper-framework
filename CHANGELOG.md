@@ -6,6 +6,13 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`assert_seo`: can Google find this page?** It fails when a public page answers with an error, is
+  hidden by a `noindex` or `robots.txt`, has no title, a missing or wrong canonical link, a broken
+  `robots.txt` or links a crawler cannot follow. The description, the title's length and language
+  links are advice and never fail the step. Each problem says how to fix it.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

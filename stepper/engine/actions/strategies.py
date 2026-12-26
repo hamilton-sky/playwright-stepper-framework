@@ -14,6 +14,7 @@ The classes themselves live in focused modules alongside this one:
     accessibility.py  assert_accessible
     style.py        assert_style
     ai_look.py      check_ai_look
+    seo.py          assert_seo
     _common.py      helpers shared by more than one of the above
 
 This module re-exports all of them. It was a single 1331-line file holding 23
@@ -71,6 +72,7 @@ from stepper.engine.actions.measurement import (
 from stepper.engine.actions.accessibility import AssertAccessibleAction
 from stepper.engine.actions.style import AssertStyleAction
 from stepper.engine.actions.ai_look import CheckAiLookAction
+from stepper.engine.actions.seo import AssertSeoAction
 
 __all__ = [
     # basic
@@ -93,4 +95,6 @@ __all__ = [
     "AssertStyleAction",
     # ai_look
     "CheckAiLookAction",
+    # seo
+    "AssertSeoAction",
 ]

@@ -87,8 +87,8 @@ exclude = ["stepper.tests*", "stepper.sites.*"]
     "fixtures/*.html", "fixtures/*.js", "fixtures/*.css",
     # The book's hand-written chapters and its recipe skeletons.
     "chapters/*.md", "recipes/*.json",
-    # The in-page scripts of assert_layout, assert_style and check_ai_look, next to their actions.
-    "layout_probes.js", "style_probes.js", "ai_look_probes.js", "probe_helpers.js",
+    # The in-page scripts of assert_layout, assert_style, check_ai_look and assert_seo, next to their actions.
+    "layout_probes.js", "style_probes.js", "ai_look_probes.js", "seo_probes.js", "probe_helpers.js",
     # assert_accessible's engine, with the licenses that must travel with it.
     "vendor/axe-core/*",
     # The local web UI's pages and assets.
