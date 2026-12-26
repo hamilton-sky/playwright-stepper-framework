@@ -9,20 +9,17 @@ sits behind one lock; a kill never runs under it.
 """
 from __future__ import annotations
 
-import os
 import secrets
-import signal
 import threading
 import time
 from pathlib import Path
 
-from stepper import agent_api
+from stepper import agent_api, run_process
 
 MAX_PARALLEL_RANGE = (1, 8)
 KEEP_FINISHED = 50
 LINGER_S = 120.0        # how long a finished run stays on Live before Reports is its home
 TAIL_LINES = 30
-GRACE_S = 5.0
 
 _LIVE = ("queued", "running")
 
@@ -80,38 +77,6 @@ def _discard(path: str | None) -> None:
         Path(path).unlink(missing_ok=True)
 
 
-def _kill_tree(process) -> None:
-    """End `process` and everything it started: SIGTERM the group, SIGKILL after a grace."""
-    if process.poll() is not None:
-        return
-    if os.name == "nt":
-        import subprocess  # nosec B404 - taskkill ends the child's whole process tree
-        try:
-            done = subprocess.run(  # nosec B603 B607 - argv list, no shell; the pid is our own child's
-                ["taskkill", "/pid", str(process.pid), "/t", "/f"],
-                capture_output=True, check=False)
-            failed = done.returncode != 0
-        except OSError:
-            failed = True
-        if failed and process.poll() is None:
-            process.terminate()     # that one process only
-        return
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        return                      # already gone
-    end = time.monotonic() + GRACE_S
-    while time.monotonic() < end:
-        if process.poll() is not None:
-            return
-        time.sleep(0.05)
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        return
-    process.wait()
-
-
 class RunQueue:
     def __init__(self, max_parallel: int = 3, *, stepper_root: Path | None = None,
                  start=None, find=None, max_queued: int = 50):
@@ -165,7 +130,7 @@ class RunQueue:
             process, tag, path = job.process, job.tag, job.output_path
             job.process = job.output_path = None
         if was_running and process is not None:
-            _kill_tree(process)
+            run_process.stop(process)
             if tag is not None:
                 run_id = self._find(job.flow, tag, stepper_root=self._root)
                 with self._lock:
@@ -233,6 +198,7 @@ class RunQueue:
             job.state = "incomplete" if job.run_id else "not_started"
             job.error = f"the run's folder could not be read: {exc}"
         _discard(job.output_path)
+        run_process.let_go(job.process)
         job.process = job.output_path = None
 
     def _prune(self) -> None:

@@ -69,6 +69,12 @@ All notable changes to Stepper are listed here, newest first. The format follows
   `run_flow`, a run starts no new step, closes its browser and says in its report that it was
   stopped. It used to be cut off with no summary. One that is stuck is ended by force after 5
   seconds with everything it started. `stepper run` exits with 143 after SIGTERM.
+- **A run stops when nobody waits for it any more.** Cancelling an agent's `run_flow` call, closing
+  the connection, or killing the server or the UI used to leave the run going, clicks included.
+  Now it stops as described above. **What this changes:** a dropped connection stops a run that
+  would have finished, and the same `request_id` is then refused. Python code that calls
+  `start_run` must keep the `process` it answers with: letting go of it stops the run.
+- Stop in `stepper ui` lets a run close its browser and finish its report before it is ended.
 - `run_flow` no longer holds everything a run prints in memory, only the end of it.
 
 ## [0.3.4] - 2026-12-24
