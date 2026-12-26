@@ -10,6 +10,7 @@ See docs/mixed-domain-plan.md §4.2.
 """
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -156,6 +157,68 @@ async def test_a_failure_closing_one_still_closes_the_rest():
         await sessions.close_all()
 
     assert closed == ["db", "web"], "web must still close after db raised"
+
+
+class _FailsToOpen(_Adapter):
+    """Takes hold of something, then raises before open() returns."""
+
+    async def open(self):
+        self.opens += 1
+        raise RuntimeError(f"{self.domain} open failed")
+
+
+async def test_an_adapter_that_fails_while_opening_is_closed_once():
+    """What it had already started has no other owner: open() never returned it."""
+    adapter = _FailsToOpen("web")
+    sessions = SessionSet({"web": adapter}, primary="web")
+
+    with pytest.raises(RuntimeError, match="web open failed"):
+        await sessions.get("web")
+    await sessions.close_all()
+
+    assert adapter.closes == 1
+    assert sessions.opened_domains() == []
+
+
+async def test_a_failed_open_leaves_the_open_sessions_for_close_all():
+    db, web = _Adapter("db"), _FailsToOpen("web")
+    sessions = SessionSet({"db": db, "web": web}, primary="db")
+    await sessions.get("db")
+
+    with pytest.raises(RuntimeError, match="web open failed"):
+        await sessions.get("web")
+    assert db.closes == 0, "a step failing to open web must not end the db session"
+
+    await sessions.close_all()
+    assert (db.closes, web.closes) == (1, 1)
+
+
+async def test_a_failing_cleanup_does_not_hide_why_the_open_failed(caplog):
+    adapter = _FailsToOpen("web", fail_close=True)
+    sessions = SessionSet({"web": adapter}, primary="web")
+
+    with pytest.raises(RuntimeError, match="web open failed"):
+        await sessions.get("web")
+
+    assert adapter.closes == 1
+    assert "web close failed" in caplog.text, "the second failure is logged, not lost"
+
+
+async def test_a_cancelled_open_is_cleaned_up_and_stays_cancelled():
+    class _Hangs(_Adapter):
+        async def open(self):
+            self.opens += 1
+            await asyncio.Event().wait()
+
+    adapter = _Hangs("web")
+    task = asyncio.create_task(SessionSet({"web": adapter}, primary="web").get("web"))
+    while not adapter.opens:
+        await asyncio.sleep(0)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert adapter.closes == 1
 
 
 async def test_closing_an_empty_set_is_harmless():

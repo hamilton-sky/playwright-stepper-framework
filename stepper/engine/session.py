@@ -28,7 +28,10 @@ undoing.
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Protocol, runtime_checkable
+
+logger = logging.getLogger(__name__)
 
 
 @runtime_checkable
@@ -47,7 +50,10 @@ class SessionAdapter(Protocol):
         ...
 
     async def close(self) -> None:
-        """Release it. Called once per run, including when the run raised."""
+        """
+        Release it. Called once per run, including when the run raised — and
+        when open() itself raised, so it must cope with a half-built session.
+        """
         ...
 
 
@@ -178,10 +184,25 @@ class SessionSet:
                 f"{self.domains() or '(none)'}. A workflow step names an action "
                 f"whose domain was never registered — see engine/domain.py."
             )
-        opened = await adapter.open()
+        try:
+            opened = await adapter.open()
+        except BaseException:
+            # open() never returned, so close_all() will not know this adapter.
+            # Whatever it had already started is released here or not at all.
+            await self._close_unopened(domain, adapter)
+            raise
         self._opened[domain] = opened
         self._order.append(domain)
         return opened
+
+    @staticmethod
+    async def _close_unopened(domain: str, adapter) -> None:
+        """Release a half-opened adapter; a failure here is logged, never raised over the first."""
+        try:
+            await adapter.close()
+        except Exception as exc:
+            logger.error("could not clean up the '%s' session that failed to open: %s",
+                         domain, exc, exc_info=True)
 
     def adapter(self, domain: str):
         """The adapter registered for `domain`, opened or not; None if there is none."""

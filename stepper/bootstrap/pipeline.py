@@ -650,14 +650,11 @@ async def build_pipeline(prepared: PreparedRun, session, observers=None) -> Pipe
         sessions = session
         primary  = None
     else:
-        sessions = SessionSet(
-            {name: get_domain(name).session(cfg, prepared.settings,
-                                            prepared.test_reporter, shared=None)
-             for name in domain_names() if name != cfg.domain},
-            primary=cfg.domain,
-        )
+        adapters = {name: get_domain(name).session(cfg, prepared.settings,
+                                                   prepared.test_reporter, shared=None)
+                    for name in domain_names() if name != cfg.domain}
+        sessions = SessionSet({**adapters, cfg.domain: session}, primary=cfg.domain)
         primary = session
-        sessions.adopt(cfg.domain, session, await session.open())
     target = await sessions.get(cfg.domain)
 
     heal_cache = None

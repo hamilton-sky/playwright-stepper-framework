@@ -81,6 +81,7 @@ class WebSession:
         self._browser       = shared
         self._owns_browser  = shared is None
         self._pw            = None
+        self._closed        = False
         self.context        = None
         self.page           = None
 
@@ -89,7 +90,11 @@ class WebSession:
         from stepper.domains.web.anti_detection import AntiDetection
         from stepper.domains.web.launch import launch_browser
 
+        # A session may open again after a failed start: hold nothing of the last try.
+        self._closed = False
+        self.context = self.page = None
         if self._owns_browser:
+            self._pw = self._browser = None
             async_playwright = AntiDetection.get_playwright()
             self._pw = await async_playwright().start()
             self._browser = await launch_browser(
@@ -130,7 +135,13 @@ class WebSession:
         when an earlier one fails — closing the context is what flushes a
         recorded video, and a browser left running outlives the process — but
         the first failure still propagates, as it did before.
+
+        Also called when open() failed part-way, so any stage may be missing.
+        A second close() does nothing.
         """
+        if self._closed:
+            return
+        self._closed = True
         try:
             if self.context is not None:
                 await self.context.close()
@@ -226,16 +237,16 @@ class ElectronSession:
         step still runs when the first raises, and the first failure still
         propagates.
         """
+        browser, pw = self._browser, self._pw
+        self.context = self.page = self._browser = self._pw = None
         try:
-            if self._browser is not None:
+            if browser is not None:
                 # For a CDP-attached browser this severs the connection; it does
                 # not terminate the application we attached to.
-                await self._browser.close()
+                await browser.close()
         finally:
-            self.context = self.page = self._browser = None
-            if self._pw is not None:
-                await self._pw.stop()
-                self._pw = None
+            if pw is not None:
+                await pw.stop()
 
 
 def web_session(cfg, settings, test_reporter=None, *, shared=None):

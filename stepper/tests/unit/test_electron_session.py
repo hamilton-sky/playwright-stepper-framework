@@ -34,6 +34,7 @@ from stepper.domains.web.launch import (ELECTRON_PORT_VAR, ElectronConnectError,
                                      connect_electron_cdp, electron_port_open)
 from stepper.domains.web.session import (ElectronSession, WebSession,
                                        electron_cdp_port, get_domain, web_session)
+from stepper.engine.session import SessionSet
 
 
 @pytest.fixture(autouse=True)
@@ -261,6 +262,36 @@ async def test_playwright_is_stopped_even_when_the_disconnect_raises(monkeypatch
     with pytest.raises(RuntimeError):
         await session.close()
 
+    pw.stop.assert_awaited_once()
+
+
+async def test_a_failure_after_attaching_disconnects_and_leaves_the_app_alone(monkeypatch):
+    pw, browser, context, _p = _connected(pages=[])
+    context.new_page = AsyncMock(side_effect=RuntimeError("no window"))
+    context.close = AsyncMock()
+    _patch_playwright(monkeypatch, pw)
+    sessions = SessionSet({"web": ElectronSession(None, None, port=9222)}, primary="web")
+
+    with pytest.raises(RuntimeError, match="no window"):
+        await sessions.get("web")
+
+    browser.close.assert_awaited_once()
+    pw.stop.assert_awaited_once()
+    context.close.assert_not_awaited()
+
+
+async def test_closing_twice_is_harmless_even_when_playwright_fails_to_stop(monkeypatch):
+    pw, browser, _c, _p = _connected()
+    pw.stop = AsyncMock(side_effect=RuntimeError("stop failed"))
+    _patch_playwright(monkeypatch, pw)
+    session = ElectronSession(None, None, port=9222)
+    await session.open()
+
+    with pytest.raises(RuntimeError, match="stop failed"):
+        await session.close()
+    await session.close()
+
+    browser.close.assert_awaited_once()
     pw.stop.assert_awaited_once()
 
 
