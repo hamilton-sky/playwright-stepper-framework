@@ -45,6 +45,45 @@ jobs:
           name: junit-unit
           path: reports/junit-unit.xml
 
+  # ── The unit suite on the newest supported Python ─────────────────────────
+  # A job of its own rather than a matrix on unit-tests: a matrix renames that
+  # job, and the release verifier in publish.yml looks for "Unit Tests" by name.
+  unit-tests-py314:
+    name: Unit Tests (Python 3.14)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-py314-${{ hashFiles('requirements.txt') }}
+          restore-keys: pip-py314-
+
+      # test_packaging.py imports setuptools, which a new Python does not bring.
+      - name: Install dependencies
+        run: pip install setuptools -r requirements.txt
+
+      - name: Install the package
+        run: pip install -e .
+
+      - name: Run unit tests
+        run: pytest stepper/tests/unit/ -v --junitxml=reports/junit-unit-py314.xml
+
+      - name: Upload unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-unit-py314
+          path: reports/junit-unit-py314.xml
+
   # ── Windows: the unit suite on a real Windows filesystem ──────────────────
   # The archive and report code has Windows paths of its own (reparse points,
   # ACLs, sharing violations, no O_NOFOLLOW/dir_fd). A simulation on Linux does

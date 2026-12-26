@@ -460,15 +460,21 @@ def test_blocking_run_skips_untraversable_archive(tmp_path, monkeypatch, unavail
     if unavailable:
         neighbor.symlink_to(archived, target_is_directory=True)
 
-    real_stat = Path.stat
+    real_stat, real_is_dir = Path.stat, Path.is_dir
 
     def archive_stat(path, **kwargs):
         if unavailable and path in (neighbor, archived):
             raise PermissionError(f"cannot traverse {path}")
         return real_stat(path, **kwargs)
 
+    def archive_is_dir(path, **kwargs):
+        # is_dir() answers False for a folder it may not look into. From Python 3.14 it
+        # asks the OS without calling Path.stat, so the refusal has to be set here too.
+        return not (unavailable and path in (neighbor, archived)) and real_is_dir(path, **kwargs)
+
     # Keep the permission failure deterministic even when pytest runs as root.
     monkeypatch.setattr(Path, "stat", archive_stat)
+    monkeypatch.setattr(Path, "is_dir", archive_is_dir)
 
     def child(cmd, *, env, timeout, **kwargs):
         nonlocal unavailable
