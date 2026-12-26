@@ -6,6 +6,14 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Protected mode for reads: `stepper run NAME --approved FILE`.** One file names the flows that
+  may run, their steps and the one address they may call. Only `GET` and `HEAD` requests and
+  checks of the answers are allowed. Anything else is refused before a request is sent, no code
+  or `.env` of a project is loaded, one run goes at a time, and the app's answers stay out of
+  the report. See [docs/protected-mode.md](docs/protected-mode.md).
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

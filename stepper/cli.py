@@ -598,6 +598,8 @@ def cmd_heal_apply(args, pipeline) -> int:
 
 
 def cmd_run(args, pipeline) -> int:
+    if args.approved is not None:
+        return _run_approved(args, pipeline)
     target = args.workflow or args.workflow_flag
     if bool(target) == bool(args.task):
         raise CommandError("Provide exactly one of a workflow or --task.")
@@ -692,6 +694,29 @@ def cmd_run(args, pipeline) -> int:
     }))
     # A failing workflow is a failing command — CI depends on the exit code.
     return _exit_code(results)
+
+
+def _run_approved(args, pipeline) -> int:
+    """`run NAME --approved FILE`: see stepper/protected.py."""
+    from stepper import protected
+
+    if not args.workflow:
+        raise CommandError("--approved needs the name of a flow in that file.")
+    # Compared with the parser's own defaults, so an option added later is refused too.
+    plain = vars(build_parser().parse_args(["run", args.workflow]))
+    given = [f"--{key.removesuffix('_flag').replace('_', '-')}" for key, value in vars(args).items()
+             if key not in ("approved", "func") and value != plain[key]]
+    if given:
+        raise CommandError(f"{', '.join(given)} cannot be used with --approved")
+    try:
+        approved = protected.load(args.approved)
+        flow = approved.flow(args.workflow)
+        with protected.only_run(approved):
+            protected.settle(approved)
+            protected.remove_old_runs(approved.keep_runs)
+            return _exit_code(run_stop.run(pipeline.run(approved=flow)))
+    except protected.Refused as exc:
+        raise CommandError(f"protected mode refused this: {exc}") from exc
 
 
 def _run_sizes(args, pipeline, cfg, sizes, rows, cli_vars) -> int:
@@ -982,6 +1007,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_p.add_argument("--workflow", dest="workflow_flag", help=argparse.SUPPRESS)
     run_p.add_argument("--task", metavar="TEXT",
                        help="Natural-language task for the AI planner instead of a workflow")
+
+    run_p.add_argument("--approved", metavar="FILE",
+                       help="Protected mode: run WORKFLOW from this file of approved, read-only "
+                            "API flows, and refuse everything else (docs/protected-mode.md)")
 
     browser = run_p.add_argument_group("Browser")
     browser.add_argument("--show", action="store_true",
@@ -1408,7 +1437,10 @@ def run_cli(pipeline, argv: list[str] | None = None) -> int:
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
         datefmt="%H:%M:%S",
     )
-    pipeline.load_env()
+    # A protected run reads no .env and needs no project: its file says everything.
+    protected_run = getattr(args, "approved", None) is not None
+    if not protected_run:
+        pipeline.load_env()
 
     if deprecation:
         print(f"note: {deprecation} — the old form still works.", file=sys.stderr)
@@ -1420,7 +1452,7 @@ def run_cli(pipeline, argv: list[str] | None = None) -> int:
     from stepper.engine.planner.validator import PlanValidationError
     from stepper.bootstrap import project
 
-    if getattr(args, "needs_project", False) and not _ensure_project(project):
+    if getattr(args, "needs_project", False) and not protected_run and not _ensure_project(project):
         return 1
 
     with form_scope(set()), _redact_console_logs():

@@ -98,11 +98,14 @@ class HttpClient:
     """
 
     def __init__(self, base_url: str, timeout_s: float = Settings.timeout_s,
-                 settings_error: str = "", *, transport: Transport | None = None):
+                 settings_error: str = "", *, transport: Transport | None = None,
+                 private: bool = False):
         self.base_url = base_url
         self.timeout_s = timeout_s
         self.settings_error = settings_error or base_url_problem(base_url)
         self.last: ApiResponse | None = None
+        #: True in protected mode: no step may repeat what the app answered.
+        self.private = private
         self._transport = transport if transport is not None else UrllibTransport()
 
     def url_for(self, path: str) -> str:
@@ -154,6 +157,7 @@ class HttpSession:
 
     def __init__(self, cfg=None, settings=None, test_reporter=None, *, shared=None,
                  transport: Transport | None = None):
+        self._approved = getattr(cfg, "approved", None)
         # `settings` is the run's; the http domain reads its own, as db does.
         self._client: HttpClient | None = None
         self._transport = transport
@@ -161,6 +165,10 @@ class HttpSession:
     async def open(self) -> HttpClient:
         from stepper.domains.http.config import load_settings
 
+        if self._approved is not None:      # its address, whatever the environment says
+            self._client = HttpClient(self._approved.base_url, transport=self._transport,
+                                      private=True)
+            return self._client
         try:
             own = load_settings()
         except ValueError as exc:
@@ -184,6 +192,8 @@ def http_preflight(cfg=None, settings=None) -> list[str]:
     """
     from stepper.domains.http.config import load_settings
 
+    if getattr(cfg, "approved", None) is not None:
+        return []
     try:
         own = load_settings()
     except ValueError as exc:

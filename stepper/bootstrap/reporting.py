@@ -9,7 +9,8 @@ from stepper.bootstrap.project import reports_dir
 logger = logging.getLogger(__name__)
 
 
-def build_reporters(run_label: str, cfg_browser: str, headless: bool, stepper_root: Path):
+def build_reporters(run_label: str, cfg_browser: str, headless: bool, stepper_root: Path,
+                    allure: bool = True):
     from stepper.engine.reporter.reporters import CompositeReporter, ConsoleReporter, AllureReporter
     from stepper.engine.reporter.run_report_reporter import RunReportReporter
     test_reporter = RunReportReporter(
@@ -22,8 +23,9 @@ def build_reporters(run_label: str, cfg_browser: str, headless: bool, stepper_ro
     reporters = [
         ConsoleReporter(),
         test_reporter,
-        AllureReporter(str(reports_dir(stepper_root) / "allure-results")),
     ]
+    if allure:
+        reporters.append(AllureReporter(str(reports_dir(stepper_root) / "allure-results")))
     return CompositeReporter(reporters), test_reporter
 
 
