@@ -40,7 +40,7 @@ from stepper.engine.reporter.redact import RedactingFormatter, form_scope, redac
 logger = logging.getLogger(__name__)
 
 _COMMANDS = ("run", "list", "actions", "validate", "heal", "brightsky",
-             "book", "blocks", "schema", "mcp", "runs", "init", "ui", "schedule", "delete",
+             "book", "blocks", "schema", "mcp", "runs", "compare", "init", "ui", "schedule", "delete",
              "install-browser")
 
 
@@ -386,6 +386,20 @@ def cmd_runs(args, pipeline) -> int:
         _out(f"  {r['run_id']:<52} {r['status']:<10} {r['passed']}/{r['total_steps']} passed  {dur}")
     _out(f"\n{len(found['runs'])} runs. 'runs <run_id>' shows one.")
     return 0
+
+
+def cmd_compare(args, pipeline) -> int:
+    from stepper.run_compare import EXIT_CODES, compare_runs, format_comparison
+    found = compare_runs(args.before, args.after)
+    if "error" in found:
+        # 2, not CommandError's 1: here 1 means "your change added a problem".
+        print(f"error: {found['error']}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(found, indent=2))
+    else:
+        _out(format_comparison(found))
+    return EXIT_CODES[found["result"]]
 
 
 def _offer_browser(install: bool | None) -> bool:
@@ -1068,6 +1082,18 @@ def build_parser() -> argparse.ArgumentParser:
     runs_p.add_argument("--limit", type=int, default=20, help="How many (default 20)")
     runs_p.add_argument("--json", action="store_true", help="As JSON (list_runs / read_run)")
     runs_p.set_defaults(func=cmd_runs, quiet=True)
+
+    # ── compare ───────────────────────────────────────────────────────────────
+    compare_p = sub.add_parser(
+        "compare", help="What a change did to a page: problems that are new, fixed or still there",
+        description="Compare the page checks of two saved runs of one flow. Exits 0 with "
+                    "nothing new, 1 with a new problem, 2 when something was not compared.",
+    )
+    side = "a run id, or several separated by commas; one id of a --viewports run brings all its sizes"
+    compare_p.add_argument("before", help=f"The old version: {side}")
+    compare_p.add_argument("after", help="The new version, named the same way")
+    compare_p.add_argument("--json", action="store_true", help="As JSON")
+    compare_p.set_defaults(func=cmd_compare, quiet=True)
 
     # ── schedule ──────────────────────────────────────────────────────────────
     schedule_p = sub.add_parser(
