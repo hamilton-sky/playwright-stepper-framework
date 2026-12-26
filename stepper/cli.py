@@ -369,6 +369,9 @@ def cmd_runs(args, pipeline) -> int:
             return 0
         _out(f"{run['flow']}  {run['status'].upper()}  {run['started_at']}  "
              f"{run['passed']} passed, {run['failed']} failed, {run['skipped']} skipped")
+        if run.get("checked_repo"):
+            from stepper.bootstrap.checked_repo import describe
+            _out(f"checked: {describe(run['checked_repo'])}")
         for f in run["failures"]:
             _out(f"\n  step {f['num']} {f['action']}: {f['error']}")
         for step in run["steps"]:
@@ -401,6 +404,34 @@ def cmd_compare(args, pipeline) -> int:
     else:
         _out(format_comparison(found))
     return EXIT_CODES[found["result"]]
+
+
+def cmd_publish(args, pipeline) -> int:
+    from stepper import publish
+    try:
+        url = publish.destination()
+        runs = publish.pick(args.run_ids)
+        count = "1 run" if len(runs) == 1 else f"{len(runs)} runs"
+        _out(f"{count}, {publish.size(runs) / 1_000_000:.1f} MB, to {url}")
+        for run in runs:
+            _out(f"  {run.name}")
+        if not args.yes:
+            if not (sys.stdin.isatty() and sys.stdout.isatty()):
+                _err("pass --yes to publish without a prompt")
+                return 1
+            _out("Screenshots and logs can show private data, and git keeps what was pushed.")
+            try:
+                answer = input("Publish? [y/N] ")
+            except EOFError:
+                answer = ""
+            if answer.strip().lower() not in ("y", "yes"):
+                _out("Nothing published.")
+                return 0
+        commit = publish.publish(runs, url)
+    except publish.PublishError as exc:
+        raise CommandError(str(exc)) from exc
+    _out(f"published, commit {commit[:7]}" if commit else "already published, nothing to send")
+    return 0
 
 
 def _offer_browser(install: bool | None) -> bool:
@@ -1096,6 +1127,17 @@ def build_parser() -> argparse.ArgumentParser:
     compare_p.add_argument("--json", action="store_true", help="As JSON")
     compare_p.set_defaults(func=cmd_compare, quiet=True)
 
+    # ── publish ───────────────────────────────────────────────────────────────
+    publish_p = sub.add_parser(
+        "publish", help="Send runs to the results repo",
+        description="Commits runs' report folders to the git repo that [results] location in "
+                    "stepper.toml names, and pushes. Asks first at a terminal; elsewhere it "
+                    "needs --yes.")
+    publish_p.add_argument("run_ids", nargs="+", metavar="RUN_ID",
+                           help="A run id from `runs`; one of a --viewports run brings all its sizes")
+    publish_p.add_argument("--yes", action="store_true", help="Do not ask first")
+    publish_p.set_defaults(func=cmd_publish, quiet=True)
+
     # ── schedule ──────────────────────────────────────────────────────────────
     schedule_p = sub.add_parser(
         "schedule", help="Run flows on a schedule, started by the computer's own scheduler",
@@ -1419,6 +1461,14 @@ def run_cli(pipeline, argv: list[str] | None = None) -> int:
     from stepper.engine.domain import DomainNotReadyError
     from stepper.engine.planner.validator import PlanValidationError
     from stepper.bootstrap import project
+
+    if args.func is not cmd_init:
+        try:        # one clear message here, instead of an empty list of runs later
+            project.results_location()
+            project.check_repo()
+        except project.BadProjectSetting as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
 
     if getattr(args, "needs_project", False) and not _ensure_project(project):
         return 1

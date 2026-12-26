@@ -26,6 +26,7 @@ playwright-stepper-framework/
 │   ├── run_settings.py               # run_settings.json: global + per-flow run settings,
 │   │                                 #   merged for the UI and schedules (not `run`/MCP)
 │   ├── run_compare.py                # `compare`: the page checks' problems of two saved runs, new / fixed / still there
+│   ├── publish.py                    # `publish`: sends chosen runs to the results git repo
 │   ├── agent_api.py                  # book, find_blocks, make_step, validate_flow, save_flow,
 │   │                                 #   list_flows, read_flow, run_flow, list_runs, read_run
 │   ├── mcp_server.py                 # the same over MCP (stdio), plus view_screenshot
@@ -37,6 +38,7 @@ playwright-stepper-framework/
 │   │   ├── pipeline.py               # the run pipeline: RunConfig → prepare_run → execute
 │   │   ├── project.py                # the user's project folder (stepper init, STEPPER_HOME):
 │   │   │                             #   .env, sites/, reports/, artifacts/ — outside the package
+│   │   ├── checked_repo.py           # the repo and commit a run checked, for metadata.json
 │   │   ├── settings.py · reporting.py
 │   ├── engine/                       # Core framework — imports no domain and no site
 │   │   ├── interfaces.py             # ActionStrategy, StepConfig, StepResult, ExecutionContext
@@ -104,6 +106,7 @@ playwright-stepper-framework/
 │   ├── playwright-pitfalls.md        # Seven failure modes and their guards
 │   ├── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
 │   ├── compare-runs.md               # Before and after: what a change did to a page
+│   ├── separate-results.md           # Results in another folder or git repo than the one you check
 │   ├── mac-domain.md                 # The mac domain
 │   ├── ui.md                         # The local web UI: install, security, launcher
 │   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
@@ -140,6 +143,7 @@ Read the relevant rule file **before** making changes in that area:
 | Playwright failure modes the POMs guard against | [docs/playwright-pitfalls.md](docs/playwright-pitfalls.md) |
 | Step statuses, exit codes, what counts as failed | [docs/statuses-and-exit-codes.md](docs/statuses-and-exit-codes.md) |
 | Comparing two runs (`stepper compare`) | [docs/compare-runs.md](docs/compare-runs.md) |
+| Results outside the checked repo (`[results]`, `stepper publish`) | [docs/separate-results.md](docs/separate-results.md) |
 | Running flows from a job queue (`stepper mcp --job`) | [docs/job-runners.md](docs/job-runners.md) |
 | The local web UI (`stepper ui`) | [docs/ui.md](docs/ui.md) |
 | Running flows on a schedule (`stepper schedule`) | [docs/schedules.md](docs/schedules.md) |
@@ -289,6 +293,10 @@ python stepper/main.py run <workflow> --viewports phone,tablet,desktop
 # compare. One id of a --viewports run brings all its sizes. Exits 1 on a new problem, 2 when
 # something was not compared. docs/compare-runs.md
 python stepper/main.py compare <run_id_before> <run_id_after>
+
+# Send runs to the git repo that `[results] location` in stepper.toml names. Runs are saved
+# on this computer first; only this pushes them. docs/separate-results.md
+python stepper/main.py publish <run_id> --yes
 
 # Fail a flow on accessibility violations (WCAG 2.2 AA): `assert_accessible` runs the
 # vendored axe-core in the page, with no network. Items it cannot decide are in the

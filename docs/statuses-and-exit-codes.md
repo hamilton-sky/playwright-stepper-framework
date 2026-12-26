@@ -50,6 +50,7 @@ true`, which turns that page into an empty result.
 | `run <workflow>` | any step is `failed` |
 | `run <workflow> --data rows.json` | any step in **any row** is `failed` |
 | `validate` | any workflow is malformed (unknown action, bad nesting, bad JSON) |
+| `publish <run_id>...` | nothing was sent: an unknown or running run, no results repo set, no `--yes` without a terminal, or git refused. A run that is already there exits 0 ([separate-results.md](separate-results.md)) |
 | `compare <before> <after>` | the newer run has a problem the older one does not. It exits 2 when nothing is new but something was not compared, or the runs cannot be compared ([compare-runs.md](compare-runs.md)) |
 
 A `run` that was stopped exits with 130 after Ctrl-C and 143 after SIGTERM.

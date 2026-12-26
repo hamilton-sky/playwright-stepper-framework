@@ -114,6 +114,8 @@ my-tests/
 `STEPPER_HOME=/path/to/my-tests` points at the folder from anywhere — that is
 how an MCP client launches `stepper mcp` for a project. `save_flow` writes into
 the project, and `run_flow`, `list_runs` and `read_run` use its `reports/`.
+To keep the reports outside the repo you check, in another folder or git repo, see
+[docs/separate-results.md](docs/separate-results.md).
 A source checkout with no project folder keeps the layout described in the rest
 of this README. See [docs/adding-your-app.md](docs/adding-your-app.md#in-a-project-folder)
 for a site in a project folder.

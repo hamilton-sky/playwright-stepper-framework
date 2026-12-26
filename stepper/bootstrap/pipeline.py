@@ -25,7 +25,8 @@ from typing import Any
 from stepper.bootstrap.settings  import load_env, load_run_settings  # noqa: F401  (cli.py calls pipeline.load_env)
 from stepper.bootstrap.infra     import build_resolver, register_all_sites
 from stepper.bootstrap.discovery import SHARED, component_dir, components, site_of
-from stepper.bootstrap.project   import artifacts_dir
+from stepper.bootstrap.checked_repo import checked_repo
+from stepper.bootstrap.project   import artifacts_dir, reports_dir
 from stepper.bootstrap.reporting import build_reporters, serve_allure
 import stepper.domains.web.session  # noqa: F401  (importing it registers the "web" domain)
 from stepper.engine.reporter.redact import (
@@ -543,6 +544,7 @@ def _prepare_run(cfg: RunConfig, resolver, values: set[str]) -> PreparedRun:
         cfg.run_label, settings.browser, cfg.headless, _stepper_root
     )
     test_reporter.run_options = run_options(cfg, settings)
+    test_reporter.checked_repo = checked_repo()
 
     # The report directory is made here (resolve_screenshots_dir), so a run
     # refused below must not leave an empty one behind for list_runs to show.
@@ -1045,9 +1047,7 @@ def apply_heals(workflow_path: Path, auto_yes: bool) -> int:
     patch the workflow JSON. Returns the exit code: 1 when there was nothing
     to read, 0 otherwise (including a user who answers no).
     """
-    reports_dir = _stepper_root / "reports"
-
-    suggestions_path = find_heal_suggestions(workflow_path, reports_dir)
+    suggestions_path = find_heal_suggestions(workflow_path, reports_dir(_stepper_root))
     if suggestions_path is None:
         print(f"ERROR: no heal_suggestions.json from a run of {workflow_path.stem} "
               f"found in reports/ or artifacts/.")

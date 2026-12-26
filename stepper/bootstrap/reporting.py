@@ -4,7 +4,7 @@ import shutil
 import subprocess  # nosec B404 - runs the allure CLI with an argv list, no shell
 from pathlib import Path
 
-from stepper.bootstrap.project import reports_dir
+from stepper.bootstrap.project import reports_dir, require_settings
 
 logger = logging.getLogger(__name__)
 
@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 def build_reporters(run_label: str, cfg_browser: str, headless: bool, stepper_root: Path):
     from stepper.engine.reporter.reporters import CompositeReporter, ConsoleReporter, AllureReporter
     from stepper.engine.reporter.run_report_reporter import RunReportReporter
+    require_settings(stepper_root)
     test_reporter = RunReportReporter(
         reports_base=str(reports_dir(stepper_root)),
         test_name=run_label,
