@@ -22,11 +22,17 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ### Changed
 
+- **`stepper mcp --job`: a run that left an incomplete report is a tool error**, like one that timed
+  out, and so is a run that exited with an error although no step in its report failed. Both used to
+  be a normal answer. A queue that retries failed jobs will now retry these.
 - `save_flow` swaps the new file into place, so a crash cannot leave half a flow, and refuses a flow
   that still holds the mask a secret is shown as.
 
 ### Fixed
 
+- **A run that lost part of its evidence is no longer reported as passed.** When fewer steps were
+  recorded than the run counted or planned, and none failed, `stepper runs`, the UI and the agent
+  tools now say `incomplete`. Older reports are read the same way.
 - `stepper ui`: a switched-off Run button has readable text, and the step you pick in the flow JSON
   is one flat tint with no bar at its left edge.
 

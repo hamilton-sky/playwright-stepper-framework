@@ -16,6 +16,8 @@ Only `run_flow` behaves differently in job mode:
 |---|---|---|
 | run never started (no flow, invalid flow, domain not ready) | answer with `ran: false` | **tool error** — the job fails and the queue retries |
 | run passed its `timeout_s` | answer with `timed_out: true` | **tool error** |
+| run stopped half-way, or part of its report is missing | answer, `status: incomplete` | **tool error** naming the run id |
+| run exited with an error, but no step in its report failed | answer, with its `exit_code` | **tool error** naming the run id |
 | run finished with failed steps | answer, `status: failed` | answer, `status: failed` — the job succeeded; the report says what broke |
 | `env` from the caller | sets the run's environment | **refused** — set it in the worker's config |
 | domains | any | `--allow-domains` (default `web,http,db,noop`) |
@@ -25,6 +27,10 @@ Only `run_flow` behaves differently in job mode:
 Why a failed test is not a failed job: a queue retries failed jobs (Jobatarium
 five times by default), and re-running a real bug five times tells you nothing
 new. A run that never started is the case worth retrying.
+
+A run that timed out or stopped half-way also fails its job, so a queue that
+retries will repeat the steps that already ran. For a flow that writes something,
+turn retries off in the queue, or check the report first.
 
 Why `env` is refused: whoever can submit a job would otherwise choose the base
 URL a flow logs in to, and the credentials it sends there. The machine's owner

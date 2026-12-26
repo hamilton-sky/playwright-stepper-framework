@@ -634,12 +634,24 @@ def _load(path: Path):
         return None
 
 
-def _status(summary: dict | None, steps: list) -> str:
+def _status(summary: dict | None, steps: list, planned: int = 0) -> str:
+    """
+    One word for a run. `steps` are the rows it left, `planned` how many its flow has.
+
+    A failed row settles it: a run stops there, so fewer rows than planned are
+    expected. Without one, a missing row is a step nobody can vouch for, and the
+    run is `incomplete` however green the rest looks.
+    """
     if summary is None:
         return "incomplete"
     statuses = [s.get("status") for s in steps]
     if summary.get("failed") or "failed" in statuses:
         return "failed"
+    # Both counts are needed. The summary's total only covers the steps that were
+    # recorded; a flow's sub-workflow adds rows of its own, so more than planned is fine.
+    total = summary.get("total_steps")
+    if (isinstance(total, int) and len(steps) != total) or len(steps) < planned:
+        return "incomplete"
     if "healed" in statuses:
         return "healed"
     if not steps:
@@ -667,6 +679,13 @@ def _run_steps(run: Path) -> list:
     return steps
 
 
+def _planned_steps(run: Path) -> int:
+    """How many steps the run set out to run; 0 for a run from before runs saved flow.json."""
+    flow = _load(run / "flow.json")
+    steps = flow.get("steps") if isinstance(flow, dict) else None
+    return len(steps) if isinstance(steps, list) else 0
+
+
 def _run_row(run: Path) -> dict:
     m = _RUN_ID.match(run.name)
     summary = _load(run / "summary.json")
@@ -678,7 +697,7 @@ def _run_row(run: Path) -> dict:
         "flow": m["label"],
         "started_at": (summary or {}).get("started_at")
                       or f"{m['date']}T{m['time'].replace('-', ':')}",
-        "status": _status(summary, steps),
+        "status": _status(summary, steps, _planned_steps(run)),
         "total_steps": len(steps), "passed": count("passed"), "failed": count("failed"),
         "healed": count("healed"), "skipped": count("skipped"),
         "duration_ms": (summary or {}).get("total_duration_ms"),

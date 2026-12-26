@@ -74,6 +74,65 @@ def test_a_folder_with_no_summary_is_incomplete_not_passed(tmp_path):
     assert agent_api.list_runs(stepper_root=tmp_path)["runs"][0]["status"] == "incomplete"
 
 
+# ── missing evidence never reads as passed ───────────────────────────────────
+
+def _evidence(root: Path, statuses, *, planned=None, **summary) -> Path:
+    """A finished run with one row per status, and a flow.json of `planned` steps."""
+    run = root / "reports" / RUN_ID
+    run.mkdir(parents=True)
+    rows = [{"num": n, "action": "noop_echo", "description": f"step {n}", "status": status}
+            for n, status in enumerate(statuses, 1)]
+    (run / "results.json").write_text(json.dumps({"steps": rows}))
+    (run / "summary.json").write_text(json.dumps(
+        {"failed": statuses.count("failed"), "total_steps": len(rows), **summary}))
+    if planned is not None:
+        (run / "flow.json").write_text(json.dumps(
+            {"name": "sd_happy_path", "steps": [{"action": "noop_echo"}] * planned}))
+    return run
+
+
+def _statuses(root: Path) -> set:
+    """The run's status, as read_run and list_runs each say it."""
+    return {agent_api.read_run(RUN_ID, stepper_root=root)["status"],
+            agent_api.list_runs(stepper_root=root)["runs"][0]["status"]}
+
+
+def test_fewer_rows_than_the_summary_counts_is_incomplete(tmp_path):
+    _evidence(tmp_path, ["passed"], total_steps=2)
+    assert _statuses(tmp_path) == {"incomplete"}
+
+
+def test_fewer_rows_than_planned_steps_is_incomplete(tmp_path):
+    """The summary agrees with the rows: it only counts the steps that were recorded."""
+    _evidence(tmp_path, ["passed", "healed"], planned=4)
+    assert _statuses(tmp_path) == {"incomplete"}
+
+
+def test_unreadable_results_are_incomplete(tmp_path):
+    run = _evidence(tmp_path, ["passed", "passed"], planned=2)
+    (run / "results.json").write_text('{"steps": [{"num": 1, "sta')
+    assert _statuses(tmp_path) == {"incomplete"}
+
+
+@pytest.mark.parametrize("statuses, planned, expected", [
+    (["passed", "passed"], 2, "passed"),
+    (["passed", "failed"], 2, "failed"),
+    (["passed", "failed"], 5, "failed"),              # stopped at the failed step
+    (["passed", "skipped"], 2, "passed"),             # its `when` was false
+    (["passed", "healed"], 2, "healed"),
+    (["passed", "passed", "passed"], 2, "passed"),    # a sub-workflow records its own rows
+    (["passed", "passed"], None, "passed"),           # from before runs saved flow.json
+])
+def test_complete_evidence_reads_as_before(tmp_path, statuses, planned, expected):
+    _evidence(tmp_path, statuses, planned=planned)
+    assert _statuses(tmp_path) == {expected}
+
+
+def test_a_summary_without_a_total_reads_as_before(tmp_path):
+    _evidence(tmp_path, ["passed"], total_steps=None)
+    assert _statuses(tmp_path) == {"passed"}
+
+
 def test_read_run_puts_the_failure_first_with_its_screenshot(tmp_path):
     run = _fake_run(tmp_path)
     got = agent_api.read_run(RUN_ID, log_lines=5, stepper_root=tmp_path)
