@@ -88,11 +88,12 @@ nothing to say. A `failed` run can have one too, when something else also went w
 
 **A stopped run** is `incomplete` too. After SIGTERM or Ctrl-C a run starts no new step,
 closes its browser or connection and writes `finished.json`; `problem` says that it was
-stopped. `run_flow` stops a run this way at its time limit. One that has not ended after
-5 seconds, for example because a step is stuck, is ended by force together with
-everything it started, and then has no `finished.json`. `run_flow` cannot ask a run to
-stop on Windows yet, so there its time limit always ends the run by force. A run that
-reached its end before the stop keeps its result.
+stopped. `run_flow` stops a run this way at its time limit and when its call is
+cancelled, the UI does when you press Stop, and a run that `run_flow`, `start_run` or the
+UI started stops itself when that program is gone. One that has not ended after 5
+seconds, for example because a step is stuck, is ended by force together with everything
+it started, and then has no `finished.json`. A run that reached its end before the stop
+keeps its result. A `stepper run` you start yourself depends on no other program.
 
 A run that is still going reads `incomplete` until it ends. If `finished.json` itself
 cannot be saved, for example because the disk is full, the run reads `incomplete`

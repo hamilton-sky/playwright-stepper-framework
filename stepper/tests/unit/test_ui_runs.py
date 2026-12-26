@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from stepper import run_process
 from stepper.bootstrap import project
 from stepper.ui.runs import QueueFull, RunQueue
 
@@ -172,6 +173,32 @@ def test_stop_on_a_running_job_ends_the_process_and_marks_it_stopped(tmp_path):
             if p.poll() is None:
                 p.kill()
             p.wait()
+
+
+def test_stop_lets_a_run_close_by_itself(tmp_path):
+    """The run is asked first, also on Windows, so its report can say that it was stopped."""
+    code = "import sys; sys.stdin.read(1); open(sys.argv[1], 'w').close()"
+    ready = ""
+    if sys.platform != "win32":
+        ready = "import signal; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+    closed, out = tmp_path / "closed", tmp_path / "out.log"
+
+    def start(name, **kwargs):
+        import os
+        with open(out, "wb") as stdout:
+            process = run_process.start([sys.executable, "-c", ready + "print('ready', flush=True); " + code, str(closed)],
+                                        cwd=str(tmp_path), env=dict(os.environ), stdout=stdout)
+        while b"ready" not in out.read_bytes():
+            assert process.poll() is None
+            time.sleep(0.02)
+        return {"started": True, "flow": name, "tag": "t", "process": process,
+                "output_path": str(out)}
+
+    queue = RunQueue(start=start, find=lambda n, t, **kw: "20250101_000000_flow_a")
+    queue.submit(["flow_a"])
+    queue.tick()
+    assert queue.stop(queue.snapshot()[0]["job_id"]) is True
+    assert closed.exists() and states(queue) == ["stopped"]
 
 
 def test_a_malformed_name_raises_and_queues_nothing(tmp_path):
