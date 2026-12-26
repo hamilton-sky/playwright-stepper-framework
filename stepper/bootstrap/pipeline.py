@@ -132,9 +132,12 @@ class RunConfig:
     #: Which domain opens this run's session. Every shipped site is a browser
     #: site; a non-web workflow names its own. See engine/domain.py.
     domain: str = "web"
+    #: `run --approved`: a stepper.protected.ApprovedFlow. Its steps are the plan, and only
+    #: the actions protected mode allows are registered.
+    approved: Any = None
 
     def __post_init__(self) -> None:
-        if not self.workflow_path and not self.task:
+        if not self.workflow_path and not self.task and self.approved is None:
             raise ValueError("Provide --workflow or --task")
 
     @property
@@ -144,11 +147,13 @@ class RunConfig:
 
     @property
     def run_label(self) -> str:
+        if self.approved is not None:
+            return self.approved.name
         return Path(self.workflow_path).stem if self.workflow_path else "task"
 
     @property
     def suite_name(self) -> str:
-        return self.workflow_path or self.task or "automation"
+        return self.workflow_path or self.task or self.run_label
 
     @property
     def base_dir(self) -> Path:
@@ -229,6 +234,9 @@ class Pipeline:
 
 def plan_steps(cfg: RunConfig) -> list:
     """Turn a workflow file or a natural-language task into StepConfigs."""
+    if cfg.approved is not None:
+        from stepper.engine.utils import dict_to_step_config
+        return [dict_to_step_config(step) for step in cfg.approved.steps]
     if cfg.workflow_path:
         from stepper.engine.planner.planner import JsonFilePlanner
         planner = JsonFilePlanner(cfg.workflow_path, variables=cfg.variables)
@@ -275,7 +283,10 @@ def resolve_screenshots_dir(cfg: RunConfig, test_reporter) -> Path:
 
 
 def build_action_registry(cfg: RunConfig, settings, screenshots_dir: Path):
-    """Engine actions plus every site's glue actions."""
+    """Engine actions plus every site's glue actions, or only the approved ones."""
+    if cfg.approved is not None:
+        from stepper import protected
+        return protected.registry()
     from poms.shared.driver import PlaywrightBrowserLauncher
 
     launcher = PlaywrightBrowserLauncher(
@@ -386,7 +397,8 @@ def build_validated_registry(cfg: RunConfig, settings, screenshots_dir: Path, st
     # Registered unbound: run_workflow needs the runner, which needs a page.
     # Binding is deferred so the plan can be validated before a browser exists.
     subflow_action = RunWorkflowAction(base_dir=cfg.base_dir)
-    registry.register(subflow_action)
+    if cfg.approved is None:
+        registry.register(subflow_action)
 
     # Conditions are resolved here rather than inside build_action_registry
     # because the merge needs the plan: which domains it uses decides which
@@ -540,7 +552,8 @@ def _prepare_run(cfg: RunConfig, resolver, values: set[str]) -> PreparedRun:
         resolver = wrap_for_shadow(cfg, resolver)
 
     reporter, test_reporter = build_reporters(
-        cfg.run_label, settings.browser, cfg.headless, _stepper_root
+        cfg.run_label, settings.browser, cfg.headless, _stepper_root,
+        allure=cfg.approved is None,
     )
     test_reporter.run_options = run_options(cfg, settings)
 
@@ -888,6 +901,7 @@ async def run(
     use_heal_cache: bool = True,
     screenshots: str = "every",
     slow_mo_ms: int | None = None,
+    approved=None,
 ):
     """
     Plan, assemble and execute one run — the whole pipeline end to end.
@@ -921,6 +935,7 @@ async def run(
         ci_output=ci_output,
         screenshots=screenshots,
         slow_mo_ms=slow_mo_ms,
+        approved=approved,
     )
 
     with _run_form_scope():

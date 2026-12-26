@@ -84,6 +84,16 @@ def _excerpt(text: str, limit: int = 200) -> str:
     return text if len(text) <= limit else text[:limit] + "..."
 
 
+def _is_private(client) -> bool:
+    """Whether an error may not repeat what the app answered (protected mode)."""
+    return getattr(client, "private", False)
+
+
+def _body_note(client, before: str) -> str:
+    """The start of the last answer's body for an error text, or nothing when it is private."""
+    return "" if _is_private(client) else f"{before}{_excerpt(client.last.text)!r}"
+
+
 def _last_json(client, action: str) -> tuple[object, str]:
     """The last response's parsed body, or an error saying why there is none."""
     last = getattr(client, "last", None)
@@ -91,7 +101,7 @@ def _last_json(client, action: str) -> tuple[object, str]:
         return None, f"{action}: no request has been made yet, so there is no response to check"
     if last.body is NOT_JSON:
         return None, (f"{action}: the body of {last.method} {last.url} ({last.status}) "
-                      f"is not JSON: {_excerpt(last.text)!r}")
+                      f"is not JSON{_body_note(client, ': ')}")
     return last.body, ""
 
 
@@ -296,7 +306,7 @@ class HttpActions(PageModule):
             if last.status != expected:
                 return _failed(step, (
                     f"{name} FAILED: {last.method} {last.url} answered {last.status}, "
-                    f"expected {expected}; body {_excerpt(last.text)!r}"), output)
+                    f"expected {expected}{_body_note(page, '; body ')}"), output)
             logger.info(f"✓ {name}: {last.status}")
             return StepResult(step=step, status="passed", output=output)
 
@@ -345,9 +355,11 @@ class HttpActions(PageModule):
             output = {"path": path, check: want}
 
             if rule.needs_value and not found:
-                return _failed(step, f"{name} FAILED: {_where(path)} is not in the body "
-                                     f"{_excerpt(page.last.text)!r}", output)
+                return _failed(step, f"{name} FAILED: {_where(path)} is not in the body"
+                                     f"{_body_note(page, ' ')}", output)
             problem = rule.judge(found, value, want)
+            if problem and _is_private(page):
+                problem = f"does not pass the check {check} {want!r}"
             if problem:
                 return _failed(step, f"{name} FAILED: {_where(path)} {problem}", output)
 
