@@ -1002,6 +1002,9 @@ def read_run(run_id: str | None = None, log_lines: int = 40, *, request_id: str 
         "browser": {k: meta[k] for k in ("browser", "headless") if k in meta},
         "run_options": meta.get("run_options") if isinstance(meta.get("run_options"), dict)
                        else None,
+        # The repo this run's project says it checks, and its commit at the start.
+        "checked_repo": meta.get("checked_repo") if isinstance(meta.get("checked_repo"), dict)
+                        else None,
         "report_dir": str(run),
         "next": ("view_screenshot(run_id, name) shows a screenshot; read_flow(flow) "
                  "then save_flow(..., replace=true) fixes the flow"
@@ -1277,7 +1280,7 @@ def _run_flow_once(request_id, name: str, variables, flow, root: Path, allow_dom
                    options: dict, cancel=None) -> dict:
     """run_flow for a request id: run now, or answer with what the id already started."""
     from stepper import run_requests
-    from stepper.bootstrap.project import NoProject
+    from stepper.bootstrap.project import NoProject, require_settings
 
     def refused(code: str, error: str, **more) -> dict:
         return {"ran": False, "code": code, "error": error, "request_id": str(request_id)[:64],
@@ -1285,10 +1288,13 @@ def _run_flow_once(request_id, name: str, variables, flow, root: Path, allow_dom
 
     if not run_requests.valid_id(request_id):
         return refused("bad_request_id", run_requests.BAD_ID)
-    if isinstance(env := options["env"], dict) and "STEPPER_HOME" in env:
-        # The run would report into another project, where this id could not find it.
-        return refused("bad_request", "env may not set STEPPER_HOME together with a request_id")
+    env = options["env"] if isinstance(options["env"], dict) else {}
+    elsewhere = [k for k in ("STEPPER_HOME", "STEPPER_RESULTS") if k in env]
+    if elsewhere:
+        # The run would report into another folder, where this id could not find it.
+        return refused("bad_request", f"env may not set {elsewhere[0]} together with a request_id")
     try:
+        require_settings(root)
         request = run_requests.Request(_reports(root), request_id)
     except NoProject as exc:
         return refused("no_project", str(exc))

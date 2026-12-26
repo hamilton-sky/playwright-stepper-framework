@@ -39,6 +39,14 @@ All notable changes to Stepper are listed here, newest first. The format follows
   when that run is still going or did not finish. `read_run(request_id=...)` finds the run too, and
   says whether it is still `running`. See [docs/job-runners.md](docs/job-runners.md).
 
+- **Results outside the repo you check.** `[results] location` in `stepper.toml` puts every report
+  in another folder, or names a git repo to send them to. Flows, rules and logins stay where they
+  are. See [docs/separate-results.md](docs/separate-results.md).
+- **`stepper publish RUN_ID`** commits chosen runs to that git repo and pushes. Nothing is sent
+  without it.
+- **Each report can say which version it checked.** Set `[check] repo`, and the report, `stepper
+  runs ID` and the UI show the repo, branch and commit, and whether it had uncommitted changes.
+
 ### Changed
 
 - **`stepper mcp --job`: a run that left an incomplete report is a tool error**, like one that timed
@@ -49,6 +57,8 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ### Fixed
 
+- `stepper heal apply` in a project folder reads the project's own reports. It looked inside the
+  installed package and found nothing.
 - **A session that fails while starting no longer leaves anything running.** When a browser launched
   but its context or page could not be made, the browser and Playwright stayed open. They are now
   closed, and the run still reports the first error.

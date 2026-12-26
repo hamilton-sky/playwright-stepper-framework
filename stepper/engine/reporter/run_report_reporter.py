@@ -112,6 +112,9 @@ class RunReportReporter(ReporterStrategy):
         #: Which `--viewports` command made this run, at which size and data row, so
         #: `compare` finds a run's other sizes. None for a run on its own.
         self.size_run: dict[str, Any] | None = None
+        #: The repo the project checks and its commit when the run started; None when
+        #: the project does not say which repo that is.
+        self.checked_repo: dict[str, Any] | None = None
 
         self._results: list[StepResult] = []
         self._suite_name = ""
@@ -274,6 +277,7 @@ class RunReportReporter(ReporterStrategy):
             "step_count": len(self._results),
             **({"run_options": self.run_options} if self.run_options else {}),
             **({"size_run": self.size_run} if self.size_run else {}),
+            **({"checked_repo": self.checked_repo} if self.checked_repo else {}),
         })
 
         passed  = sum(1 for r in self._results if r.status == "passed")

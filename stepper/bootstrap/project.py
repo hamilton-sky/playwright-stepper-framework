@@ -17,6 +17,14 @@ lives in a project folder instead, never inside the installed package:
 The folder is STEPPER_HOME when set, else the nearest folder at or above the
 working directory holding stepper.toml.
 
+Two optional settings in stepper.toml keep the repo a project checks apart from
+its results; everything else stays in the project folder:
+
+    [check]
+    repo = ".."                  the repo being checked: a folder or a git URL
+    [results]
+    location = "../results"      where reports/ goes: a folder or a git URL
+
 With neither, a source checkout keeps today's layout (reports under stepper/,
 artifacts beside each site), so the repository and its CI behave as before.
 An installed package with no project has nowhere to write: `run` and
@@ -25,8 +33,10 @@ An installed package with no project has nowhere to write: `run` and
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import sys
 import types
 from pathlib import Path
@@ -42,6 +52,10 @@ PROJECT_PACKAGE = "stepper_project"
 
 ENV_VAR = "STEPPER_HOME"
 
+#: Each setting of stepper.toml, and the environment variable that wins over it.
+SETTINGS = {("check", "repo"): "STEPPER_CHECK_REPO",
+            ("results", "location"): "STEPPER_RESULTS"}
+
 
 class NoProject(RuntimeError):
     """An installed Stepper was asked to write with no project folder to write to."""
@@ -51,6 +65,13 @@ class NoProject(RuntimeError):
             "No Stepper project folder. Run `stepper init <folder>` to make one "
             f"(your logins, flows, reports and screenshots live there), then run "
             f"from inside it or set {ENV_VAR}=<folder>.")
+
+
+class BadProjectSetting(NoProject):
+    """stepper.toml, or a variable that overrides it, says something Stepper cannot use."""
+
+    def __init__(self, message: str) -> None:
+        RuntimeError.__init__(self, message)
 
 
 def is_source_checkout() -> bool:
@@ -86,11 +107,128 @@ def uses_package_root(stepper_root: Path | None) -> bool:
     return stepper_root is None or Path(stepper_root).resolve() == PACKAGE_ROOT
 
 
+# ── the checked repo and the results ──────────────────────────────────────────
+
+_URL = re.compile(r"^(?P<scheme>[A-Za-z][A-Za-z0-9+.-]+)://(?P<rest>.*)$", re.S)
+_SCP = re.compile(r"^[\w.-]+@[\w.-]+:(?!//)\S+$")          # git@github.com:me/results.git
+_GIT_SCHEMES = ("https", "http", "ssh", "file")
+
+
+def is_git_url(value: str) -> bool:
+    return bool(_URL.match(value) or _SCP.match(value))
+
+
+def _checked_url(value: str, name: str) -> str:
+    """A git address Stepper can push to and may write down, or BadProjectSetting."""
+    url = _URL.match(value)
+    if url is None:
+        return value
+    scheme, host = url["scheme"].lower(), re.split(r"[/?#]", url["rest"], maxsplit=1)[0]
+    if scheme not in _GIT_SCHEMES or re.search(r"[\s\x00-\x1f]", value):
+        raise BadProjectSetting(f"{name} is not a git address Stepper can use; start it with "
+                                "https://, ssh://, file:// or git@")
+    if "@" in host and (scheme != "ssh" or ":" in host.rpartition("@")[0]):
+        # Never repeat the value: what is before the @ can be a token.
+        raise BadProjectSetting(f"{name} holds a login. Remove what is before the @: git asks for "
+                                "it, or uses the one your computer has saved")
+    return value
+
+
+def _tables(project: Path) -> dict:
+    """stepper.toml's [check] and [results], checked for keys nobody reads."""
+    path = project / MARKER
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeDecodeError) as exc:
+        raise BadProjectSetting(f"{path} cannot be read: {exc}") from exc
+    known = {section: key for section, key in SETTINGS}
+    if not re.search(rf"^\s*\[?\s*[\"']?({'|'.join(known)})\b", text, re.M):
+        return {}
+    try:
+        import tomllib
+    except ModuleNotFoundError as exc:          # Python 3.10
+        raise BadProjectSetting(
+            f"{path} has settings that need Python 3.11 or newer to read. Use the environment "
+            f"variables {' and '.join(SETTINGS.values())} instead") from exc
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise BadProjectSetting(f"{path} is not valid TOML: {exc}") from exc
+    found = {}
+    for section, key in known.items():
+        table = data.get(section, {})
+        if not isinstance(table, dict) or set(table) - {key}:
+            raise BadProjectSetting(f"{path}: [{section}] takes one setting, {key} = \"...\"")
+        if key in table:
+            if not isinstance(table[key], str) or not table[key].strip():
+                raise BadProjectSetting(f"{path}: [{section}] {key} must be a folder or a git URL")
+            found[section] = table[key].strip()
+    return found
+
+
+def _setting(section: str) -> str | Path | None:
+    """One setting: a git URL as text, a folder as an absolute Path, or None when not set."""
+    env = next(var for (table, _), var in SETTINGS.items() if table == section)
+    value, name, base = os.environ.get(env, "").strip(), env, None
+    if not value:
+        base = find_project()
+        value = _tables(base).get(section, "") if base is not None else ""
+        name = f"[{section}] in {MARKER}"
+    if not value:
+        return None
+    if is_git_url(value):
+        return _checked_url(value, name)
+    folder = Path(value).expanduser()
+    if not folder.is_absolute():
+        if base is None:
+            raise BadProjectSetting(f"{env} must be a full path or a git URL, not {value!r}: a "
+                                    "relative path would mean another folder for each command")
+        folder = base / folder
+    return folder.resolve()
+
+
+def results_location() -> str | Path | None:
+    """Where results go instead of the project folder: a git URL, a folder, or None."""
+    return _setting("results")
+
+
+def check_repo() -> str | Path | None:
+    """The repo this project checks: a git URL, a folder, or None when nobody said."""
+    return _setting("check")
+
+
+def _local_results(url: str) -> Path:
+    """The folder that holds a results repo's runs on this computer until they are published."""
+    stem = re.sub(r"\.git$", "", url.rstrip("/"))
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", re.split(r"[/:]", stem)[-1]).strip(".-") or "results"
+    key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:8]
+    return Path.home() / ".stepper" / "results" / f"{name}-{key}"
+
+
+def require_settings(stepper_root: Path | None = None) -> None:
+    """
+    Refuse, before a run starts, a results or checked folder that is not there: a
+    mistyped path would otherwise become a new folder nobody looks in.
+    """
+    if not uses_package_root(stepper_root):
+        return
+    for section, value in (("results", results_location()), ("check", check_repo())):
+        if isinstance(value, Path) and not value.is_dir():
+            raise BadProjectSetting(f"the {'results' if section == 'results' else 'checked'} "
+                                    f"folder {value} does not exist. Make it, or correct "
+                                    f"[{section}] in {MARKER}")
+
+
 # ── where data goes ───────────────────────────────────────────────────────────
 
 def reports_dir(stepper_root: Path | None = None) -> Path:
-    """reports/ — every run's folder."""
+    """reports/ — every run's folder: in the results location when one is set, else the project."""
     if uses_package_root(stepper_root):
+        location = results_location()
+        if location is not None:
+            return (location if isinstance(location, Path) else _local_results(location)) / "reports"
         project = require_project()
         if project is not None:
             return project / "reports"
@@ -152,6 +290,15 @@ _TOML = """# A Stepper project. Your logins, flows, reports and screenshots live
 # not inside the installed package. Run stepper from this folder, or set
 # STEPPER_HOME to it.
 version = 1
+
+# Keep the results out of the repo you check. Each takes a folder (read from this
+# file's folder) or a git URL. `stepper publish <run id>` sends runs to a git URL.
+#
+# [check]
+# repo = ".."
+#
+# [results]
+# location = "../../my-results"
 """
 
 _ENV = """# Logins and addresses Stepper's sites read. Fill in what you use; this file

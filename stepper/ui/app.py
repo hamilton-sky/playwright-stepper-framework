@@ -572,11 +572,13 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         done = run["passed"] + run["failed"]
         rate = round(100 * run["passed"] / done) if done else None
         flow, steps, flow_html, snapshot = _run_flow_view(run, request.app.state.stepper_root)
+        from stepper.bootstrap.checked_repo import describe
         from stepper.ui.settings_view import options_line
         return _page(request, "run.html", "reports", run=run, first=first, fail_shot=shot,
                      rate=rate, steps=steps, flow=flow, flow_html=flow_html, snapshot=snapshot,
                      shot_count=sum(1 for x in run["screenshots"]),
-                     options_line=options_line(run.get("run_options")))
+                     options_line=options_line(run.get("run_options")),
+                     checked=describe(run.get("checked_repo")))
 
     def flow_page(request):
         from markupsafe import Markup
