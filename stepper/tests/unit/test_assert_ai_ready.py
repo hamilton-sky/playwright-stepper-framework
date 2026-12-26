@@ -80,7 +80,7 @@ def test_structured_data(item, words):
 
 
 @pytest.mark.parametrize("raw, words", [("{", "not valid JSON"), ("", "not valid JSON"), ('["a"]', "describes nothing"),
-                                        ("[" * 100_000, "not valid JSON")])
+                                        pytest.param("[" * 100_000, "not valid JSON", id="very deep")])
 def test_broken_structured_data(raw, words):
     assert words in _data_problems(raw, "")[0][1]
 

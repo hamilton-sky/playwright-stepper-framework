@@ -58,7 +58,7 @@ def test_the_status_of_robots_txt(status, blocked, problems):
     ("Disallow: /", "Disallow: /"), ("User-agent: *\nDisalow: /a", "Disalow: /a"),
     ("User-agent: *\nDisallow: cart", "Disallow: cart"), ("User-agent: *\nDisallow: /a$b", "Disallow: /a$b"),
     ("User-agent:\nDisallow: /a", "User-agent:"), ("Sitemap: /sitemap.xml", "Sitemap: /sitemap.xml"),
-    ("hello", "hello"), ("<html>", ""), ("#" * 600_000, ""),
+    ("hello", "hello"), ("<html>", ""), pytest.param("#" * 600_000, "", id="too big"),
 ])
 def test_a_mistake_is_named_with_its_line(text, line):
     assert [shown for shown, _ in parse_robots(200, text).problems] == [line]
