@@ -15,7 +15,7 @@ import pytest_asyncio
 
 from stepper.engine.actions.ai_ready import AssertAiReadyAction
 from stepper.engine.interfaces import ExecutionContext, StepConfig
-from stepper.tests.readiness_site import BODY, HEAD, serve
+from stepper.tests.readiness_site import BODY, serve
 
 
 @pytest_asyncio.fixture(scope="module")

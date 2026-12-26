@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 FAILS = {
     "page-status": "Make the address answer 200 to a visitor who is not signed in.",
     "hidden-from-search": "Remove the noindex, or the Disallow rule in robots.txt. On a test site that is hidden "
-                          "on purpose, put this rule in the step's `skip`.",
+                          "on purpose, put this rule under skip in the step.",
     "title": "Give the page a <title> that says what it is about.",
     "canonical": "Add one <link rel=\"canonical\"> in the <head> with this page's own full public address.",
     "robots-txt": "Correct the line in robots.txt. With no rules to give, answer 404 instead.",
@@ -152,11 +152,11 @@ def find_problems(seen: dict, source: Source, robots: Robots, site: str | None,
         tags += [(name, content, " before its JavaScript runs") for name, content in source.robots_tags]
         for value in source.robots_headers:
             if _header_hides(value):
-                add("hidden-from-search", "X-Robots-Tag header", "the server's answer says noindex", value[:80])
+                add("hidden-from-search", "X-Robots-Tag header", "the server tells search engines to leave this page out (noindex)", value[:80])
                 break
     for name, content, when in tags:
         if _says_noindex(content):
-            add("hidden-from-search", f'meta[name="{name}"]', f"the page says noindex{when}", content[:80])
+            add("hidden-from-search", f'meta[name="{name}"]', f"the page tells search engines to leave it out (noindex){when}", content[:80])
             break
     blocked = robots.blocking("Googlebot", page)
     if blocked and not robots.unreachable:

@@ -46,7 +46,8 @@ playwright-stepper-framework/
 │   │   ├── domain.py                 # Domain contract + registry (register_domain, get_domain)
 │   │   ├── session.py                # SessionAdapter contract, NullSession, SessionSet
 │   │   ├── actions/                  # basic / assertions / data / flow /
-│   │   │                             #   subflow / measurement / accessibility / style / ai_look,
+│   │   │                             #   subflow / measurement / accessibility / style / ai_look /
+│   │   │                             #   seo / ai_ready (sharing _crawler.py),
 │   │   │                             #   + factory; vendor/axe-core is third-party;
 │   │   │                             #   strategies.py re-exports them all
 │   │   ├── glue/                     # PageModule ABC + GlueAction base (was pages/)
@@ -79,6 +80,7 @@ playwright-stepper-framework/
 │   ├── ui/                           # `stepper ui` — the local web page (docs/ui.md); needs the `ui` extra
 │   │   ├── app.py                    # Starlette app: pages, POST /runs, SSE /live/stream, /quit
 │   │   ├── compare_view.py           # the Compare page's data: problems and pictures of two runs
+│   │   ├── readiness_view.py         # a run page's "Search and AI readiness" section
 │   │   ├── security.py               # LocalOnly middleware + CodeBook: host, cookie, origin, headers
 │   │   ├── runs.py                   # RunQueue: starts, follows and stops runs, N at a time
 │   │   ├── server.py                 # serve / --open / --stop and the ui.json state file
@@ -104,6 +106,7 @@ playwright-stepper-framework/
 │   ├── playwright-pitfalls.md        # Seven failure modes and their guards
 │   ├── statuses-and-exit-codes.md    # What a run reports, and what CI can rely on
 │   ├── compare-runs.md               # Before and after: what a change did to a page
+│   ├── search-ai-readiness.md        # Can Google and AI assistants find and read a page
 │   ├── mac-domain.md                 # The mac domain
 │   ├── ui.md                         # The local web UI: install, security, launcher
 │   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
@@ -140,6 +143,7 @@ Read the relevant rule file **before** making changes in that area:
 | Playwright failure modes the POMs guard against | [docs/playwright-pitfalls.md](docs/playwright-pitfalls.md) |
 | Step statuses, exit codes, what counts as failed | [docs/statuses-and-exit-codes.md](docs/statuses-and-exit-codes.md) |
 | Comparing two runs (`stepper compare`) | [docs/compare-runs.md](docs/compare-runs.md) |
+| Search and AI readiness (`assert_seo`, `assert_ai_ready`) | [docs/search-ai-readiness.md](docs/search-ai-readiness.md) |
 | Running flows from a job queue (`stepper mcp --job`) | [docs/job-runners.md](docs/job-runners.md) |
 | The local web UI (`stepper ui`) | [docs/ui.md](docs/ui.md) |
 | Running flows on a schedule (`stepper schedule`) | [docs/schedules.md](docs/schedules.md) |
@@ -303,6 +307,11 @@ python stepper/main.py book recipe/web_style_check
 # Score how much a page looks and reads like generic AI output, with the reasons:
 # `check_ai_look`. It only reports, unless the flow sets `max_score`:
 python stepper/main.py book recipe/web_ai_look_check
+
+# Check that search engines and AI assistants can find and read a public page: `assert_seo`
+# and `assert_ai_ready` ask the server for it again with no cookies, as a crawler does.
+# docs/search-ai-readiness.md. The recipe shows both:
+python stepper/main.py book recipe/web_search_ready_check
 
 # Drive a running Electron app instead of launching a browser. Still the web
 # domain — same actions, same POMs, same resolver cascade; only the page's

@@ -43,10 +43,14 @@ Before a release, a flow says whether search engines and AI assistants can find 
 - `stepper/tests/test_seo_in_browser.py`, `stepper/tests/test_ai_ready_in_browser.py`: new, in a real browser against a local server
 - `stepper/tests/unit/test_compare_runs.py`: the two steps in a comparison
 - `docs/search-ai-readiness.md`: new, what each rule means and what it does not prove
-- `docs/compare-runs.md`, `AGENTS.md`, `CHANGELOG.md`: name the new steps
-- `pyproject.toml` (protected): puts the two new scripts in the wheel
-- `.github/workflows/ci.yml` (protected): runs the two new browser test files
-- `.claude/rules/design-patterns.md` (protected): names the two new modules
+- `docs/compare-runs.md`: name the new steps
+- `AGENTS.md`: name the new steps (protected file)
+- `CHANGELOG.md`: an entry per part
+- `stepper/tests/readiness_site.py`: new, the local site both browser tests use
+- `stepper/engine/actions/_probes.py`, `stepper/engine/actions/probe_helpers.js`: their comments name the scripts that share them
+- `pyproject.toml`: puts the two new scripts in the wheel (protected file)
+- `.github/workflows/ci.yml`: runs the two new browser test files (protected file)
+- `.claude/rules/design-patterns.md`: names the two new modules (protected file)
 
 ## Not included
 

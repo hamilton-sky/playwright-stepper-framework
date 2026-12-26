@@ -1,7 +1,7 @@
 # Compare two runs: what did my change do to the page?
 
-`assert_layout`, `assert_accessible` and `assert_style` list every problem a page has,
-old ones included. `stepper compare` subtracts one run from another, so you see only
+`assert_layout`, `assert_accessible`, `assert_style`, `assert_seo` and `assert_ai_ready` list
+every problem a page has, old ones included. `stepper compare` subtracts one run from another, so you see only
 what your change did.
 
 ## How to use it
@@ -61,7 +61,8 @@ step right after a page's checks; the Compare page then uses that one:
 
 A page whose picture changed while the checks found nothing is shown too, so you can look at it.
 A clock or other changing data on the page is enough to cause that. Only `assert_layout` says
-where a problem is, so problems from the other two checks are listed and not boxed.
+where a problem is, so problems from the other checks are listed and not boxed.
+The advice of `assert_seo` and `assert_ai_ready` is not compared.
 
 ## What the answer means
 

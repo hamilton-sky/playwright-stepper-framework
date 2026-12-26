@@ -15,6 +15,9 @@ All notable changes to Stepper are listed here, newest first. The format follows
 - **`assert_ai_ready`: can AI assistants read this page?** It fails when `robots.txt` blocks a crawler
   that feeds the search answers of ChatGPT, Claude or Perplexity, or when most of the main text is
   missing before JavaScript runs. Headings and structured data are advice.
+- **A "Search and AI readiness" section on a run's page**, with what fails, the advice and how to fix
+  each. `stepper compare` and the Compare page show what a change broke or fixed, such as a page that
+  is now hidden from Google. See [docs/search-ai-readiness.md](docs/search-ai-readiness.md).
 
 ## [0.4.0] - 2026-12-27
 

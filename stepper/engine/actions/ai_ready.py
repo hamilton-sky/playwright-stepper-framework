@@ -33,8 +33,8 @@ logger = logging.getLogger(__name__)
 #: The rules that fail the step, and how to fix each.
 FAILS = {
     "page-status": "Make the address answer 200 to a visitor who is not signed in.",
-    "crawler-blocked": "Allow this crawler in robots.txt. If you block it on purpose, leave it out of the "
-                       "step's `crawlers`.",
+    "crawler-blocked": "Allow this crawler in robots.txt. If you block it on purpose, name only the "
+                       "crawlers you want under crawlers in the step.",
     "text-needs-javascript": "Send the main text in the page's HTML, with server rendering or a static build.",
 }
 
