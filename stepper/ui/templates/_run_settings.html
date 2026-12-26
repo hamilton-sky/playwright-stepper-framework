@@ -25,11 +25,11 @@
   <div class="rs-row">
     <label class="rs-label" for="rs-viewport">Viewport</label>
     <div class="rs-control"><select class="input" id="rs-viewport" name="viewport">{{ keep(f.viewport, mode) }}
-      {% for value, label in viewports %}<option value="{{ value }}"{% if mode != "run" and ((value == "default" and not f.viewport.value) or value == f.viewport.value) %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      {% for value, label in viewports %}<option value="{{ value }}"{% if mode != "run" and ((value == "default" and not f.viewport.value) or value == f.viewport.value) %} selected{% endif %}>{{ label }}</option>{% endfor %}{% if mode == "run" %}<option value="every-size">Phone, tablet and desktop: 3 runs</option>{% endif %}</select>
       <input class="input rs-custom" type="text" name="viewport_custom" placeholder="e.g. 1024x768" aria-describedby="rs-viewport-hint" aria-label="Custom viewport, width x height, @mobile for a phone"
              pattern="\d{3,5}x\d{3,5}(@mobile)?" value="{% if mode != 'run' and f.viewport.value and f.viewport.value not in viewports | map('first') | list %}{{ f.viewport.value }}{% endif %}">
       {{ source(f.viewport, mode) }}
-      <p class="hint" id="rs-viewport-hint">Or your own size, width x height. Add @mobile for a phone: 390x844@mobile.</p></div>
+      <p class="hint" id="rs-viewport-hint">Or your own size, width x height. Add @mobile for a phone: 390x844@mobile.{% if mode == "run" %} Three runs do everything the flow does three times, one after another.{% endif %}</p></div>
   </div>
   <div class="rs-row">
     <label class="rs-label" for="rs-heal">Healing</label>

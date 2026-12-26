@@ -265,6 +265,23 @@ def test_a_failing_size_does_not_stop_the_others_and_fails_the_command(web_flow,
     assert viewport_from_env() is None
 
 
+def test_runs_started_apart_share_the_group_they_are_given(web_flow, monkeypatch):
+    from stepper.bootstrap import pipeline
+    wf, _ = web_flow
+    marks, real = [], pipeline.prepare_run
+
+    def prepare(cfg, **kwargs):
+        marks.append(real(cfg, **kwargs))
+        return marks[-1]
+
+    monkeypatch.setattr(pipeline, "prepare_run", prepare)
+    monkeypatch.setenv("STEPPER_SIZE_GROUP", "g1")
+    for size in ("tablet", "desktop"):
+        assert cli.cmd_run(build_parser().parse_args(["run", str(wf), "--viewports", size]), pipeline) == 0
+    assert [p.test_reporter.size_run for p in marks] == [
+        {"group": "g1", "size": size, "row": 1} for size in ("tablet", "desktop")]
+
+
 def test_every_data_row_runs_at_every_size(web_flow, tmp_path):
     from stepper.bootstrap import pipeline
     wf, seen = web_flow

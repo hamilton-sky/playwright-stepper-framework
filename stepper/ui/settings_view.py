@@ -22,6 +22,10 @@ VIEWPORTS = (
     ("768x1024@mobile", "Tablet 768×1024"),
     ("390x844@mobile", "Phone 390×844"),
 )
+#: The Run settings dialog's extra viewport choice: one run per size, `SIZES`.
+#: Only for a run, never saved: run_settings.json holds one viewport.
+EVERY_SIZE = "every-size"
+SIZES = ("phone", "tablet", "desktop")
 LAYER_LABELS = {"default": "Built-in", "global": "Global", "flow": "This flow",
                 "run": "This run", "mixed": "Per flow"}
 
@@ -52,6 +56,23 @@ def describe(key: str, value) -> str:
     return str(value)
 
 
+def every_size(fields: list[tuple[str, str]]) -> bool:
+    """Whether the dialog asks for a run at each of `SIZES`. A custom size wins, as in `parse`."""
+    form = dict(reversed(fields))
+    return form.get("viewport") == EVERY_SIZE and not form.get("viewport_custom", "").strip()
+
+
+def check_opens_browser(names: list[str], root) -> None:
+    """Refuse the three sizes for a flow that opens no browser, before anything is queued."""
+    from stepper import agent_api
+
+    root = root or agent_api._STEPPER_ROOT
+    for name in names:
+        path, err = agent_api._find_flow(name, root)
+        if not err and "web" not in agent_api._domains(agent_api._load(path) or {}):
+            raise FormError(f"Viewport: {name} opens no browser, so it has no screen sizes")
+
+
 def parse(fields: list[tuple[str, str]], mode: str) -> dict:
     """
     A settings block from posted form fields. In "run" mode a field left on
@@ -76,7 +97,7 @@ def parse(fields: list[tuple[str, str]], mode: str) -> dict:
     flag("video", "Record video")
 
     viewport = form.get("viewport_custom") or form.get("viewport", "")
-    if viewport or not inherit:
+    if (viewport or not inherit) and not (inherit and viewport == EVERY_SIZE):
         block["viewport"] = "" if viewport == "default" else viewport
 
     heal = form.get("heal", "")

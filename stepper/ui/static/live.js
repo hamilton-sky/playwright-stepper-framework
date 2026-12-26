@@ -404,7 +404,7 @@
     showShot(data.job_id, data.run_id, data.latest_screenshot);
     cardShot(data.job_id, data.run_id, data.latest_screenshot);
     if (before !== data.state && !LIVE[data.state]) {
-      announce(data.flow + " ended: " + label(data.state)[0]);
+      announce(data.flow + (data.size ? " on " + data.size : "") + " ended: " + label(data.state)[0]);
     }
     navCount();
   }

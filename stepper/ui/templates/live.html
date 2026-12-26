@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_ui.html" import badge %}
 {% from "_empty.html" import empty %}
+{% macro name(job) %}{{ job.flow }}{% if job.size %} &middot; {{ job.size }}{% endif %}{% endmacro %}
 {% block title %}Live{% endblock %}
 {% block content %}
 {% if mode == "detail" %}<a class="back-link" href="/live"><svg class="icon" aria-hidden="true"><use href="#i-chev"/></svg>All live runs{% if others %} ({{ others }}){% endif %}</a>{% endif %}
@@ -33,21 +34,21 @@
   </div>
   {% endif %}
   <div class="run-card__body">
-    <div class="run-card__top">{{ badge(job.state, states=STATES, role="badge") }}<h3 class="run-card__title" id="t-{{ job.job_id }}"><a data-role="link" href="{{ c.href }}">{{ job.flow }}</a></h3></div>
+    <div class="run-card__top">{{ badge(job.state, states=STATES, role="badge") }}<h3 class="run-card__title" id="t-{{ job.job_id }}"><a data-role="link" href="{{ c.href }}">{{ name(job) }}</a></h3></div>
     {% if queued %}
     <div class="run-card__foot"><span class="queue-pos" data-role="queue">Queued{% if job.queue_pos %}, <b>{{ job.queue_pos }}{{ {1: "st", 2: "nd", 3: "rd"}.get(job.queue_pos if job.queue_pos < 20 else job.queue_pos % 10, "th") }} in line</b>{% endif %}</span>
-      <form class="run-card__stop" method="post" action="/jobs/{{ job.job_id | urlencode }}/stop" data-role="stop"><button class="btn btn--sm" type="submit" aria-label="Remove {{ job.flow }} from the queue">Stop</button></form></div>
+      <form class="run-card__stop" method="post" action="/jobs/{{ job.job_id | urlencode }}/stop" data-role="stop"><button class="btn btn--sm" type="submit" aria-label="Remove {{ name(job) }} from the queue">Stop</button></form></div>
     {% else %}
     <div class="run-card__progress">
       <div class="run-card__progress-row"><b data-role="progress-text">{% if job.state == "running" %}Step {{ c.done + 1 if c.done < c.total else c.total }} of {{ c.total }}{% elif c.failed_at %}Failed at step {{ c.failed_at }} of {{ c.total }}{% else %}{{ c.done }} of {{ c.total }} steps{% endif %}</b><span class="mono" data-role="clock" title="{% if job.state == 'running' %}Elapsed{% else %}Duration{% endif %}">{% if job.state != "running" %}{{ c.duration_ms | duration }}{% endif %}</span></div>
-      <div class="meter {% if job.state == 'running' %}meter--live{% elif job.state == 'passed' or job.state == 'healed' %}meter--passed{% else %}meter--failed{% endif %}" data-role="bar" role="progressbar" aria-label="{{ job.flow }} progress" aria-valuemin="0" aria-valuemax="{{ c.total }}" aria-valuenow="{{ c.done }}"><i data-role="meter" style="width:{{ (100 * c.done / c.total) | round | int if c.total else 0 }}%"></i></div>
+      <div class="meter {% if job.state == 'running' %}meter--live{% elif job.state == 'passed' or job.state == 'healed' %}meter--passed{% else %}meter--failed{% endif %}" data-role="bar" role="progressbar" aria-label="{{ name(job) }} progress" aria-valuemin="0" aria-valuemax="{{ c.total }}" aria-valuenow="{{ c.done }}"><i data-role="meter" style="width:{{ (100 * c.done / c.total) | round | int if c.total else 0 }}%"></i></div>
     </div>
     <div class="run-card__now" data-role="now"{% if not c.current %} hidden{% endif %}><span class="lbl">Now</span><span class="txt" data-role="now-text">{{ c.current.description if c.current else "" }}</span></div>
     <p class="run-card__err" data-role="error"{% if not job.error %} hidden{% endif %}>{{ job.error or "" }}</p>
     <div class="run-card__foot">
       <span class="badge badge--failed badge--outline" data-role="fail-chip"{% if not c.failed or job.state != "running" %} hidden{% endif %}><span aria-hidden="true">✕</span> <span data-role="fail-n">{{ c.failed }}</span> step{% if c.failed != 1 %}s{% endif %} failed</span>
       <span class="subtle" data-role="foot-text">{% if job.state != "running" %}Finished{% if job.run_id %} &middot; <span aria-hidden="true">Report &rarr;</span>{% endif %}{% endif %}</span>
-      {% if job.state == "running" %}<form class="run-card__stop" method="post" action="/jobs/{{ job.job_id | urlencode }}/stop" data-role="stop"><button class="btn btn--sm" type="submit" aria-label="Stop {{ job.flow }}">Stop</button></form>{% endif %}
+      {% if job.state == "running" %}<form class="run-card__stop" method="post" action="/jobs/{{ job.job_id | urlencode }}/stop" data-role="stop"><button class="btn btn--sm" type="submit" aria-label="Stop {{ name(job) }}">Stop</button></form>{% endif %}
     </div>
     {% endif %}
   </div>
@@ -58,12 +59,12 @@
 <div id="jobs" class="jobs" data-stream="{{ stream }}">
 {% for job in jobs %}
 {% set st = STATES.get(job.state, (job.state, "")) %}
-<section class="job" data-job="{{ job.job_id }}" data-state="{{ job.state }}" aria-label="Run of {{ job.flow }}">
+<section class="job" data-job="{{ job.job_id }}" data-state="{{ job.state }}" aria-label="Run of {{ name(job) }}">
   <div class="job-head">
-    <div class="run-title">{{ badge(job.state, states=STATES, role="badge") }}<h2 class="mono">{{ job.flow }}</h2></div>
+    <div class="run-title">{{ badge(job.state, states=STATES, role="badge") }}<h2 class="mono">{{ name(job) }}</h2></div>
     <div class="btn-row">
       <a class="btn btn--sm" data-role="report" href="{% if job.run_id %}/runs/{{ job.run_id | urlencode }}{% endif %}"{% if not job.run_id %} hidden{% endif %}>See the report</a>
-      {% if job.state in ("queued", "running") %}<form method="post" action="/jobs/{{ job.job_id | urlencode }}/stop" data-role="stop"><button class="btn btn--sm" type="submit" aria-label="Stop {{ job.flow }}">Stop</button></form>{% endif %}
+      {% if job.state in ("queued", "running") %}<form method="post" action="/jobs/{{ job.job_id | urlencode }}/stop" data-role="stop"><button class="btn btn--sm" type="submit" aria-label="Stop {{ name(job) }}">Stop</button></form>{% endif %}
     </div>
   </div>
   <p class="errtext" data-role="error"{% if not job.error %} hidden{% endif %}>{{ job.error or "" }}</p>

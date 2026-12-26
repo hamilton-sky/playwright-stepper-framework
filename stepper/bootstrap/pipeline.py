@@ -1167,7 +1167,7 @@ def _refuse_sizes_without_a_browser(cfg: RunConfig, steps) -> None:
 
 async def _run_matrix(cfg: RunConfig, rows: list[dict], cli_vars: dict, sizes: list) -> list[SizeRun]:
     """Every row at every size, on one shared resource. A size of None is the default window."""
-    from stepper.domains.web.viewport import viewport_scope
+    from stepper.domains.web.viewport import SIZE_GROUP_VAR, viewport_scope
 
     settings = build_settings(cfg)
     resolver = build_resolver(settings.use_visual_ai)
@@ -1188,7 +1188,7 @@ async def _run_matrix(cfg: RunConfig, rows: list[dict], cli_vars: dict, sizes: l
     runs: list[SizeRun] = []
     duration_s = 0.0
     drift_score = None
-    group = uuid.uuid4().hex
+    group = os.environ.get(SIZE_GROUP_VAR, "").strip() or uuid.uuid4().hex
 
     async with domain.shared(cfg, settings) as shared:
         for (name, size), (i, row) in product(sizes, enumerate(rows, 1)):

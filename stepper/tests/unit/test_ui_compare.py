@@ -178,6 +178,17 @@ def test_choosing_lists_the_flows_runs_and_sizes_once(client, home):
     assert "&middot; other" in client.get("/compare").text
 
 
+def test_choosing_says_the_size_and_does_not_hide_a_failed_one(client, home):
+    _run(home, BEFORE, {"cart": ([], None)}, viewport="390x844@mobile")
+    _run(home, AFTER, {"cart": ([], None)}, viewport="")
+    for second, (size, found) in enumerate((("phone", [_v()]), ("desktop", []))):
+        _run(home, f"2026-12-26_12-00-0{second}_shop_001", {"cart": (found, None)}, viewport=size,
+             size_run={"group": "g", "size": size, "row": 1})
+    text = client.get("/compare").text
+    assert "&middot; Phone 390×844<" in text and "&middot; Desktop 1280×800<" in text
+    assert "Failed &middot; 2 sizes" in text
+
+
 def test_reports_and_a_run_link_to_it(client, two_runs):
     assert 'href="/compare"' in client.get("/reports").text
     assert f'href="/compare?after={AFTER}"' in client.get(f"/runs/{AFTER}").text

@@ -169,12 +169,17 @@ Plain Run uses Global and This flow. The settings are:
 | Setting | Values | Built-in default |
 |---|---|---|
 | Browser | hidden (headless) / shown | hidden |
-| Viewport | Desktop 1280×800, presets, or any `WxH[@mobile]` | 1280×800 |
+| Viewport | Desktop 1280×800, presets, or any `WxH[@mobile]`; for one run also "Phone, tablet and desktop" | 1280×800 |
 | Healing | off, 1–3 attempts; use or ignore the heal cache | off, use cache |
 | Screenshots | every step / failures only (failed or healed steps) | every step |
 | Record video | off / on | off |
 | Slow motion | 0–5000 ms between browser actions | the site's own |
 | Variables | a JSON object of `{{name}}` values | none |
+
+"Phone, tablet and desktop" starts three runs of the flow, one after another, at the sizes of
+`run --viewports phone,tablet,desktop`. Live follows and stops each on its own, and the Compare
+page takes them as one set. The flow really runs three times, so use one that only looks at
+pages. It cannot be saved as a default, and a flow that opens no browser refuses it.
 
 "Failures only" keeps a screenshot a step takes itself (`screenshot`,
 `web_screenshot`) and the healer's annotated shots; only the automatic
@@ -185,7 +190,7 @@ They are saved in `run_settings.json` in the project folder (written only by
 Stepper, under `run_settings.lock`). A file that cannot be read stops every UI
 run with the reason and offers Reset on the Settings page; it never falls back
 silently. The UI turns the merged settings into `stepper run` flags
-(`--show`, `--viewport`, `--heal`, `--no-heal-cache`, `--video`, `--slow-mo`,
+(`--show`, `--viewport` or `--viewports`, `--heal`, `--no-heal-cache`, `--video`, `--slow-mo`,
 `--screenshots`, `--vars`), so the child never reads the file, and the run's
 `metadata.json` records what it ran with as `run_options` (shown on the Run
 page). Schedules use Global and This flow too, always with the browser hidden.

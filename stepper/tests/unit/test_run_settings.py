@@ -316,7 +316,7 @@ class FakeQueue:
     def __init__(self):
         self.submitted = []
 
-    def submit(self, names, options=None):
+    def submit(self, names, options=None, sizes=()):
         self.submitted.append((list(names), options))
         return []
 
@@ -504,3 +504,38 @@ def test_slow_mo_flag_overrides_the_site_setting():
     assert _slow_mo(SimpleNamespace(slow_mo_ms=None), site) == 300
     assert _slow_mo(SimpleNamespace(slow_mo_ms=0), site) == 0
     assert _slow_mo(SimpleNamespace(slow_mo_ms=50), site) == 50
+
+
+# ── phone, tablet and desktop in one click ───────────────────────────────────
+
+def test_the_three_sizes_are_offered_for_a_run_and_not_as_a_saved_setting(ui):
+    assert 'value="every-size"' in ui.get("/run-settings?flow=db_smoke").text
+    assert 'value="every-size"' not in ui.get("/settings").text
+
+
+def test_the_three_sizes_queue_each_size(home):
+    from stepper.ui.runs import RunQueue
+
+    real = RunQueue()
+    secret = secrets.token_urlsafe(32)
+    c = TestClient(create_app(port=PORT, token=secret, queue=real), base_url=ORIGIN, follow_redirects=False)
+    c.cookies.set("stepper_ui", secret)
+    assert post(c, "/runs", {"flow": "sd_smoke_test", "viewport": "every-size"}).status_code == 303
+    assert [(j["flow"], j["size"]) for j in real.snapshot()] == [
+        ("sd_smoke_test", s) for s in ("phone", "tablet", "desktop")]
+    text = c.get("/live").text
+    assert "sd_smoke_test &middot; phone" in text and "Remove sd_smoke_test &middot; tablet" in text
+
+
+@pytest.mark.parametrize("fields, words", [
+    ({"flow": "sd_smoke_test", "action": "save"}, "Choose one size to save"),
+    ({"flow": ["sd_smoke_test", "db_smoke"]}, "db_smoke opens no browser")])
+def test_the_three_sizes_are_refused_where_they_mean_nothing(ui, queue, home, fields, words):
+    r = post(ui, "/runs", {**fields, "viewport": "every-size"})
+    assert r.status_code == 400 and words in r.text
+    assert queue.submitted == [] and not (home / rs.FILE_NAME).exists()
+
+
+def test_a_custom_size_wins_over_the_three_sizes():
+    fields = [("viewport", "every-size"), ("viewport_custom", "1024x768")]
+    assert not sv.every_size(fields) and sv.parse(fields, "run") == {"viewport": "1024x768"}
