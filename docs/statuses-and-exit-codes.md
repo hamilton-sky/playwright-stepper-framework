@@ -67,6 +67,29 @@ steps recorded than the summary counts, or fewer than the flow it saved in
 `flow.json` has. A run that stopped at a failed step is `failed`. The rule also
 applies when an older report is read, so one that lost steps now says so.
 
+A run is also `incomplete` when no step failed and one of these is true:
+
+- **It never came to its end.** A run writes `finished.json` last, after its browser
+  or connection is closed. A run killed before that has no such file. Reports from
+  before `finished.json` existed do not need one: a summary that does says
+  `needs_finished`.
+- **Something failed outside the steps**, such as closing the browser or saving the
+  results. The command exits 1 as well.
+- **A report file is damaged**: `summary.json`, `results.json` or `flow.json` cannot
+  be read or has the wrong shape, or a step has no known status. Only that run is
+  affected; `stepper runs` still lists the others.
+
+`problem` (in `read_run`, `run_flow` and `list_runs`, and on the run's page) says
+which of these it was, with the run's secrets hidden. It is `null` when there is
+nothing to say. A `failed` run can have one too, when something else also went wrong.
+
+A run that is still going reads `incomplete` until it ends. If `finished.json` itself
+cannot be saved, for example because the disk is full, the run reads `incomplete`
+although the command may exit 0.
+
+A run started by `run_flow` or the UI stops before its first step when it cannot save
+the tag its caller finds it by. So "the run did not start" means that no step ran.
+
 ## The healer
 
 `--heal N` retries a step whose status is `failed` or `skipped`. A step that
@@ -83,3 +106,4 @@ healer; when the healed retry passes, the step is reported `healed`.
 | `test_parallel_action.py` | `parallel` with no sub-steps fails |
 | `test_failure_propagation.py` | no POM or glue action drops an interaction's result |
 | `test_cli.py` | `run --data` exits on its rows' results |
+| `test_run_finished.py` | a run that was killed or could not close is `incomplete` |

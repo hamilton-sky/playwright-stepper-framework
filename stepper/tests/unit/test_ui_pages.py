@@ -256,6 +256,19 @@ def test_incomplete_run_shows_its_steps_and_says_it_did_not_finish(home, secret)
     assert r.status_code == 200
     assert "make table" in r.text
     assert "did not finish" in r.text
+    assert "there is no summary" in r.text
+
+
+def test_incomplete_run_with_a_summary_says_what_went_wrong(home, secret):
+    _db_smoke_run(home)
+    run = home / "reports" / RUN_ID
+    summary = json.loads((run / "summary.json").read_text())
+    (run / "summary.json").write_text(json.dumps({**summary, "needs_finished": True}))
+    (run / "finished.json").write_text(json.dumps(
+        {"finished_at": "2026-12-14T15:28:04", "problem": "RuntimeError: <b>would not close"}))
+    text = _client(secret).get(f"/runs/{RUN_ID}").text
+    assert "RuntimeError: &lt;b&gt;would not close" in text
+    assert "there is no summary" not in text
 
 
 @pytest.mark.parametrize("path", [

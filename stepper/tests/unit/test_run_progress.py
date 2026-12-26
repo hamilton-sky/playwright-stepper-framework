@@ -67,6 +67,37 @@ def test_launch_json_ignores_any_other_value(reporter, monkeypatch, value):
     assert not (reporter.open() / "launch.json").exists()
 
 
+def test_a_run_that_cannot_save_its_tag_stops_before_its_first_step(tmp_path, monkeypatch):
+    """A real child: "the run did not start" may only be said when no step ran."""
+    from stepper.bootstrap import project
+    home, _ = project.init_project(tmp_path / "proj")
+    monkeypatch.setenv(project.ENV_VAR, str(home))
+    ran = tmp_path / "a_step_ran"
+    patches = tmp_path / "patches"
+    patches.mkdir()
+    (patches / "sitecustomize.py").write_text(f"""
+from pathlib import Path
+write = Path.write_text
+def write_text(self, *args, **kwargs):
+    if self.name == "launch.json":
+        raise OSError(28, "No space left on device")
+    return write(self, *args, **kwargs)
+Path.write_text = write_text
+
+from stepper.engine.reporter.run_report_reporter import RunReportReporter
+def record_step(self, result):
+    write(Path({str(ran)!r}), "yes")
+RunReportReporter.record_step = record_step
+""", encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(patches))
+
+    got = agent_api.run_flow("noop_smoke", timeout_s=120)
+    assert got["ran"] is False and got["exit_code"] == 1
+    assert not ran.exists()
+    assert "No space left on device" in "\n".join(got["output_tail"])
+    assert agent_api.list_runs()["runs"] == []
+
+
 # ── discard() ─────────────────────────────────────────────────────────────────
 
 def test_discard_removes_a_folder_holding_only_launch_json(reporter, monkeypatch):

@@ -20,7 +20,7 @@
 </header>
 
 {% if run.status == "incomplete" %}
-<section class="callout callout--warn" aria-label="Unfinished"><p>This run did not finish: there is no summary, so the steps below are the ones it had recorded when it stopped.</p></section>
+<section class="callout callout--warn" aria-label="Unfinished"><p>This run did not finish, or its report is damaged: {{ run.problem }}. The steps below are the ones it recorded.</p></section>
 {% endif %}
 
 <div class="tiles">

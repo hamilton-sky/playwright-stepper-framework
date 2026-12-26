@@ -630,77 +630,191 @@ def _run_dirs(root: Path) -> list[Path]:
 def _load(path: Path):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError):     # ValueError: bad JSON or bad UTF-8
         return None
 
 
-def _status(summary: dict | None, steps: list, planned: int = 0) -> str:
+def _report_file(path: Path) -> tuple[dict | None, bool]:
+    """A report file's object, and whether the file is there but unusable."""
+    data = _load(path)
+    if isinstance(data, dict):
+        return data, False
+    return None, path.exists() or path.is_symlink()
+
+
+def _number(value) -> bool:
+    """A plain, finite number (a comparison with NaN is false)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 1e15
+
+
+def _count(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _summary(run: Path) -> tuple[dict | None, bool]:
+    """summary.json, and whether it is damaged; a damaged one is not used at all."""
+    data, damaged = _report_file(run / "summary.json")
+    if not data:
+        return None, damaged or data is not None
+    total, started, took = (data.get(k) for k in ("total_steps", "started_at", "total_duration_ms"))
+    sound = (_count(data.get("failed", 0)) and (total is None or _count(total))
+             and (started is None or isinstance(started, str)) and (took is None or _number(took)))
+    return (data, False) if sound else (None, True)
+
+
+#: What a recorded step can say. Anything else proves nothing about the step.
+_STEP_STATUSES = ("passed", "failed", "skipped", "healed", "warned")
+
+#: What readers rely on in a row's fields; None is fine for each.
+_ROW_FIELDS = {
+    **dict.fromkeys(("action", "description", "error", "skip_reason"),
+                    lambda v: isinstance(v, str)),
+    **dict.fromkeys(("confidence", "duration_ms"), _number),
+    "screenshots": lambda v: isinstance(v, list),
+    "healed_element": lambda v: isinstance(v, dict),
+}
+
+
+def _is_file_name(value) -> bool:
+    return (isinstance(value, str) and Path(value).name == value
+            and len(value.encode("utf-8", "replace")) <= 255)
+
+
+def _step_row(raw: dict, position: int) -> tuple[dict, bool]:
+    """A recorded row that every reader can use, and whether it was damaged."""
+    row = {k: v for k, v in raw.items()
+           if v is None or k not in _ROW_FIELDS or _ROW_FIELDS[k](v)}
+    damaged = len(row) != len(raw)
+    if row.get("status") not in _STEP_STATUSES:
+        row["status"], damaged = "unknown", True
+    if not _count(row.get("num")):
+        row["num"] = position
+    if row.get("screenshots"):
+        names = [n for n in row["screenshots"] if _is_file_name(n)]
+        damaged = damaged or len(names) != len(row["screenshots"])
+        row["screenshots"] = names
+    return row, damaged
+
+
+def _run_steps(run: Path) -> tuple[list, bool]:
     """
-    One word for a run. `steps` are the rows it left, `planned` how many its flow has.
-
-    A failed row settles it: a run stops there, so fewer rows than planned are
-    expected. Without one, a missing row is a step nobody can vouch for, and the
-    run is `incomplete` however green the rest looks.
+    The steps of a run, and whether they are damaged: results.json, else the
+    lines progress.jsonl has so far.
     """
-    if summary is None:
-        return "incomplete"
-    statuses = [s.get("status") for s in steps]
-    if summary.get("failed") or "failed" in statuses:
-        return "failed"
-    # Both counts are needed. The summary's total only covers the steps that were
-    # recorded; a flow's sub-workflow adds rows of its own, so more than planned is fine.
-    total = summary.get("total_steps")
-    if (isinstance(total, int) and len(steps) != total) or len(steps) < planned:
-        return "incomplete"
-    if "healed" in statuses:
-        return "healed"
-    if not steps:
-        return "empty"
-    return "passed"
-
-
-def _run_steps(run: Path) -> list:
-    """The steps of a run: results.json, else the lines progress.jsonl has so far."""
-    results = _load(run / "results.json")
-    if isinstance(results, dict):
-        return results.get("steps", [])
+    results, damaged = _report_file(run / "results.json")
+    rows = (results or {}).get("steps")
+    if not isinstance(rows, list):
+        damaged = damaged or results is not None
+        rows = _progress_rows(run)
     steps = []
+    for raw in rows:
+        if not isinstance(raw, dict):
+            damaged = True
+            continue
+        row, bad = _step_row(raw, len(steps) + 1)
+        damaged = damaged or bad
+        steps.append(row)
+    return steps, damaged
+
+
+def _progress_rows(run: Path) -> list:
+    rows = []
     try:
         text = (run / "progress.jsonl").read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return steps
+        return rows
     for line in text.splitlines():
         try:
             row = json.loads(line)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(row, dict):
-            steps.append(row)
-    return steps
+            rows.append(row)
+    return rows
 
 
-def _planned_steps(run: Path) -> int:
-    """How many steps the run set out to run; 0 for a run from before runs saved flow.json."""
-    flow = _load(run / "flow.json")
-    steps = flow.get("steps") if isinstance(flow, dict) else None
-    return len(steps) if isinstance(steps, list) else 0
+def _planned_steps(run: Path) -> tuple[int, bool]:
+    """
+    How many steps the run set out to run, and whether flow.json is damaged.
+    0 for a run from before runs saved flow.json.
+    """
+    flow, damaged = _report_file(run / "flow.json")
+    if flow is None:
+        return 0, damaged
+    steps = flow.get("steps")
+    return (len(steps), False) if isinstance(steps, list) else (0, True)
 
 
-def _run_row(run: Path) -> dict:
+def _finished(run: Path) -> tuple[bool, str | None]:
+    """Whether finished.json proves the run came to its end, and the problem it names."""
+    data, _ = _report_file(run / "finished.json")
+    if data is None or not isinstance(data.get("finished_at"), str) or "problem" not in data:
+        return False, None
+    problem = data["problem"]
+    if problem is None or (isinstance(problem, str) and problem):
+        return True, problem
+    return False, None
+
+
+def _evidence(run: Path) -> dict:
+    """
+    What a run's files prove: `summary`, `steps`, `status` and `problem`.
+
+    A failed step settles the status: a run stops there, so fewer rows than planned
+    are expected. Without one, anything missing or damaged is a step nobody can vouch
+    for, and the run is `incomplete` however green the rest looks. `problem` says why,
+    or what else went wrong in a failed run; it is None when there is nothing to say.
+    """
+    summary, bad_summary = _summary(run)
+    steps, bad_steps = _run_steps(run)
+    planned, bad_flow = _planned_steps(run)
+    ended, problem = _finished(run)
+    statuses = [s["status"] for s in steps]
+    total = (summary or {}).get("total_steps")
+    damaged = [name for name, bad in (("summary.json", bad_summary), ("flow.json", bad_flow),
+                                      ("the list of steps", bad_steps)) if bad]
+    doubt = None
+    if damaged:
+        doubt = f"{' and '.join(damaged)} cannot be read or is damaged"
+    elif summary is None:
+        doubt = "there is no summary: the run stopped early, or is still going"
+    elif summary.get("needs_finished") and not ended:
+        doubt = ("there is no valid finished.json: the run was cut off while it was ending, "
+                 "or is still going")
+    # Both counts are needed. The summary's total only covers the steps that were
+    # recorded; a flow's sub-workflow adds rows of its own, so more than planned is fine.
+    elif total is not None and len(steps) != total:
+        doubt = f"{len(steps)} steps are recorded, but the summary counts {total}"
+    elif len(steps) < planned:
+        doubt = f"only {len(steps)} of the flow's {planned} steps are recorded"
+
+    if summary is not None and (summary.get("failed") or "failed" in statuses):
+        status = "failed"
+        doubt = doubt if damaged else None
+    elif doubt or problem:
+        status = "incomplete"
+    elif "healed" in statuses:
+        status = "healed"
+    else:
+        status = "passed" if steps else "empty"
+    return {"summary": summary, "steps": steps, "status": status, "problem": problem or doubt}
+
+
+def _run_row(run: Path, evidence: dict | None = None) -> dict:
     m = _RUN_ID.match(run.name)
-    summary = _load(run / "summary.json")
-    steps = _run_steps(run)
+    evidence = evidence or _evidence(run)
+    summary, steps = evidence["summary"] or {}, evidence["steps"]
     shots = run / "screenshots"
-    count = lambda s: sum(1 for x in steps if x.get("status") == s)      # noqa: E731
+    count = lambda s: sum(1 for x in steps if x["status"] == s)      # noqa: E731
     return {
         "run_id": run.name,
         "flow": m["label"],
-        "started_at": (summary or {}).get("started_at")
-                      or f"{m['date']}T{m['time'].replace('-', ':')}",
-        "status": _status(summary, steps, _planned_steps(run)),
+        "started_at": summary.get("started_at") or f"{m['date']}T{m['time'].replace('-', ':')}",
+        "status": evidence["status"],
+        "problem": evidence["problem"],
         "total_steps": len(steps), "passed": count("passed"), "failed": count("failed"),
         "healed": count("healed"), "skipped": count("skipped"),
-        "duration_ms": (summary or {}).get("total_duration_ms"),
+        "duration_ms": summary.get("total_duration_ms"),
         "screenshot_count": sum(1 for _ in shots.glob("*.png")) if shots.is_dir() else 0,
         "thumbnail": _thumbnail(steps, shots),
     }
@@ -740,8 +854,8 @@ def list_runs(flow: str | None = None, status: str | None = None, limit: int = 2
               stepper_root: Path | None = None) -> dict:
     """
     Past runs, newest first: run_id, flow, start time, status (passed, failed,
-    healed, incomplete), step counts, duration, screenshot count and `thumbnail`,
-    the screenshot that pictures the run. Narrow with `flow` (a workflow name),
+    healed, incomplete), `problem` (why it is incomplete), step counts, duration,
+    screenshot count and `thumbnail`, the screenshot that pictures the run. Narrow with `flow` (a workflow name),
     `status`, or `since` (a date, YYYY-MM-DD: runs started that day or later).
     `offset` skips that many matches, for paging; `total` counts every match.
     """
@@ -843,7 +957,8 @@ def read_run(run_id: str, log_lines: int = 40, *, stepper_root: Path | None = No
     run, err = _run_dir(run_id, root)
     if err:
         return err
-    steps = _run_steps(run)
+    evidence = _evidence(run)
+    steps = evidence["steps"]
     shots_dir = run / "screenshots"
 
     screenshots, named = [], set()
@@ -862,10 +977,10 @@ def read_run(run_id: str, log_lines: int = 40, *, stepper_root: Path | None = No
     failures = [_compact_step(s) for s in steps if s.get("status") == "failed"]
     log = run / "logs" / "run.log"
     heal = _load(run / "heal_suggestions.json")
-    meta = _load(run / "metadata.json") or {}
+    meta = _report_file(run / "metadata.json")[0] or {}
     flow = _load(run / "flow.json")
     return {
-        **_run_row(run),
+        **_run_row(run, evidence),
         # The flow as this run ran it (variables filled in, includes expanded,
         # secrets masked); None for a run from before runs saved it.
         "flow_snapshot": flow if isinstance(flow, dict) and isinstance(flow.get("steps"), list)
