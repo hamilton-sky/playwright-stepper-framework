@@ -20,6 +20,11 @@ All notable changes to Stepper are listed here, newest first. The format follows
 - `read_flow` answers the file's `version` and whether it is your `own`; `save_flow` takes
   `expected_version` and refuses to replace a file that changed since it was read.
 
+- **Ask again when an answer was lost.** `run_flow` takes a `request_id` you choose. The same id runs
+  the flow once: sent again it answers with the first run's report and `repeated: true`, or refuses
+  when that run is still going or did not finish. `read_run(request_id=...)` finds the run too, and
+  says whether it is still `running`. See [docs/job-runners.md](docs/job-runners.md).
+
 ### Changed
 
 - **`stepper mcp --job`: a run that left an incomplete report is a tool error**, like one that timed

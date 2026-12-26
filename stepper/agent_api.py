@@ -946,14 +946,22 @@ def _tail(path: Path, lines: int) -> list[str]:
     return text.splitlines()[-lines:] if lines else []
 
 
-def read_run(run_id: str, log_lines: int = 40, *, stepper_root: Path | None = None) -> dict:
+def read_run(run_id: str | None = None, log_lines: int = 40, *, request_id: str | None = None,
+             stepper_root: Path | None = None) -> dict:
     """
     One run's report: summary, every step (status, error, output, screenshots,
     healed_element), the failed steps first in `failures`, the screenshots with
     their paths, the end of run.log, heal suggestions when the healer wrote any,
     and `flow_snapshot`, the flow as it ran (None for older runs).
+
+    `request_id`, instead of `run_id`, finds the run that run_flow started for that
+    request, and adds `running`: whether it is still going.
     """
     root = stepper_root or _STEPPER_ROOT
+    if request_id is not None:
+        if run_id is not None:
+            return {"error": "give run_id or request_id, not both"}
+        return _read_request(request_id, log_lines, root)
     run, err = _run_dir(run_id, root)
     if err:
         return err
@@ -1076,7 +1084,11 @@ def delete_run(run_id, *, stepper_root: Path | None = None, dry_run: bool = Fals
         return err
     if dry_run:
         return {"deleted": False, "dry_run": True, "run_id": run_id}
+    launch = _load_launch(run / "launch.json", follow_symlinks=False, limit=_LAUNCH_METADATA_LIMIT)
     try:
+        if isinstance(launch, dict) and isinstance(launch.get("tag"), str):
+            from stepper import run_requests
+            run_requests.remember_run(run.parent, launch["tag"], run_id)
         shutil.rmtree(run)
     except OSError as exc:
         return _refused("invalid", f"run '{run_id}' could not be fully deleted: {exc}")
@@ -1170,7 +1182,8 @@ def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int =
              env: dict | None = None, timeout_s: int = 600, video: bool = False,
              slow_mo_ms: int | None = None, screenshots: str = "every",
              allow_domains: list[str] | tuple[str, ...] | None = None,
-             bundle: bool = False, stepper_root: Path | None = None) -> dict:
+             bundle: bool = False, request_id: str | None = None,
+             stepper_root: Path | None = None) -> dict:
     """
     Run a saved workflow and wait for it; answers with what read_run gives for
     the new run, plus the exit code. The run is a separate process (`stepper
@@ -1191,11 +1204,31 @@ def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int =
     machine) out of reach. `bundle` zips the report folder to report.zip and
     adds `artifacts`: that zip and every screenshot, by absolute path, for a
     caller that uploads files.
+
+    `request_id`, 8 to 64 letters, digits, '-' or '_' that the caller makes up, makes
+    a retry safe: the same id runs the flow once. Sent again, it answers with the
+    first run's report and `repeated: true`, or with a refusal naming the run when
+    that one is still going, did not finish, or was asked for differently.
     """
+    root = stepper_root or _STEPPER_ROOT
+    options = {"heal": heal, "viewport": viewport, "show": show, "heal_cache": heal_cache,
+               "env": env, "timeout_s": timeout_s, "video": video, "slow_mo_ms": slow_mo_ms,
+               "screenshots": screenshots}
+    if request_id is None:
+        report = _run_flow_now(name, variables, flow, root, allow_domains, options)
+    else:
+        report = _run_flow_once(request_id, name, variables, flow, root, allow_domains, options)
+    if bundle and report.get("ran"):
+        report["artifacts"] = _bundle(Path(report["report_dir"]))
+    return report
+
+
+def _run_flow_now(name: str, variables, flow, root: Path, allow_domains, options: dict,
+                  **process) -> dict:
+    """Check the flow, run it and answer with its report. `process` goes to _run_flow_process."""
     import shutil
     import tempfile
 
-    root = stepper_root or _STEPPER_ROOT
     scratch = None
     if flow is not None:
         if not isinstance(name, str) or not _NAME.match(name):
@@ -1229,17 +1262,149 @@ def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int =
                                  f"domain{'s' if len(refused) > 1 else ''}; it allows "
                                  f"{', '.join(allow_domains) or 'none'}",
                         "domains": domains}
-        report = _run_flow_process(name, str(path) if scratch else name, root,
-                                   variables=variables, heal=heal, viewport=viewport,
-                                   show=show, heal_cache=heal_cache, env=env,
-                                   timeout_s=timeout_s, video=video, slow_mo_ms=slow_mo_ms,
-                                   screenshots=screenshots)
+        return _run_flow_process(name, str(path) if scratch else name, root,
+                                 variables=variables, **options, **process)
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
-    if bundle and report.get("ran"):
-        report["artifacts"] = _bundle(Path(report["report_dir"]))
+
+
+def _run_flow_once(request_id, name: str, variables, flow, root: Path, allow_domains,
+                   options: dict) -> dict:
+    """run_flow for a request id: run now, or answer with what the id already started."""
+    from stepper import run_requests
+    from stepper.bootstrap.project import NoProject
+
+    def refused(code: str, error: str, **more) -> dict:
+        return {"ran": False, "code": code, "error": error, "request_id": str(request_id)[:64],
+                **more}
+
+    if not run_requests.valid_id(request_id):
+        return refused("bad_request_id", run_requests.BAD_ID)
+    if isinstance(env := options["env"], dict) and "STEPPER_HOME" in env:
+        # The run would report into another project, where this id could not find it.
+        return refused("bad_request", "env may not set STEPPER_HOME together with a request_id")
+    try:
+        request = run_requests.Request(_reports(root), request_id)
+    except NoProject as exc:
+        return refused("no_project", str(exc))
+
+    if flow is not None:
+        data, bad = _parse(flow)
+        # JSON text, an object and a bare list of steps can all ask for the same flow.
+        flow = flow if bad else {"steps": data} if isinstance(data, list) else data
+    asked = {"name": name, "flow": flow, "variables": variables or {},
+             **options, "viewport": options["viewport"] or None, "env": options["env"] or {}}
+    unsaved = "the request could not be saved, so nothing was started"
+    different = ("this request id was used for another flow, or with other variables or "
+                 "settings; use a new id")
+    try:
+        try:
+            request.hold()
+        except OSError as exc:
+            return refused("request_not_saved", f"{unsaved}: {exc}")
+        except run_requests.Busy:
+            saved = request.load()
+            if saved is not None and not request.same(saved, asked):
+                return refused("request_differs", different)
+            run_id = _requested_run(saved, root) if saved else None
+            return refused("request_running",
+                           "the run this request started is still going; "
+                           "read_run(request_id=...) follows it",
+                           **({"run_id": run_id} if run_id else {}))
+        saved = request.load()
+        run_id = _requested_run(saved, root) if saved else None
+        if run_id is not None:
+            if not request.same(saved, asked):
+                return refused("request_differs", different, run_id=run_id)
+            return _repeated(saved, run_id, root, refused)
+        if saved is not None and request.may_still_start(saved):
+            return refused("request_running", "the run this request started may still be "
+                                              "starting; try again in two minutes")
+        try:
+            tag = request.save_new(name, asked)
+        except OSError as exc:
+            return refused("request_not_saved", f"{unsaved}: {exc}")
+        report = _run_flow_now(name, variables, flow, root, allow_domains, options,
+                               tag=tag, popen=request.inherit())
+        request.save_end(report)
+        return {**report, "request_id": request_id}
+    except run_requests.Damaged as exc:
+        return refused("request_damaged", "what this request id started cannot be read, so it is "
+                                          f"not run again; use a new id ({exc})")
+    finally:
+        request.release()
+
+
+def _requested_run(saved: dict, root: Path) -> str | None:
+    """The run a saved request started, by its noted id or else by its tag."""
+    run_id = saved.get("run_id")
+    if isinstance(run_id, str) and _RUN_ID.match(run_id):
+        return run_id
+    return _find_blocking_run(saved["flow"], saved["tag"], root, set())
+
+
+def _repeated(saved: dict, run_id: str, root: Path, refused) -> dict:
+    """The first run's answer for a request that came again, or why there is none."""
+    from stepper.engine.reporter import run_lock
+
+    run, err = _run_dir(run_id, root)
+    if err:
+        return refused("report_gone", "this request already ran, but its report was deleted; "
+                                      "use a new id to run it again", run_id=run_id)
+    if run_lock.is_held(run / "run.lock"):
+        return refused("request_running", "the run this request started is still going; "
+                                          "read_run(request_id=...) follows it", run_id=run_id)
+    report = read_run(run_id, stepper_root=root)
+    if report["status"] == "incomplete":
+        return refused("request_incomplete",
+                       f"this request already ran and did not finish: {report['problem']}. Steps "
+                       "may already have acted: check, then use a new id to run it again",
+                       run_id=run_id)
+    # No exit code is known when the server that started the run did not see it end.
+    timed_out = saved.get("timed_out") is True
+    report.update(ran=True, exit_code=saved.get("exit_code"), timed_out=timed_out,
+                  repeated=True, request_id=saved["request_id"])
+    if timed_out:
+        report["error"] = "stopped at its time limit; the report holds the steps that ran"
     return report
+
+
+def _read_request(request_id, log_lines: int, root: Path) -> dict:
+    """read_run for a request id."""
+    from stepper import run_requests
+    from stepper.bootstrap.project import NoProject
+    from stepper.engine.reporter import run_lock
+
+    if not run_requests.valid_id(request_id):
+        return {"error": run_requests.BAD_ID}
+    try:
+        request = run_requests.Request(_reports(root), request_id)
+        saved = request.load()
+    except NoProject as exc:
+        return {"error": str(exc)}
+    except run_requests.Damaged as exc:
+        return {"error": f"what request '{request_id}' started cannot be read ({exc})"}
+    if saved is None:
+        return {"error": f"no request '{request_id}' is saved here: nothing was started for it, "
+                         "or it is older than 30 days"}
+    starting = request.may_still_start(saved)
+    run_id = _requested_run(saved, root)
+    about = {"request_id": request_id, "flow": saved["flow"]}
+    if run_id is None:
+        return {**about, "running": starting, "error":
+                "the run has not opened its folder yet; ask again in a moment" if starting else
+                "the run stopped before it opened its folder, so no step ran; the same id "
+                "can be used again"}
+    run, err = _run_dir(run_id, root)
+    if err:
+        return {**about, "running": False, "run_id": run_id,
+                "error": f"this request started run '{run_id}', but its report was deleted"}
+    # Asked before the report is read: a run that ends in between reads as running once more,
+    # never as an unfinished run that is not running.
+    running = run_lock.is_held(run / "run.lock") or request.is_held()
+    return {**read_run(run_id, log_lines, stepper_root=root), "request_id": request_id,
+            "running": running}
 
 
 def _bundle(run: Path) -> list[dict]:
@@ -1449,8 +1614,11 @@ def _find_blocking_run(name: str, tag: str, root: Path, before: set[str]) -> str
 
 def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, viewport,
                       show, heal_cache, env, timeout_s, video=False, slow_mo_ms=None,
-                      screenshots="every") -> dict:
-    """Start `stepper run <target>` and answer with the report filed under `name`."""
+                      screenshots="every", tag=None, popen=None) -> dict:
+    """
+    Start `stepper run <target>` and answer with the report filed under `name`.
+    `tag` is the run's tag when the caller saved one; `popen` adds subprocess options.
+    """
     import subprocess  # nosec B404 - runs this package's own CLI as a child
 
     parts, err = _run_command(target, root, variables=variables, heal=heal, viewport=viewport,
@@ -1461,7 +1629,10 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
     cmd, child_env, cwd = parts
 
     timeout_s = max(5, min(int(timeout_s or 600), 3600))
-    tag = _tag_child_run(child_env)
+    if tag is None:
+        tag = _tag_child_run(child_env)
+    else:
+        child_env["STEPPER_RUN_TAG"] = tag
     # An existing ID stays excluded even if its archive becomes accessible after launch.
     before = {p.name for p in _report_entries(root)}
     try:
@@ -1469,7 +1640,7 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
                                cwd=cwd, env=child_env,
                               capture_output=True,
                               text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout_s)
+                              timeout=timeout_s, **(popen or {}))
         code, output, timed_out = proc.returncode, proc.stdout + proc.stderr, False
     except subprocess.TimeoutExpired as exc:
         code, timed_out = None, True

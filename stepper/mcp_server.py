@@ -28,6 +28,8 @@ which starts this server per job and calls one tool). Only run_flow differs:
   starts. The default leaves out mac, whose actions run scripts on the machine.
 - `--show` (the worker's config, never the job) runs the browser visibly on
   the worker's screen; jobs are headless otherwise.
+- a `request_id` that was already used answers with its finished run; one whose run
+  is still going or did not finish is a tool error, so a retry never repeats steps.
 - the answer adds `artifacts` (report.zip and each screenshot, by path) and a
   `name` on each step, for a worker that uploads files and logs step lines.
 """
@@ -63,13 +65,14 @@ def read_flow(name: str) -> dict:
 
 async def run_flow(name: str, variables: dict | None = None, flow: dict | list | str | None = None,
                    heal: int = 0, viewport: str | None = None, heal_cache: bool = True,
-                   env: dict | None = None, timeout_s: int = 600) -> dict:
+                   env: dict | None = None, timeout_s: int = 600,
+                   request_id: str | None = None) -> dict:
     # A run takes seconds to minutes; waiting for it in a worker thread keeps
     # the server answering the client meanwhile.
     import anyio
     return await anyio.to_thread.run_sync(lambda: agent_api.run_flow(
         name, variables, flow=flow, heal=heal, viewport=viewport, heal_cache=heal_cache,
-        env=env, timeout_s=timeout_s))
+        env=env, timeout_s=timeout_s, request_id=request_id))
 
 
 #: What `--job` allows when --allow-domains is not given: every domain but mac.
@@ -95,7 +98,8 @@ def job_run_flow(allow_domains, show: bool = False):
     async def run_flow(name: str, variables: dict | None = None,
                        flow: dict | list | str | None = None, heal: int = 0,
                        viewport: str | None = None, timeout_s: int = 600,
-                       env: dict | None = None) -> dict[str, Any]:
+                       env: dict | None = None,
+                       request_id: str | None = None) -> dict[str, Any]:
         # dict[str, Any], not dict: the server then sends the report as
         # structuredContent too, which a worker reads without parsing text.
         if env:
@@ -104,7 +108,8 @@ def job_run_flow(allow_domains, show: bool = False):
         import anyio
         report = await anyio.to_thread.run_sync(lambda: agent_api.run_flow(
             name, variables, flow=flow, heal=heal, viewport=viewport, timeout_s=timeout_s,
-            show=show, allow_domains=allowed, bundle=True))
+            show=show, allow_domains=allowed, bundle=True,
+            request_id=request_id))
         try:
             return job_answer(report)
         except JobRefused as exc:
@@ -116,9 +121,9 @@ def job_run_flow(allow_domains, show: bool = False):
 
 
 def job_answer(report: dict) -> dict:
-    """The report, or a JobRefused when the run did not start or did not finish."""
+    """The report, or a JobRefused when there is no finished run to report on."""
     if not report.get("ran") or report.get("timed_out"):
-        detail = {k: report[k] for k in ("errors", "output_tail", "did_you_mean", "run_id")
+        detail = {k: report[k] for k in ("errors", "output_tail", "did_you_mean", "code", "run_id")
                   if report.get(k)}
         raise JobRefused(f"{report.get('error', 'the run did not finish')}"
                          + (f" {json.dumps(detail)}" if detail else ""))
@@ -135,7 +140,8 @@ def _unproven(report: dict) -> str | None:
     """Why the report does not prove how the run ended, or None when it does."""
     status, code = report.get("status"), report.get("exit_code")
     if status == "incomplete":
-        return "the run did not finish, or part of its report is missing"
+        why = f" ({report['problem']})" if report.get("problem") else ""
+        return f"the run did not finish, or part of its report is missing{why}"
     if code and status != "failed":
         return f"the run exited with code {code}, but no step in its report failed"
     return None
@@ -145,8 +151,9 @@ def list_runs(flow: str | None = None, status: str | None = None, limit: int = 2
     return agent_api.list_runs(flow, status, limit)
 
 
-def read_run(run_id: str, log_lines: int = 40) -> dict:
-    return agent_api.read_run(run_id, log_lines)
+def read_run(run_id: str | None = None, log_lines: int = 40,
+             request_id: str | None = None) -> dict:
+    return agent_api.read_run(run_id, log_lines, request_id=request_id)
 
 
 def _image_type():
@@ -217,7 +224,9 @@ TOOLS = {
                  "under name). variables fill the flow's "
                  "{{name}} values; env sets what the domains read (STEPPER_HTTP_BASE_URL, "
                  "SAUCEDEMO_BASE_URL, TI_BASE_URL, BROWSER_EXECUTABLE_PATH, ...); heal "
-                 "(0-5) lets the healer repair a broken selector. Pitfalls: ran false "
+                 "(0-5) lets the healer repair a broken selector. request_id (8-64 letters, "
+                 "digits, - or _, made up by you) makes a retry safe: the same id runs the "
+                 "flow once, and sent again answers with that run (repeated: true). Pitfalls: ran false "
                  "means it never started and output_tail says why (usually a domain not "
                  "ready here); a run past timeout_s is stopped; a step that passed only "
                  "did its own job — read which step checks the outcome."),
@@ -229,7 +238,9 @@ TOOLS = {
                  "One run's report, the same shape run_flow answers with: failures "
                  "first, then every step with its status, error, output and screenshots, "
                  "the end of run.log, heal suggestions, and next (what to call). Use "
-                 "when: a run failed and you need to know why before fixing the flow."),
+                 "when: a run failed and you need to know why before fixing the flow, or "
+                 "run_flow's answer was lost: pass its request_id instead of a run_id, and "
+                 "running says whether it is still going."),
     "view_screenshot": (view_screenshot,
                         "The image of one screenshot a run saved; names come from "
                         "read_run's screenshots. Use when: the error alone does not say "

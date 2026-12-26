@@ -111,7 +111,8 @@ A registered block, domain or site name also works as a chapter ID. Try
 2. **`run_flow`** runs a saved flow and answers with its report. Pass
    `variables` for its `{{name}}` values and `env` for what a domain reads
    (`STEPPER_HTTP_BASE_URL`, `SAUCEDEMO_BASE_URL`, …). `ran: false` means it
-   never started; `output_tail` says why.
+   never started; `output_tail` says why. Send a `request_id` you make up, and
+   after a lost answer send it again: the flow runs once, and `read_run` finds it.
 3. **On a failure, `read_run`**: `failures` names the step, its error and its
    screenshots. `view_screenshot` shows what the page looked like.
 4. **Fix with `read_flow`**, edit, `validate_flow`, then

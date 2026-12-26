@@ -174,6 +174,43 @@ def test_job_run_flow_reports_a_refusal_as_a_tool_error_with_its_reason():
         asyncio.run(job_run_flow(["noop"])("sd_happy_path"))
 
 
+def test_a_retried_job_gets_the_first_runs_answer(tidy_reports):
+    pytest.importorskip("mcp")
+    from stepper.mcp_server import job_run_flow
+    run = job_run_flow(["noop"])
+    first = asyncio.run(run("zz_job_inline", flow=NOOP_FLOW, request_id="job-0001"))
+    again = asyncio.run(run("zz_job_inline", flow=NOOP_FLOW, request_id="job-0001"))
+    assert again["repeated"] is True and again["run_id"] == first["run_id"]
+    assert again["artifacts"][0]["name"] == "report.zip"
+    assert len(agent_api.list_runs()["runs"]) == 1
+
+
+@pytest.mark.parametrize("still_going, words", [
+    (True, "still going"), (False, "did not finish")])
+def test_a_retried_job_whose_run_has_no_answer_is_a_tool_error(tidy_reports, still_going, words):
+    pytest.importorskip("mcp")
+    from stepper.engine.reporter import run_lock
+    from stepper.mcp_server import _tool_error, job_run_flow
+    run = job_run_flow(["noop"])
+    first = asyncio.run(run("zz_job_inline", flow=NOOP_FLOW, request_id="job-0001"))
+    report = Path(first["report_dir"])
+    (report / "finished.json").unlink()
+    lock = run_lock.hold(report / "run.lock") if still_going else None
+    try:
+        with pytest.raises(_tool_error(), match=words) as refused:
+            asyncio.run(run("zz_job_inline", flow=NOOP_FLOW, request_id="job-0001"))
+    finally:
+        run_lock.release(lock)
+    assert first["run_id"] in str(refused.value)
+    assert len(agent_api.list_runs()["runs"]) == 1
+
+
+def test_read_run_takes_a_request_id_over_mcp(tidy_reports):
+    from stepper import mcp_server
+    got = agent_api.run_flow("zz_job_inline", flow=NOOP_FLOW, request_id="job-0001", timeout_s=120)
+    assert mcp_server.read_run(request_id="job-0001")["run_id"] == got["run_id"]
+
+
 def test_the_job_server_sends_the_report_as_structured_content():
     pytest.importorskip("mcp")
     from stepper.mcp_server import build_server
