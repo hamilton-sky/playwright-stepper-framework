@@ -78,6 +78,7 @@ playwright-stepper-framework/
 │   │   └── */workflows/*.json        # Declarative workflow definitions
 │   ├── ui/                           # `stepper ui` — the local web page (docs/ui.md); needs the `ui` extra
 │   │   ├── app.py                    # Starlette app: pages, POST /runs, SSE /live/stream, /quit
+│   │   ├── compare_view.py           # the Compare page's data: problems and pictures of two runs
 │   │   ├── security.py               # LocalOnly middleware + CodeBook: host, cookie, origin, headers
 │   │   ├── runs.py                   # RunQueue: starts, follows and stops runs, N at a time
 │   │   ├── server.py                 # serve / --open / --stop and the ui.json state file

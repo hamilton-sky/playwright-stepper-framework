@@ -607,6 +607,37 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
                      code=code_html(lines, label=f"{name}.json", anchor_prefix="flow-step-",
                                     tag=tag))
 
+    def compare_page(request):
+        from stepper.ui.compare_view import choices, compare_view
+
+        root = request.app.state.stepper_root
+        before, after = (request.query_params.get(k, "").strip() for k in ("before", "after"))
+        flow, runs = choices(after, root)
+        view = compare_view(before, after, root) if before and after else None
+        error = (view or {}).get("error")
+        return _page(request, "compare.html", "reports", view=None if error else view, error=error,
+                     before=before, after=after, flow=flow, runs=runs,
+                     status_code=400 if error else 200,
+                     file_href=f"/compare/file?{urlencode({'before': before, 'after': after})}")
+
+    def compare_file(request):
+        """The same result as one HTML file that needs no server."""
+        from starlette.responses import HTMLResponse
+
+        from stepper.ui.compare_view import compare_view, inline_picture
+
+        root = request.app.state.stepper_root
+        view = compare_view(*(request.query_params.get(k, "").strip() for k in ("before", "after")),
+                            root)
+        if "error" in view:
+            return error_page(request, 400, view["error"])
+        html = templates.env.get_template("compare_file.html").render(
+            view=view, picture=lambda shot: inline_picture(shot, root),
+            css=(HERE / "static" / "app.css").read_text(encoding="utf-8"),
+            js=(HERE / "static" / "compare.js").read_text(encoding="utf-8"))
+        name = re.sub(r"[^A-Za-z0-9_.-]", "_", f"compare_{view['flow']}.html")
+        return HTMLResponse(html, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
     def screenshot_file(request):
         from stepper import agent_api
 
@@ -1230,6 +1261,8 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             Route("/", to_flows, methods=["GET"]),
             Route("/flows", flows_page, methods=["GET"]),
             Route("/reports", reports_page, methods=["GET"]),
+            Route("/compare", compare_page, methods=["GET"]),
+            Route("/compare/file", compare_file, methods=["GET"]),
             Route("/schedules", schedules_page, methods=["GET"]),
             Route("/schedules", save_schedule, methods=["POST"]),
             Route("/schedules/new", new_schedule_page, methods=["GET"]),

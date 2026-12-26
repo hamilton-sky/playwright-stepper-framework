@@ -25,6 +25,8 @@ All notable changes to Stepper are listed here, newest first. The format follows
   is new, fixed and could not be compared, screen size by screen size. One run id of a
   `run --viewports` stands for all its sizes. Exits 1 on a new problem. See
   [docs/compare-runs.md](docs/compare-runs.md).
+- **A Compare page in the UI.** Two runs of one flow, with the pictures side by side at each
+  size, problems boxed where they are, and a click to swap the two. It saves as one HTML file.
 - **Ask again when an answer was lost.** `run_flow` takes a `request_id` you choose. The same id runs
   the flow once: sent again it answers with the first run's report and `repeated: true`, or refuses
   when that run is still going or did not finish. `read_run(request_id=...)` finds the run too, and

@@ -1,0 +1,68 @@
+{# The result of a comparison, for the page and for the saved file. `picture(shot)` gives an image's address. #}
+{% macro problems(title, items) %}
+{% if items %}
+<h4>{{ title }}</h4>
+<ul class="cmp-list">
+  {% for p in items %}
+  <li><strong>{{ p.detail }}</strong>
+    <span class="subtle">{{ p.rule }}{% if p.more %} &middot; and {{ p.more }} more like it{% endif %} &middot; {{ p.sizes | join("; ") }}</span>
+    <code>{{ p.selector or "the page" }}</code>{% if p.text %} <span class="subtle">&ldquo;{{ p.text }}&rdquo;</span>{% endif %}{% if (p.help_url or '').startswith('https://') %} <a href="{{ p.help_url }}" rel="noreferrer">About this rule</a>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+
+{% macro side(label, shot, marks, kind, picture, page, size) %}
+<figure class="cmp-side" data-side="{{ label }}">
+  <figcaption>{{ label }}</figcaption>
+  {% if shot %}<div class="cmp-shot"><img src="{{ picture(shot) }}" alt="{{ page }}, {{ size }}, {{ label | lower }}" loading="lazy">
+    {% for m in marks %}<i class="cmp-mark cmp-mark--{{ kind }}" title="{{ m.title }}" style="left:{{ m.left }}%;top:{{ m.top }}%;width:{{ m.width }}%;height:{{ m.height }}%"></i>{% endfor %}</div>
+  {% else %}<p class="subtle">This run kept no picture here.</p>{% endif %}
+</figure>
+{% endmacro %}
+
+{% macro result(view, picture) %}
+<section class="callout callout--{{ {"clean": "ok", "new_problems": "bad", "not_compared": "warn"}[view.result] }}" aria-label="Result">
+  <p>{% if view.result == "clean" %}Nothing new. The checks found no problem that the older run did not already have.
+  {% elif view.result == "not_compared" %}Nothing new, but not everything was compared. See the list below.
+  {% else %}{{ view.counts.new }} new problem{{ "s" if view.counts.new != 1 }}{% if view.kinds < view.counts.new %} of {{ view.kinds }} kind{{ "s" if view.kinds != 1 }}{% endif %}.{% if view.not_compared %} Some parts were not compared.{% endif %}{% endif %}</p>
+</section>
+<div class="tiles">
+  <div class="tile"><div class="tile-label">New</div><div class="tile-num{% if view.counts.new %} tile-num--failed{% endif %}">{{ view.counts.new }}</div></div>
+  <div class="tile"><div class="tile-label">Fixed</div><div class="tile-num{% if view.counts.fixed %} tile-num--passed{% endif %}">{{ view.counts.fixed }}</div></div>
+  <div class="tile"><div class="tile-label">Still there</div><div class="tile-num">{{ view.counts.still_there }}</div></div>
+  <div class="tile"><div class="tile-label">Not compared</div><div class="tile-num">{{ view.counts.not_compared }}</div></div>
+</div>
+<p class="subtle">{{ view.checks_compared }} checks at {{ view.sizes | join("; ") }}. Before: <code>{{ view.before or "no run" }}</code>. After: <code>{{ view.after or "no run" }}</code>.</p>
+
+{% if view.not_compared %}
+<section class="panel" aria-labelledby="cmp-not"><h2 id="cmp-not">Not compared</h2>
+<ul class="cmp-list">{% for n in view.not_compared %}<li><strong>{{ n.why }}</strong> <span class="subtle">{{ n.size }}{% if n.step %} &middot; step {{ n.step }}{% endif %}{% if n.page %} &middot; {{ n.page }}{% endif %}</span></li>{% endfor %}</ul></section>
+{% endif %}
+
+{% for page in view.pages %}
+<section class="panel cmp-page" aria-labelledby="cmp-{{ loop.index }}">
+  <h2 id="cmp-{{ loop.index }}">{{ page.name }}</h2>
+  {{ problems("New", page.new) }}
+  {{ problems("Fixed", page.fixed) }}
+  {% if not page.new and not page.fixed %}<p class="subtle">The picture changed, and the checks found nothing new or fixed. Look at it yourself.</p>{% endif %}
+  {% for s in page.sizes %}
+  <details class="cmp-size"{% if s.new or not page.new %} open{% endif %}>
+    <summary>{{ s.size }} <span class="subtle">{{ s.new | length }} new, {{ s.fixed | length }} fixed{% if not s.before or not s.after %}, a picture is missing{% elif not s.picture_changed %}, same picture{% endif %}</span></summary>
+    {% if s.outside %}<p class="subtle">{{ s.outside }} of these {{ "is" if s.outside == 1 else "are" }} outside the picture. Add a <code>web_screenshot</code> step after the checks to keep the whole page.</p>{% endif %}
+    <div class="cmp-pair" data-compare tabindex="0" role="group" aria-label="{{ page.name }}, {{ s.size }}, before and after">
+      {{ side("Before", s.before, s.marks_before, "fixed", picture, page.name, s.size) }}
+      {{ side("After", s.after, s.marks, "new", picture, page.name, s.size) }}
+    </div>
+  </details>
+  {% endfor %}
+</section>
+{% endfor %}
+
+{% if view.same %}<section class="panel" aria-labelledby="cmp-same"><h2 id="cmp-same">Nothing changed</h2><p>{{ view.same | join(", ") }}</p></section>{% endif %}
+{% if view.still_there %}
+<details class="panel"><summary>Still there: {{ view.counts.still_there }} problem{{ "s" if view.counts.still_there != 1 }} both versions have</summary>
+<ul class="cmp-list">{% for p in view.still_there %}<li><strong>{{ p.detail }}</strong> <span class="subtle">{{ p.page }} &middot; {{ p.rule }}{% if p.more %} &middot; and {{ p.more }} more like it{% endif %}</span> <code>{{ p.selector or "the page" }}</code></li>{% endfor %}</ul></details>
+{% endif %}
+<p class="subtle">This covers the pages the flow opened and the rules it checked. It does not prove that a page looks good or is accessible.</p>
+{% endmacro %}

@@ -214,6 +214,11 @@ filter, not the status one. `agent_api.list_runs` takes `offset` and `since`
 and answers `total` and each run's `thumbnail`; `agent_api.run_summary` is the
 banner.
 
+**Compare** (`/compare`, linked from Reports and from each run) shows what a change
+did: two runs of one flow, with new and fixed problems and the pictures side by
+side. `/compare/file` is the same as one HTML file. See
+[compare-runs.md](compare-runs.md).
+
 ## The launcher
 
 `stepper ui --install-launcher` installs an app named Stepper, with the

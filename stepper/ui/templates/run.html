@@ -14,6 +14,7 @@
     </div>
   </div>
   <div class="btn-row">
+    <a class="btn" href="/compare?after={{ run.run_id | urlencode }}">Compare</a>
     <form method="post" action="/runs"><input type="hidden" name="flow" value="{{ run.flow }}"><button class="btn btn--primary" type="submit">Run again</button></form>
     <form method="post" action="/runs/{{ run.run_id | urlencode }}/delete"><button class="btn btn--danger" type="submit" aria-label="Delete report {{ run.run_id }}">Delete</button></form>
   </div>
