@@ -22,6 +22,14 @@ On `main` at f98266f, on Linux:
 | Four archive lookup tests | A test problem on Python 3.14: the fixture fakes the refusal by patching `Path.stat`, and 3.14's `Path.is_dir` no longer calls it. With a really locked folder and a normal user, the lookup is right on 3.11 and 3.14 |
 | Subprocess and package discovery | No defect found: these tests pass once Stepper and `setuptools` are installed |
 
+## Order
+
+The work comes as three pull requests:
+
+- PR 1: the archive tests on Python 3.14
+- PR 2: startup cleanup
+- PR 3: evidence
+
 ## Done when
 
 1. A run whose summary says two steps and that has one passing row reads `incomplete`, in `read_run` and `list_runs`. Test: `pytest stepper/tests/unit/test_run_tools.py`
@@ -36,27 +44,21 @@ On `main` at f98266f, on Linux:
 
 ## Files
 
-**Pull request 1: tests on Python 3.14**
-- `stepper/tests/unit/test_run_flow_attribution.py`: the fixture refuses access in a way that works on both versions. No assertion changes
-- `.github/workflows/ci.yml`: the new 3.14 unit job. Protected, so this plan names it
-
-**Pull request 2: startup cleanup**
-- `stepper/engine/session.py`: close an adapter whose `open()` failed, keep the first error
-- `stepper/bootstrap/pipeline.py`: the single-session path in `build_pipeline` opens through the same code
-- `stepper/domains/web/session.py`: `close()` can be called twice and after a partial start
-- `stepper/tests/unit/test_session_set.py`: line 5
-- `stepper/tests/unit/test_web_session_startup.py`: new, line 6, with stand-ins instead of a browser
-- `stepper/tests/unit/test_electron_session.py`: line 6, the attached app
-
-**Pull request 3: evidence**
-- `stepper/agent_api.py`: `_status` compares the rows with the summary and with `flow.json`
-- `stepper/mcp_server.py`: `job_answer` refuses incomplete and contradicting runs
-- `stepper/tests/unit/test_run_tools.py`: lines 1 to 3
-- `stepper/tests/unit/test_job_mode.py`: line 4
-- `docs/job-runners.md`: the table of answers in job mode
-- `docs/statuses-and-exit-codes.md`: what `incomplete` means
-
-`CHANGELOG.md`: one entry in each of pull requests 2 and 3.
+- `stepper/tests/unit/test_run_flow_attribution.py`: (PR 1) the fixture refuses access in a way that works on both versions. No assertion changes
+- `.github/workflows/ci.yml`: (PR 1) the new 3.14 unit job. Protected, so this plan names it
+- `stepper/engine/session.py`: (PR 2) close an adapter whose `open()` failed, keep the first error
+- `stepper/bootstrap/pipeline.py`: (PR 2) the single-session path in `build_pipeline` opens through the same code
+- `stepper/domains/web/session.py`: (PR 2) `close()` can be called twice and after a partial start
+- `stepper/tests/unit/test_session_set.py`: (PR 2) line 5
+- `stepper/tests/unit/test_web_session_startup.py`: (PR 2) new, line 6, with stand-ins instead of a browser
+- `stepper/tests/unit/test_electron_session.py`: (PR 2) line 6, the attached app
+- `stepper/agent_api.py`: (PR 3) `_status` compares the rows with the summary and with `flow.json`
+- `stepper/mcp_server.py`: (PR 3) `job_answer` refuses incomplete and contradicting runs
+- `stepper/tests/unit/test_run_tools.py`: (PR 3) lines 1 to 3
+- `stepper/tests/unit/test_job_mode.py`: (PR 3) line 4
+- `docs/job-runners.md`: (PR 3) the table of answers in job mode
+- `docs/statuses-and-exit-codes.md`: (PR 3) what `incomplete` means
+- `CHANGELOG.md`: (PR 2 and PR 3) one entry in each
 
 ## Not included
 
