@@ -1,0 +1,17 @@
+{% from "_compare.html" import result %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ view.flow }}: before and after</title>
+<style>{{ css | safe }}</style>
+</head>
+<body>
+<main class="main"><div class="content">
+<header class="page-head"><div><h1>{{ view.flow }}: before and after</h1></div></header>
+{{ result(view, picture) }}
+</div></main>
+<script>{{ js | safe }}</script>
+</body>
+</html>

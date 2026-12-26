@@ -46,7 +46,10 @@ Three pull requests:
 - `docs/statuses-and-exit-codes.md`: (PR 1) the command's exit codes
 - `AGENTS.md`: (PR 1) the command, the module and the doc
 - `CHANGELOG.md`: (each PR) an entry
-- `stepper/ui/app.py`, `stepper/ui/templates/compare.html`, `stepper/ui/static/`: (PR 2) the page and the saved file
+- `stepper/ui/compare_view.py`: (PR 2) new, pairs the pictures and the problems of each page
+- `stepper/ui/app.py`, `stepper/ui/templates/`, `stepper/ui/static/`: (PR 2) the page, the saved file and the links to them
+- `stepper/run_compare.py`: (PR 2) also says which checks were compared and where on the page a problem is
+- `docs/compare-runs.md`, `docs/ui.md`, `AGENTS.md`: (PR 2) the page
 - `stepper/tests/unit/test_ui_compare.py`: (PR 2) new, line 7
 - `stepper/engine/actions/layout_probes.js`, `stepper/engine/actions/measurement.py`: (PR 3) the layout rules
 - `stepper/engine/actions/style.py`, `stepper/engine/actions/style_probes.js`: (PR 3) the control heights

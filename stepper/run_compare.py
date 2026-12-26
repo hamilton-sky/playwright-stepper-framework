@@ -217,6 +217,7 @@ def _problem(v: dict, size: str, step: dict) -> dict:
             "selector": v.get("selector") or first.get("selector"),
             "text": v.get("text") or first.get("text") or "",
             "detail": v.get("detail") or "",
+            **({"rect": v["rect"]} if isinstance(v.get("rect"), dict) else {}),
             **({"frame": v["frame"]} if v.get("frame") else {}),
             **({"count": v["count"]} if v.get("count") else {}),
             **({"help_url": v["help_url"]} if v.get("help_url") else {})}
@@ -280,6 +281,9 @@ def _compare_size(before: Path, after: Path, size: str, out: dict) -> int:
             skip("; ".join(reasons), shown)
             continue
         compared += 1
+        out["checks"].append({"size": size, "page": shown.get("description") or shown["action"],
+                              "check": shown["action"], "step_before": pair["before"]["num"],
+                              "step": pair["after"]["num"]})
         split = _split_style if shown["action"] == "assert_style" else _split
         new, fixed, still = split(_violations(pair["before"]), _violations(pair["after"]))
         out["new"] += [_problem(v, size, pair["after"]) for v in new]
@@ -301,7 +305,8 @@ def compare_runs(before: str, after: str, *, stepper_root: Path | None = None) -
     Each side is a run id, or several separated by commas. One id of a
     `run --viewports` stands for all its sizes. Answers `result` (clean,
     new_problems, not_compared), the lists `new`, `fixed`, `still_there` and
-    `not_compared`, and the `sizes` that were paired; or `error`.
+    `not_compared`, the `checks` that were compared and the `sizes` that were
+    paired; or `error`.
     """
     root = stepper_root or agent_api._STEPPER_ROOT
     sides = {}
@@ -323,7 +328,7 @@ def compare_runs(before: str, after: str, *, stepper_root: Path | None = None) -
         if problem:
             return {"error": f"{name}: {problem}"}
 
-    out: dict = {"new": [], "fixed": [], "still_there": [], "not_compared": []}
+    out: dict = {"new": [], "fixed": [], "still_there": [], "not_compared": [], "checks": []}
     sizes, compared = [], 0
     for key in dict.fromkeys([*sized["before"], *sized["after"]]):
         pair = {side: sized[side].get(key) for side in sized}
@@ -346,7 +351,7 @@ def _alike(p: dict) -> tuple:
     return p["check"], p["rule"], p["page"], p.get("frame"), re.sub(r"\d+", "#", _NTH.sub("", p["selector"] or ""))
 
 
-def _kinds(problems: list[dict]) -> list[list[dict]]:
+def kinds(problems: list[dict]) -> list[list[dict]]:
     groups: dict = {}
     for p in problems:
         groups.setdefault(_alike(p), []).append(p)
@@ -355,7 +360,7 @@ def _kinds(problems: list[dict]) -> list[list[dict]]:
 
 def _lines(problems: list[dict]) -> list[str]:
     lines = []
-    for group in _kinds(problems):
+    for group in kinds(problems):
         p, more = group[0], len(group) - 1
         text = f' "{p["text"]}"' if p["text"] else ""
         frame = f" (in frame {p['frame']})" if p.get("frame") else ""
@@ -369,10 +374,10 @@ def _lines(problems: list[dict]) -> list[str]:
 def format_comparison(found: dict) -> str:
     """The command's text: the answer first, then what to look at."""
     counts = {k: len(found[k]) for k in ("new", "fixed", "still_there", "not_compared")}
-    kinds = len(_kinds(found["new"]))
+    sorts = len(kinds(found["new"]))
     head = {"clean": "Nothing new",
             "new_problems": f"{counts['new']} new problem{'s' if counts['new'] != 1 else ''}"
-                            + (f" of {kinds} kind{'s' if kinds != 1 else ''}" if counts["new"] > kinds else ""),
+                            + (f" of {sorts} kind{'s' if sorts != 1 else ''}" if counts["new"] > sorts else ""),
             "not_compared": "Nothing new, but not everything was compared"}[found["result"]]
     lines = [f"{found['flow']}: {head}",
              f"  {counts['new']} new, {counts['fixed']} fixed, {counts['still_there']} still there, "

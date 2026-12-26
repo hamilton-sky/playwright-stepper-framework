@@ -40,6 +40,26 @@ stepper compare 2026-12-26_21-37-56_my_pages_001 2026-12-26_21-38-34_my_pages_00
 
 The flow really runs once per size and version, so use one that only looks at pages.
 
+## See it: the Compare page
+
+`stepper ui`, then **Reports**, then **Compare two runs**. It shows the same answer with each
+page's pictures side by side, at each size. New problems are boxed in red on the new picture
+and fixed ones in green on the old one. Click a pair to swap the two pictures in one place.
+
+**Save as one file** gives a single HTML file you can send or attach. It holds the pictures of
+the pages that changed only.
+
+The automatic picture shows what fits the screen. For the whole page, add a `web_screenshot`
+step right after a page's checks; the Compare page then uses that one:
+
+```json
+{"action": "web_screenshot", "domain": "web", "description": "the cart", "extra": {"name": "cart"}}
+```
+
+A page whose picture changed while the checks found nothing is shown too, so you can look at it.
+A clock or other changing data on the page is enough to cause that. Only `assert_layout` says
+where a problem is, so problems from the other two checks are listed and not boxed.
+
 ## What the answer means
 
 | Exit code | Means |

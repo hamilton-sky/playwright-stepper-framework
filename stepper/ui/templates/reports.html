@@ -6,7 +6,8 @@
 {% block title %}Reports{% endblock %}
 {% block content %}
 <header class="page-head"><div><h1>Reports</h1>
-<p class="lede">Every run under <code>reports/</code>, newest first</p></div></header>
+<p class="lede">Every run under <code>reports/</code>, newest first</p></div>
+<div class="btn-row"><a class="btn" href="/compare">Compare two runs</a></div></header>
 {% if no_project %}
 {{ empty_no_project() }}
 {% else %}

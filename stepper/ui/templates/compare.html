@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_compare.html" import result %}
+{% from "_empty.html" import empty %}
+{% block title %}Compare{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/reports">Reports</a> / <span aria-current="page">Compare</span></nav>
+<header class="page-head"><div><h1>Compare{% if view %} <span class="mono">{{ view.flow }}</span>{% endif %}</h1>
+<p class="lede">What a change did to your pages: the same flow, run on the old version and on the new one</p></div>
+{% if view %}<div class="btn-row"><a class="btn" href="{{ file_href }}">Save as one file</a></div>{% endif %}</header>
+{% macro options(chosen) %}
+<option value="">Choose a run</option>
+{% for r in runs %}<option value="{{ r.run_id }}"{% if chosen in r.ids %} selected{% endif %}>{{ r.started_at | absolute }}{% if not flow %} &middot; {{ r.flow }}{% endif %} &middot; {{ STATUSES.get(r.status, (r.status,))[0] }}{% if r.sizes > 1 %} &middot; {{ r.sizes }} sizes{% endif %}</option>
+{% endfor %}
+{% if chosen and chosen not in (runs | map(attribute="ids") | sum(start=[])) %}<option value="{{ chosen }}" selected>{{ chosen }}</option>{% endif %}
+{% endmacro %}
+{% if runs or after %}
+<form class="panel cmp-form" method="get" action="/compare">
+  <div class="field"><label for="cmp-before">Before: the old version</label><select class="input" id="cmp-before" name="before" required>{{ options(before) }}</select></div>
+  <div class="field"><label for="cmp-after">After: the new version</label><select class="input" id="cmp-after" name="after" required>{{ options(after) }}</select></div>
+  <button class="btn btn--primary" type="submit">Compare</button>
+  {% if flow %}<p class="subtle">Only runs of {{ flow }} are listed. <a href="/compare">Choose another flow</a></p>{% endif %}
+</form>
+{% endif %}
+{% if error %}<section class="callout callout--bad" role="alert"><p>These runs cannot be compared. {{ error }}</p></section>
+{% elif view %}
+{% macro address(shot) %}/runs/{{ shot.run_id | urlencode }}/screenshots/{{ shot.name | urlencode }}{% endmacro %}
+{{ result(view, address) }}
+<script src="/static/compare.js"></script>
+{% elif not runs %}
+{{ empty("No runs to compare", "Run a flow with page checks on the old version and on the new one. Then choose the two runs here.", icon="reports") }}
+{% endif %}
+{% endblock %}
