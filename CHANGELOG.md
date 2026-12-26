@@ -38,6 +38,14 @@ All notable changes to Stepper are listed here, newest first. The format follows
 - **A run that lost part of its evidence is no longer reported as passed.** When fewer steps were
   recorded than the run counted or planned, and none failed, `stepper runs`, the UI and the agent
   tools now say `incomplete`. Older reports are read the same way.
+- **A run that was killed, or failed after its last step, no longer reads as passed.** A run now
+  writes `finished.json` last, once its browser or connection is closed. Without it, or when
+  something such as closing the browser failed, the run is `incomplete`, and the new `problem` says
+  why. Older reports need no `finished.json`.
+- **One damaged report file no longer breaks the list of runs.** That run reads `incomplete` and the
+  others are listed as usual. A step with no known status is never counted as passed.
+- **"The run did not start" now means that no step ran.** A run started by `run_flow` or the UI that
+  cannot save the tag it is found by stops before its first step. It used to run unseen.
 
 ## [0.3.4] - 2026-12-24
 

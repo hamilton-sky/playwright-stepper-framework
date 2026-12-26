@@ -705,18 +705,35 @@ async def build_pipeline(prepared: PreparedRun, session, observers=None) -> Pipe
 # EXECUTION
 # ──────────────────────────────────────────────────────────────────────────────
 
+def _note_problem(prepared: PreparedRun, exc: BaseException) -> None:
+    """Tell the report what went wrong outside the steps, with this run's secrets hidden."""
+    test_reporter = getattr(prepared, "test_reporter", None)
+    if test_reporter is not None:
+        secrets = (current_values() or set()) | (getattr(prepared, "form_values", None) or set())
+        with form_scope(secrets):
+            test_reporter.note_problem(exc)
+
+
 async def close_run(prepared: PreparedRun, sessions) -> None:
-    """Close the sessions, then free the run folder's lock — even if closing raised.
+    """Close the sessions, write finished.json, then free the run folder's lock.
+
+    The last two happen even if closing raised; finished.json then says so.
 
     Every caller of `prepare_run` ends its run with this, so a folder does not
     read as running for the rest of a long-lived process.
     """
     try:
         await sessions.close_all()
+    except BaseException as exc:
+        _note_problem(prepared, exc)
+        raise
     finally:
         test_reporter = getattr(prepared, "test_reporter", None)
         if test_reporter is not None:
-            test_reporter.release()
+            try:
+                test_reporter.finish()
+            finally:
+                test_reporter.release()
 
 
 @contextmanager
@@ -749,6 +766,9 @@ async def _logged_run(prepared: PreparedRun, sessions):
         try:
             logs.enter_context(_tee_logs_to_run_file(prepared.test_reporter))
             yield
+        except BaseException as exc:
+            _note_problem(prepared, exc)
+            raise
         finally:
             await close_run(prepared, sessions)
 
@@ -798,7 +818,12 @@ async def _save_session_if_logged_in(cfg: RunConfig, settings, context, results,
 async def execute_pipeline(pipeline: Pipeline) -> list:
     """Run the planned steps and write out everything the run produced."""
     with form_scope(pipeline.prepared.form_values):
-        results, _, _ = await _execute_pipeline(pipeline)
+        try:
+            results, _, _ = await _execute_pipeline(pipeline)
+        except BaseException as exc:
+            # Noted here too: BrightSky calls this and close_run, not _logged_run.
+            _note_problem(pipeline.prepared, exc)
+            raise
     return results
 
 

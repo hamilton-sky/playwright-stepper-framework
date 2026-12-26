@@ -133,6 +133,77 @@ def test_a_summary_without_a_total_reads_as_before(tmp_path):
     assert _statuses(tmp_path) == {"passed"}
 
 
+# ── one damaged report ───────────────────────────────────────────────────────
+
+GREEN_ID = "2026-12-14_16-00-00_db_smoke_001"
+_ROW = {"num": 1, "action": "noop_echo", "description": "x", "status": "passed"}
+_SUMMARY = {"failed": 0, "total_steps": 2, "started_at": "2026-12-14T15:28:03"}
+
+DAMAGE = [
+    *((name, text) for name in ("summary.json", "results.json", "flow.json")
+      for text in ("", "{", "null", "[]", '"text"', "{}", "[" * 100_000, b"\xff\xfe{")),
+    *(("summary.json", json.dumps({**_SUMMARY, **bad})) for bad in (
+        {"failed": "0"}, {"failed": None}, {"total_steps": "2"}, {"total_steps": True},
+        {"started_at": 5}, {"total_duration_ms": "soon"}, {"total_duration_ms": float("nan")},
+        {"total_duration_ms": [1]})),
+    *(("results.json", json.dumps({"steps": steps})) for steps in (
+        None, {}, 3, [1, 2], [_ROW, None], [_ROW, {**_ROW, "screenshots": 4}],
+        [_ROW, {**_ROW, "screenshots": [{}, "../x.png", "a" * 5000]}],
+        [_ROW, {**_ROW, "error": {}}], [_ROW, {**_ROW, "confidence": "high"}],
+        [_ROW, {**_ROW, "healed_element": "x"}])),
+    ("flow.json", json.dumps({"steps": {}})),
+]
+
+
+# Short ids: pytest puts the id in an environment variable, and Windows limits its length.
+@pytest.mark.parametrize("name, content", DAMAGE,
+                         ids=[f"{name}-{n}" for n, (name, _) in enumerate(DAMAGE)])
+def test_a_damaged_file_makes_only_that_run_incomplete(tmp_path, name, content):
+    run = _evidence(tmp_path, ["passed", "passed"], planned=2)
+    _fake_run(tmp_path, GREEN_ID, failed=False)
+    (run / name).write_bytes(content if isinstance(content, bytes) else content.encode())
+
+    assert [r["status"] for r in agent_api.list_runs(stepper_root=tmp_path)["runs"]] \
+        == ["passed", "incomplete"]
+    summary = agent_api.run_summary("2026-12-01", stepper_root=tmp_path)
+    assert (summary["passed"], summary["incomplete"]) == (1, 1)
+    got = agent_api.read_run(RUN_ID, stepper_root=tmp_path)
+    assert got["status"] == "incomplete" and "damaged" in got["problem"]
+
+
+def test_a_damaged_metadata_file_does_not_break_read_run(tmp_path):
+    run = _evidence(tmp_path, ["passed"], planned=1)
+    (run / "metadata.json").write_text("[1]")
+    assert agent_api.read_run(RUN_ID, stepper_root=tmp_path)["status"] == "passed"
+
+
+@pytest.mark.parametrize("status", [None, "", "PASSED", "broken", 1, ["passed"], {}])
+def test_a_row_with_no_known_status_is_never_passed(tmp_path, status):
+    run = _evidence(tmp_path, ["passed", "passed"], planned=2)
+    rows = [_ROW, {**_ROW, "num": 2, "status": status}]
+    if status is None:
+        del rows[1]["status"]
+    (run / "results.json").write_text(json.dumps({"steps": rows}))
+    assert _statuses(tmp_path) == {"incomplete"}
+    assert agent_api.read_run(RUN_ID, stepper_root=tmp_path)["passed"] == 1
+
+
+def test_a_failed_step_still_settles_a_report_with_a_damaged_row(tmp_path):
+    run = _evidence(tmp_path, ["failed"], planned=2)
+    (run / "results.json").write_text(json.dumps({"steps": [{**_ROW, "status": "failed"}, 3]}))
+    assert _statuses(tmp_path) == {"failed"}
+
+
+def test_only_a_summary_that_asks_for_finished_json_needs_it(tmp_path):
+    run = _evidence(tmp_path, ["passed"], planned=1)
+    assert _statuses(tmp_path) == {"passed"}                  # an older report
+    summary = json.loads((run / "summary.json").read_text())
+    (run / "summary.json").write_text(json.dumps({**summary, "needs_finished": True}))
+    assert _statuses(tmp_path) == {"incomplete"}
+    (run / "finished.json").write_text(json.dumps({"finished_at": "x", "problem": None}))
+    assert _statuses(tmp_path) == {"passed"}
+
+
 def test_read_run_puts_the_failure_first_with_its_screenshot(tmp_path):
     run = _fake_run(tmp_path)
     got = agent_api.read_run(RUN_ID, log_lines=5, stepper_root=tmp_path)

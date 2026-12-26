@@ -86,6 +86,7 @@ class RunReportReporter(ReporterStrategy):
         ├── summary.json
         ├── results.json
         ├── performance.json
+        ├── finished.json     (last, once the sessions are closed)
         ├── screenshots/
         ├── logs/
         └── attachments/
@@ -114,6 +115,8 @@ class RunReportReporter(ReporterStrategy):
         self._metadata: dict[str, Any] = {}
         self._step_num = 0
         self._lock = None
+        self._problem: str | None = None
+        self._finished = False
 
     def open(self):
         """
@@ -124,6 +127,9 @@ class RunReportReporter(ReporterStrategy):
         before the first step. Both used to be decided while the directory did
         not exist yet, so every screenshot went to the site's artifacts folder
         and run.log was never written — the report held neither.
+
+        Raises when the caller's tag cannot be saved: the caller would never find
+        this run and would say it did not start, so no step may run.
         """
         if self.manager.current_test_dir is None:
             self.manager.create_test_report_dir(
@@ -138,7 +144,9 @@ class RunReportReporter(ReporterStrategy):
                     (self.manager.current_test_dir / "launch.json").write_text(
                         json.dumps({"tag": tag}), encoding="utf-8")
                 except OSError as exc:
-                    logger.warning("could not write launch.json: %s", exc)
+                    raise RuntimeError(
+                        "the run was stopped before its first step: its tag could not "
+                        f"be saved in launch.json ({exc})") from exc
         return self.manager.current_test_dir
 
     def save_flow(self, name: str, steps) -> None:
@@ -162,6 +170,30 @@ class RunReportReporter(ReporterStrategy):
                 encoding="utf-8")
         except (OSError, TypeError, ValueError) as exc:
             logger.warning("could not write flow.json: %s", exc)
+
+    def note_problem(self, exc: BaseException) -> None:
+        """Keep what went wrong outside the steps, secrets hidden. The first one wins."""
+        if self._problem is None:
+            text = " ".join(redact_text(str(exc), data=True).split())
+            self._problem = f"{type(exc).__name__}: {text}"[:500] if text else type(exc).__name__
+
+    def finish(self) -> None:
+        """
+        Write finished.json, the last file of a run, once its sessions are closed.
+
+        Its absence is what tells a reader that the run was cut off. A failure here
+        is therefore logged, not raised: without the file the run reads `incomplete`.
+        """
+        run_dir = self.manager.current_test_dir
+        if run_dir is None or self._finished:
+            return
+        self._finished = True
+        try:
+            (run_dir / "finished.json").write_text(
+                json.dumps({"finished_at": datetime.now().isoformat(),
+                            "problem": self._problem}), encoding="utf-8")
+        except OSError as exc:
+            logger.error("could not write finished.json; this run will read as incomplete: %s", exc)
 
     def release(self) -> None:
         """Free the run folder's lock. Safe to call twice."""
@@ -249,6 +281,8 @@ class RunReportReporter(ReporterStrategy):
             "skipped": skipped,
             "total_duration_ms": total_duration_ms,
             "success_rate": passed / (passed + failed) if (passed + failed) > 0 else 1.0,
+            # Tells readers that finished.json must exist; older reports have neither.
+            "needs_finished": True,
         }
         self.manager.save_summary(summary)
 
