@@ -496,8 +496,9 @@ def killed_caller(home, how, *steps):
 
 @pytest.mark.parametrize("how", CALLERS)
 def test_a_run_whose_caller_was_killed_stops_itself(home, how):
-    run = killed_caller(home, how, FIRST, step("slow_wait"), AFTER)
+    run = killed_caller(home, how, FIRST, step("slow_child"), step("slow_wait"), AFTER)
     assert gone(run, 6)
+    assert gone(int((home.notes / "child").read_text()), 2)      # though the run closed cleanly
     assert home.finished() and not home.has("after")
     assert home.report()["problem"] == "the run was stopped: the program that started it is gone"
 

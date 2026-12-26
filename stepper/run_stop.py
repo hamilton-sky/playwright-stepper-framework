@@ -13,7 +13,10 @@ run_process.py is the other side: the program that started the run and stops it.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import contextlib
+import ctypes
+import logging
 import os
 import signal
 import subprocess  # nosec B404 - taskkill, for a stuck run on Windows
@@ -21,6 +24,8 @@ import threading
 import time
 
 from stepper import run_process
+
+logger = logging.getLogger(__name__)
 
 #: What the shell reports for a process ended by each signal: 128 + its number.
 EXIT_INTERRUPTED = 130
@@ -75,6 +80,74 @@ class _Stop:
             self._loop.call_soon_threadsafe(self._cancel)
 
 
+class _BasicLimits(ctypes.Structure):
+    """JOBOBJECT_BASIC_LIMIT_INFORMATION."""
+    _fields_ = [
+        ("process_time", ctypes.c_int64), ("job_time", ctypes.c_int64),
+        ("flags", ctypes.c_uint32),
+        ("min_working_set", ctypes.c_size_t), ("max_working_set", ctypes.c_size_t),
+        ("active_processes", ctypes.c_uint32), ("affinity", ctypes.c_size_t),
+        ("priority", ctypes.c_uint32), ("scheduling", ctypes.c_uint32),
+    ]
+
+
+class _ExtendedLimits(ctypes.Structure):
+    """JOBOBJECT_EXTENDED_LIMIT_INFORMATION."""
+    _fields_ = [
+        ("basic", _BasicLimits), ("io_counters", ctypes.c_uint64 * 6),
+        ("process_memory", ctypes.c_size_t), ("job_memory", ctypes.c_size_t),
+        ("peak_process_memory", ctypes.c_size_t), ("peak_job_memory", ctypes.c_size_t),
+    ]
+
+
+class _WindowsJob:
+    """
+    What stands in for a process group on Windows: this process and all it starts from now on.
+
+    Windows can't end the leftovers of a process that has already ended, so the run
+    arranges it before that. After end_with_us() the system ends every member when this
+    process does, in whichever way. A run that nobody stops leaves its members alone.
+    """
+
+    _EXTENDED_LIMITS = 9
+    _KILL_ON_JOB_CLOSE = 0x2000
+
+    def __init__(self):
+        self._api = api = ctypes.WinDLL("kernel32", use_last_error=True)
+        api.CreateJobObjectW.restype = api.GetCurrentProcess.restype = ctypes.c_void_p
+        api.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+        api.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        api.SetInformationJobObject.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+        # Never closed here: the end of this process closes it.
+        self._job = self._check(api.CreateJobObjectW(None, None))
+        self._check(api.AssignProcessToJobObject(self._job, api.GetCurrentProcess()))
+
+    @staticmethod
+    def _check(result):
+        if not result:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return result
+
+    def end_with_us(self) -> None:
+        limits = _ExtendedLimits()
+        limits.basic.flags = self._KILL_ON_JOB_CLOSE
+        self._check(self._api.SetInformationJobObject(
+            self._job, self._EXTENDED_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits)))
+
+
+def _end_leftovers_with_us(job: _WindowsJob | None, caller_gone: bool) -> None:
+    """Have whatever the run leaves behind end when it ends."""
+    if job is not None:
+        try:
+            job.end_with_us()
+        except OSError as exc:
+            logger.warning("what this run started may outlive it: %s", exc)
+    elif os.name != "nt" and caller_gone:
+        # A caller that is there ends our group itself, after reading our exit code.
+        atexit.register(_end_by_force)
+
+
 def _watch_caller(stop: _Stop) -> None:
     """Follow the pipe of the program that started this run, when it gave one."""
     if os.environ.pop(run_process.CALLER_PIPE_VAR, None) is None:
@@ -83,12 +156,19 @@ def _watch_caller(stop: _Stop) -> None:
     pipe = os.dup(0)
     with open(os.devnull, "rb") as nothing:
         os.dup2(nothing.fileno(), 0)
+    job = None
+    if os.name == "nt":
+        try:
+            job = _WindowsJob()
+        except OSError as exc:
+            logger.warning("what this run starts may outlive it when it is stopped: %s", exc)
 
     def follow():
         try:
             word = os.read(pipe, 1)
         except OSError:
             word = b""
+        _end_leftovers_with_us(job, caller_gone=not word)
         stop.ask(TOLD if word else CALLER_GONE)
         # Nobody may be left to do this for a run that is stuck.
         time.sleep(run_process.GRACE_S)

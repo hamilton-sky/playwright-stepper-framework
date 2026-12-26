@@ -119,6 +119,7 @@ def stop(process: subprocess.Popen, grace_s: float = GRACE_S) -> bool:
         return True
     asked = _ask(process)
     if os.name == "nt":
+        # A run that closes by itself takes its leftovers along: run_stop._WindowsJob.
         in_time = asked and _ended_within(process, grace_s)
         if not in_time:
             _end_tree_on_windows(process)
