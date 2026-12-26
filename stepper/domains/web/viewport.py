@@ -27,6 +27,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 VIEWPORT_VAR = "STEPPER_VIEWPORT"
+#: Set by a caller that starts one process per size, so the runs count as one set.
+SIZE_GROUP_VAR = "STEPPER_SIZE_GROUP"
 DEFAULT_SIZE = (1280, 800)
 
 _SHAPE = re.compile(r"^\s*(\d+)\s*[xX×]\s*(\d+)\s*(?:@\s*(mobile)\s*)?$")

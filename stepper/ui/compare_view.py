@@ -25,16 +25,35 @@ def choices(after: str, root: Path | None) -> tuple[str | None, list[dict]]:
     rows, groups = [], {}
     for row in agent_api.list_runs(flow=flow, limit=_MAX_CHOICES, stepper_root=root)["runs"]:
         run, err = agent_api._run_dir(row["run_id"], root or agent_api._STEPPER_ROOT)
-        group = None if err else _size_run(_metadata(run)).get("group")
+        meta = {} if err else _metadata(run)
+        group = _size_run(meta).get("group")
         if group in groups:
-            groups[group]["sizes"] += 1
-            groups[group]["ids"].append(row["run_id"])
+            entry = groups[group]
+            entry["sizes"] += 1
+            entry["ids"].append(row["run_id"])
+            entry["status"] = max(entry["status"], row["status"], key=_worse)
             continue
-        entry = {**row, "sizes": 1, "ids": [row["run_id"]]}
+        entry = {**row, "sizes": 1, "size": _size_text(meta), "ids": [row["run_id"]]}
         if group:
             groups[group] = entry
         rows.append(entry)
     return flow, rows
+
+
+def _worse(status: str) -> int:
+    """One size that failed must not hide behind another that passed."""
+    order = ("passed", "healed", "incomplete", "failed")
+    return order.index(status) if status in order else 0
+
+
+def _size_text(meta: dict) -> str:
+    """The screen size of one run, or "" for a run that saved none."""
+    from stepper.ui.settings_view import describe
+
+    options = meta.get("run_options")
+    if not isinstance(options, dict) or "viewport" not in options:
+        return ""
+    return describe("viewport", options["viewport"])
 
 
 def _screens(run_id: str, root: Path) -> dict[int, dict]:

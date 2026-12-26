@@ -16,11 +16,12 @@ You can see which UI and accessibility problems a change adds, which it fixes an
 
 ## Order
 
-Three pull requests:
+Four pull requests:
 
 - PR 1: `stepper compare`, the command
 - PR 2: the Compare page, and the same page saved as one file
 - PR 3: the missing rules, steadier pictures and dark mode get their own plan if they grow; the rules are here
+- PR 4: the three sizes from the UI, added after a walk through it on 2026-12-27
 
 ## Done when
 
@@ -33,7 +34,8 @@ Three pull requests:
 7. (PR 2) The UI's Compare page shows the result, the grouped problems and each pair of pictures, with a click to swap them in place. It saves as one HTML file holding only the screens that changed.
 8. (PR 3) Four problems are caught that pass today, each shown on a page with the problem planted: different control heights in one row, a control height that is not on the project's list, something covering a control, and a control cut off, icon buttons included. A fifth rule, `controls-overlap`, sees controls placed with `position: absolute`. It is a rule of its own, because changing `overlap` would change the result of flows that run it today.
 9. (PR 3) A flow that names no rules gets the same result as before: the new layout rules run only when a flow names them.
-10. After each pull request `pytest stepper/tests/unit/` has no failures and no new skips.
+10. (PR 4) Run settings runs a flow on phone, tablet and desktop in one click. The three runs go one after another, each can be stopped, and the Compare page takes them as one set. It is refused for a flow with no browser and as a saved default. The list of runs to compare says each run's size, and a set with a failed size reads as failed.
+11. After each pull request `pytest stepper/tests/unit/` has no failures and no new skips.
 
 ## Files
 
@@ -56,6 +58,9 @@ Three pull requests:
 - `stepper/book/chapters/rules.md`: (PR 3) that these rules must be named
 - `stepper/tests/test_layout_in_browser.py`, `stepper/tests/test_style_in_browser.py`: (PR 3) the planted pages, in a browser
 - `stepper/tests/unit/test_assert_layout.py`, `stepper/tests/unit/test_assert_style.py`: (PR 3) lines 8 and 9
+- `stepper/ui/runs.py`, `stepper/ui/settings_view.py`, `stepper/ui/app.py`, `stepper/ui/compare_view.py`, `stepper/ui/templates/`, `stepper/ui/static/live.js`: (PR 4) line 10
+- `stepper/agent_api.py`, `stepper/bootstrap/pipeline.py`, `stepper/domains/web/viewport.py`: (PR 4) `start_run` takes one named size and the set it belongs to
+- `stepper/tests/unit/test_run_settings.py`, `test_ui_runs.py`, `test_ui_compare.py`, `test_start_run.py`, `test_viewport.py`: (PR 4) line 10
 
 ## What is stored
 

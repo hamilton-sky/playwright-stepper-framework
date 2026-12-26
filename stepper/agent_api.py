@@ -1492,6 +1492,7 @@ def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
               viewport: str | None = None, show: bool = False, heal_cache: bool = True,
               env: dict | None = None, video: bool = False, slow_mo_ms: int | None = None,
               screenshots: str = "every", allow_domains: list[str] | tuple[str, ...] | None = None,
+              size: str | None = None, size_group: str | None = None,
               stepper_root: Path | None = None) -> dict:
     """
     Start a saved workflow in its own process and return at once, without
@@ -1506,6 +1507,10 @@ def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
     `{"started": False, "error": ...}` with the same causes and words as
     run_flow's: an unknown flow (with `did_you_mean`), a denied env key, bad
     variables, a bad `heal`, a domain `allow_domains` does not list.
+
+    `size` is one named screen size (`phone`, `tablet`, `desktop`) in place of
+    `viewport`. Runs started with the same `size_group` count as one set, as
+    the sizes of one `run --viewports` do.
     """
     import os
     import subprocess  # nosec B404 - runs this package's own CLI as a child
@@ -1530,6 +1535,11 @@ def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
     if err:
         return {"started": False, **err}
     cmd, child_env, cwd = parts
+    if size:
+        from stepper.domains.web.viewport import SIZE_GROUP_VAR
+        cmd += ["--viewports", size]
+        if size_group:
+            child_env[SIZE_GROUP_VAR] = size_group
     tag = _tag_child_run(child_env)
     fd, output_path = tempfile.mkstemp(prefix="stepper-run-", suffix=".log")
     flags = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"

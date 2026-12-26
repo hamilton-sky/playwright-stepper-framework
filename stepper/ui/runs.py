@@ -33,14 +33,18 @@ class QueueFull(Exception):
 
 class _Job:
     __slots__ = ("job_id", "flow", "state", "run_id", "error", "tag", "process", "output_path",
-                 "ended_at", "started_wall", "ended_wall", "options")
+                 "ended_at", "started_wall", "ended_wall", "options", "size", "size_group")
 
-    def __init__(self, flow: str, options: dict | None = None):
+    def __init__(self, flow: str, options: dict | None = None, *, size: str | None = None,
+                 size_group: str | None = None):
         self.job_id = secrets.token_hex(8)
         self.flow = flow
+        self.size, self.size_group = size, size_group
         #: start_run keyword arguments (run_settings.run_kwargs), fixed at
         #: submit: what the user saw when they pressed Run is what runs.
         self.options: dict = dict(options or {})
+        if size:
+            self.options.update(viewport=None, size=size, size_group=size_group)
         self.state = "queued"
         self.run_id: str | None = None
         self.error: str | None = None
@@ -52,7 +56,7 @@ class _Job:
         self.ended_wall: float | None = None
 
     def row(self) -> dict:
-        return {"job_id": self.job_id, "flow": self.flow, "state": self.state,
+        return {"job_id": self.job_id, "flow": self.flow, "size": self.size, "state": self.state,
                 "run_id": self.run_id, "error": self.error,
                 "started_at": self.started_wall, "ended_at": self.ended_wall}
 
@@ -124,11 +128,14 @@ class RunQueue:
 
     # ── submit / stop ────────────────────────────────────────────────────────
 
-    def submit(self, names: list[str], options: dict | None = None) -> list[dict]:
+    def submit(self, names: list[str], options: dict | None = None,
+               sizes: tuple[str, ...] = ()) -> list[dict]:
         """
         Queue each flow. `options` maps a flow name to its start_run keyword
         arguments (show, viewport, heal, ...); a flow it does not name runs
-        with start_run's defaults.
+        with start_run's defaults. With `sizes`, each flow is queued once per
+        screen size, and those runs go one after another, as in `run --viewports`:
+        two at once could change the same cart or account.
         """
         for name in names:
             if not isinstance(name, str) or not agent_api._NAME.fullmatch(name):
@@ -136,9 +143,13 @@ class RunQueue:
         options = options or {}
         with self._lock:
             queued = sum(1 for j in self._jobs if j.state == "queued")
-            if queued + len(names) > self._max_queued:
+            if queued + len(names) * max(1, len(sizes)) > self._max_queued:
                 raise QueueFull(f"{queued} runs already wait; at most {self._max_queued} may")
-            jobs = [_Job(name, options.get(name)) for name in names]
+            jobs = []
+            for name in names:
+                group = secrets.token_hex(16) if sizes else None
+                jobs += [_Job(name, options.get(name), size=size, size_group=group)
+                         for size in sizes or (None,)]
             self._jobs.extend(jobs)
             return [j.row() for j in jobs]
 
@@ -178,12 +189,16 @@ class RunQueue:
                 if job.state == "running":
                     self._follow(job)
             running = sum(1 for j in self._jobs if j.state == "running")
+            busy = {j.size_group for j in self._jobs if j.state == "running" and j.size_group}
             for job in self._jobs:
                 if running >= self._max_parallel:
                     break
-                if job.state == "queued":
+                if job.state == "queued" and job.size_group not in busy:
                     self._launch(job)
-                    running += job.state == "running"
+                    if job.state == "running":
+                        running += 1
+                        if job.size_group:
+                            busy.add(job.size_group)
             self._prune()
 
     def _launch(self, job: _Job) -> None:

@@ -413,7 +413,7 @@ def _new_lines(old, new):
 
 
 def _head(view):
-    return {k: view.get(k) for k in ("job_id", "flow", "state", "run_id", "error", "total_steps",
+    return {k: view.get(k) for k in ("job_id", "flow", "size", "state", "run_id", "error", "total_steps",
                                      "latest_screenshot", "started_at", "ended_at", "queue_pos")}
 
 
@@ -761,6 +761,11 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
         root = request.app.state.stepper_root
         try:
             per_run = sv.parse(fields, "run")
+            sizes = sv.SIZES if sv.every_size(fields) else ()
+            if sizes and action == "save":
+                raise sv.FormError("Viewport: three sizes are for one run. Choose one size to save")
+            if sizes:
+                await asyncio.to_thread(sv.check_opens_browser, names, root)
             doc = await asyncio.to_thread(rs.load, root)
             if action == "save":
                 if len(names) != 1:
@@ -776,7 +781,7 @@ def create_app(*, port: int, token: str, queue=None, stepper_root=None, on_quit=
             return error_page(request, 409, f"Run settings cannot be used: {exc}. "
                                             "Fix or reset them on the Settings page.")
         try:
-            request.app.state.queue.submit(names, options)
+            request.app.state.queue.submit(names, options, sizes)
         except ValueError:
             return error_page(request, 400)
         except QueueFull:

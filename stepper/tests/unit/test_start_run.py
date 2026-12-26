@@ -78,3 +78,16 @@ def test_start_run_refuses_without_starting_a_process(home, kwargs, words):
     got = agent_api.start_run(**kwargs)
     assert got["started"] is False and words in got["error"]
     assert "process" not in got
+
+
+def test_a_size_is_one_viewports_run_marked_with_the_callers_group(home, monkeypatch):
+    import subprocess
+    seen = {}
+
+    def popen(cmd, **kwargs):
+        seen.update(cmd=cmd, env=kwargs["env"])
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    got = agent_api.start_run("sd_smoke_test", size="phone", size_group="g1")
+    Path(got["output_path"]).unlink()
+    assert seen["cmd"][-2:] == ["--viewports", "phone"] and seen["env"]["STEPPER_SIZE_GROUP"] == "g1"

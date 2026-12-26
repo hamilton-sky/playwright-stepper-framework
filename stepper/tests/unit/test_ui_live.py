@@ -30,7 +30,7 @@ class FakeQueue:
         self.ticks = 0
         self.shutdowns = 0
 
-    def submit(self, names, options=None):
+    def submit(self, names, options=None, sizes=()):
         self.submitted.append(list(names))
         self.options.append(options)
         return []

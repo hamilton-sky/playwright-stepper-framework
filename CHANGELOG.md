@@ -31,6 +31,9 @@ All notable changes to Stepper are listed here, newest first. The format follows
   the same result as before.
 - **A Compare page in the UI.** Two runs of one flow, with the pictures side by side at each
   size, problems boxed where they are, and a click to swap the two. It saves as one HTML file.
+- **Three screen sizes in one click.** Run settings in the UI offers "Phone, tablet and desktop",
+  which runs the flow at each size and gives the Compare page one set. The Compare page's list
+  now says each run's screen size, and shows a set as failed when any of its sizes failed.
 - **Ask again when an answer was lost.** `run_flow` takes a `request_id` you choose. The same id runs
   the flow once: sent again it answers with the first run's report and `repeated: true`, or refuses
   when that run is still going or did not finish. `read_run(request_id=...)` finds the run too, and

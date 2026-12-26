@@ -9,7 +9,7 @@
 {% if view %}<div class="btn-row"><a class="btn" href="{{ file_href }}">Save as one file</a></div>{% endif %}</header>
 {% macro options(chosen) %}
 <option value="">Choose a run</option>
-{% for r in runs %}<option value="{{ r.run_id }}"{% if chosen in r.ids %} selected{% endif %}>{{ r.started_at | absolute }}{% if not flow %} &middot; {{ r.flow }}{% endif %} &middot; {{ STATUSES.get(r.status, (r.status,))[0] }}{% if r.sizes > 1 %} &middot; {{ r.sizes }} sizes{% endif %}</option>
+{% for r in runs %}<option value="{{ r.run_id }}"{% if chosen in r.ids %} selected{% endif %}>{{ r.started_at | absolute }}{% if not flow %} &middot; {{ r.flow }}{% endif %} &middot; {{ STATUSES.get(r.status, (r.status,))[0] }}{% if r.sizes > 1 %} &middot; {{ r.sizes }} sizes{% elif r.size %} &middot; {{ r.size }}{% endif %}</option>
 {% endfor %}
 {% if chosen and chosen not in (runs | map(attribute="ids") | sum(start=[])) %}<option value="{{ chosen }}" selected>{{ chosen }}</option>{% endif %}
 {% endmacro %}

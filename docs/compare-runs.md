@@ -38,6 +38,9 @@ stepper compare 2026-12-26_21-37-56_my_pages_001 2026-12-26_21-38-34_my_pages_00
 - For a desktop-only app, `--viewports 1280x720,1440x900,1920x1080` says more than a phone.
 - `--json` gives everything, the problems that are still there included.
 
+In `stepper ui`, choose "Phone, tablet and desktop" under Viewport in **Run settings** instead, and
+give the address under Variables.
+
 The flow really runs once per size and version, so use one that only looks at pages.
 
 ## See it: the Compare page

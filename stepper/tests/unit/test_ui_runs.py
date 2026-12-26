@@ -212,7 +212,7 @@ def test_snapshot_shows_only_the_public_fields_and_keeps_the_newest_finished(tmp
         queue.tick()
     jobs = queue.snapshot()
     assert len(jobs) == 50 and jobs[-1]["flow"] == "flow_77"
-    assert set(jobs[0]) == {"job_id", "flow", "state", "run_id", "error", "started_at", "ended_at"}
+    assert set(jobs[0]) == {"job_id", "flow", "size", "state", "run_id", "error", "started_at", "ended_at"}
 
 
 def test_job_ids_are_sixteen_hex_digits_and_distinct(tmp_path):
@@ -343,3 +343,29 @@ def test_live_snapshot_numbers_the_queue_and_times_the_runs(tmp_path):
     assert [r["queue_pos"] for r in rows] == [None, 1, 2]
     assert rows[0]["started_at"] and rows[1]["started_at"] is None
     assert queue.max_parallel == 1
+
+
+def test_sizes_of_one_flow_run_one_after_another_beside_other_flows(tmp_path):
+    seen = []
+    starter = Starter(tmp_path)
+
+    def start(name, **kwargs):
+        seen.append((name, kwargs.get("size"), kwargs.get("size_group"), kwargs.get("viewport")))
+        return starter(name)
+
+    queue = RunQueue(3, start=start, find=no_run)
+    queue.submit(["flow_a"], {"flow_a": {"viewport": "800x600"}}, ("phone", "tablet"))
+    queue.submit(["flow_b"])
+    queue.tick()
+    assert [s[:2] for s in seen] == [("flow_a", "phone"), ("flow_b", None)]
+    starter.procs[0].finish()
+    queue.tick()
+    assert seen[2][:2] == ("flow_a", "tablet")
+    assert seen[0][2] and seen[0][2] == seen[2][2] and seen[0][3] is None
+
+
+def test_every_size_counts_against_the_queue_limit(tmp_path):
+    queue = RunQueue(start=Starter(tmp_path), find=no_run, max_queued=2)
+    with pytest.raises(QueueFull):
+        queue.submit(["flow_a"], sizes=("phone", "tablet", "desktop"))
+    assert queue.snapshot() == []
