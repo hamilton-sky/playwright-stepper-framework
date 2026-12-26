@@ -24,13 +24,14 @@ from stepper.engine.interfaces import ExecutionContext, StepConfig
 EX = [{"selector": "#a", "text": "Hi"}]
 
 
-def _seen(text=(("Inter", 16, 3),), spacing=(), edges=(("left", 20, 1),), width=390):
+def _seen(text=(("Inter", 16, 3),), spacing=(), edges=(("left", 20, 1),), width=390, controls=()):
     return {
         "viewport": {"width": width, "height": 844},
         "text": [{"font": f, "size": s, "count": n, "examples": EX} for f, s, n in text],
         "spacing": None if spacing is None else
                    [{"property": p, "value": v, "count": n, "examples": EX} for p, v, n in spacing],
         "edges": [{"side": s, "distance": d, "count": n, "examples": EX} for s, d, n in edges],
+        "controls": [{"height": h, "count": n, "examples": EX} for h, n in controls],
     }
 
 
@@ -94,6 +95,7 @@ def test_a_value_may_be_given_per_size():
     ({"min_text_size": 14, "text_sizes": [16]}, _seen(text=[("Inter", 13, 1)]), [("min_text_size", 13, 1)]),
     ({"spacing_step": 4}, _seen(spacing=[("margin", 8, 1), ("padding", 10, 2), ("gap", 12.1, 1)]),
      [("spacing_step", 10, 2)]),
+    ({"control_heights": [36, 44]}, _seen(controls=[(36.4, 5), (44, 1), (37, 2)]), [("control_heights", 37, 2)]),
     ({"min_side_margin": 16}, _seen(edges=[("left", 4, 1), ("left", 8, 2), ("left", 16, 9), ("right", 15.9, 1)]),
      [("min_side_margin", 4, 3)]),
 ])
@@ -173,9 +175,10 @@ def test_pages_that_share_no_spacing_step_draft_none_in_any_order():
 
 async def test_the_output_counts_what_the_page_uses(project):
     _write(project, {"fonts": ["Inter"]})
-    result = await _run(_seen(text=[("Inter", 13, 1), ("Inter", 16, 4)], spacing=[("gap", 8, 2)]))
+    result = await _run(_seen(text=[("Inter", 13, 1), ("Inter", 16, 4)], spacing=[("gap", 8, 2)],
+                              controls=[(36, 3)]))
     assert result.output["used"] == {"fonts": {"Inter": 5}, "text_sizes": {"16px": 4, "13px": 1},
-                                     "spacing": {"gap 8px": 2}}
+                                     "spacing": {"gap 8px": 2}, "control_heights": {"36px": 3}}
 
 
 def test_it_is_registered_and_shipped():

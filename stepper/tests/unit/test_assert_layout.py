@@ -19,7 +19,7 @@ import pytest
 from stepper.engine.actions import measurement
 from stepper.engine.actions.basic import WebScreenshotAction
 from stepper.engine.actions.factory import build_default_registry
-from stepper.engine.actions.measurement import (LAYOUT_RULES, AssertLayoutAction,
+from stepper.engine.actions.measurement import (EXTRA_LAYOUT_RULES, LAYOUT_RULES, AssertLayoutAction, _checks_rule,
                                                 format_violations)
 from stepper.engine.interfaces import ExecutionContext, StepConfig
 
@@ -46,14 +46,26 @@ async def _run(action, page, step):
 
 # ── The script and the rule list agree ───────────────────────────────────────
 
-def _script_rules():
+def _script_rules(name="RULES"):
     src = (Path(measurement.__file__).parent / "layout_probes.js").read_text(encoding="utf-8")
-    block = re.search(r"var RULES = \[(.*?)\];", src, re.S).group(1)
+    block = re.search(rf"var {name} = \[(.*?)\];", src, re.S).group(1)
     return tuple(re.findall(r'"([a-z-]+)"', block))
 
 
 def test_the_python_rule_list_is_the_scripts():
     assert _script_rules() == LAYOUT_RULES
+    assert _script_rules("EXTRA_RULES") == EXTRA_LAYOUT_RULES
+
+
+def test_a_flow_can_name_the_extra_rules():
+    assert _checks_rule(["row-heights", "overlap"]) is None
+    assert "row-heights" in _checks_rule(["row-height"])
+
+
+async def test_controls_nobody_could_judge_are_counted():
+    page = _page({"viewport": None, "rules": ["covered-control"], "violations": [], "offScreen": 3})
+    result = await _run(AssertLayoutAction(), page, _step("assert_layout", checks=["covered-control"]))
+    assert result.output["off_screen"] == 3
 
 
 def test_the_script_is_one_expression_that_exposes_run():

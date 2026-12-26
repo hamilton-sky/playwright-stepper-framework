@@ -34,7 +34,9 @@ A run opens its browser at 1280x800. `run <flow> --viewport 390x844@mobile` (or
 and `(max-width: 767px)` rules apply. Put `web_screenshot` (a named PNG kept
 with the run) and `assert_layout` (measures the page in the browser and lists
 every violation) after the step that brings the page to the state you care
-about. See `recipe/web_layout_check`.
+about. See `recipe/web_layout_check`. Four of its rules (`row-heights`,
+`covered-control`, `cut-off-control`, `controls-overlap`) run only when `checks`
+names them; `checks` replaces the usual list.
 
 `run <flow> --viewports phone,tablet,desktop` runs the flow once per size and
 ends with a result per size. Each run has a `screen_size` variable, so give

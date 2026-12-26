@@ -31,7 +31,7 @@ Three pull requests:
 5. (PR 1) Wrong input gets a clear error and exit 2: an unknown id, the same run twice, two different flows, runs with no page checks. Same file.
 6. (PR 1) Runs saved before this change can still be compared, one size at a time or as a comma-separated list. Same file.
 7. (PR 2) The UI's Compare page shows the result, the grouped problems and each pair of pictures, with a click to swap them in place. It saves as one HTML file holding only the screens that changed.
-8. (PR 3) Four problems are caught that pass today, each shown on a page with the problem planted: different control heights in one row, a control height that is not on the project's list, something covering a control, and a control cut off, icon buttons included. `overlap` also sees controls placed with `position: absolute`.
+8. (PR 3) Four problems are caught that pass today, each shown on a page with the problem planted: different control heights in one row, a control height that is not on the project's list, something covering a control, and a control cut off, icon buttons included. A fifth rule, `controls-overlap`, sees controls placed with `position: absolute`. It is a rule of its own, because changing `overlap` would change the result of flows that run it today.
 9. (PR 3) A flow that names no rules gets the same result as before: the new layout rules run only when a flow names them.
 10. After each pull request `pytest stepper/tests/unit/` has no failures and no new skips.
 
@@ -53,6 +53,8 @@ Three pull requests:
 - `stepper/tests/unit/test_ui_compare.py`: (PR 2) new, line 7
 - `stepper/engine/actions/layout_probes.js`, `stepper/engine/actions/measurement.py`: (PR 3) the layout rules
 - `stepper/engine/actions/style.py`, `stepper/engine/actions/style_probes.js`: (PR 3) the control heights
+- `stepper/book/chapters/rules.md`: (PR 3) that these rules must be named
+- `stepper/tests/test_layout_in_browser.py`, `stepper/tests/test_style_in_browser.py`: (PR 3) the planted pages, in a browser
 - `stepper/tests/unit/test_assert_layout.py`, `stepper/tests/unit/test_assert_style.py`: (PR 3) lines 8 and 9
 
 ## What is stored

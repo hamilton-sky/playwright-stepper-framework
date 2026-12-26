@@ -17,7 +17,8 @@ from stepper.engine.actions.style import AssertStyleAction
 from stepper.engine.interfaces import ExecutionContext, StepConfig
 
 RULES = {"fonts": ["Inter"], "text_sizes": [16, 32], "min_text_size": {"phone": 14, "desktop": 12},
-         "spacing_step": 4, "min_side_margin": {"phone": 16, "desktop": 32}}
+         "spacing_step": 4, "min_side_margin": {"phone": 16, "desktop": 32},
+         "control_heights": [36, 44]}
 
 
 def _html(body: str, css: str = "") -> str:
@@ -62,7 +63,8 @@ async def test_a_page_that_follows_the_rules_passes(check):
     ("spacing_step", 10, '<p id="bad" style="margin-top:-10px">x</p>'),
     ("spacing_step", 6, '<div id="bad" style="display:grid;gap:6px"><p>x</p><p>y</p></div>'),
     ("min_side_margin", 4, '<p id="bad" style="margin-left:-12px">x</p>'),
-    ("text_sizes", 20, '<input id="bad" style="font: 20px Inter" value="secret">'),
+    ("control_heights", 37, '<button id="bad" style="height:37px;border:1px solid;font:inherit">Save</button>'),
+    ("text_sizes", 20, '<input id="bad" style="font: 20px Inter; height: 36px; box-sizing: border-box" value="secret">'),
 ])
 async def test_each_broken_page_fails_on_its_rule(check, rule, value, body):
     result = await check(_html(body))
@@ -81,6 +83,8 @@ async def test_each_broken_page_fails_on_its_rule(check, rule, value, body):
     '<p style="position:absolute;width:1px;height:1px;overflow:hidden;font-size:9px">for a screen reader</p>',
     # A strip that scrolls sideways may run to the edge.
     '<div style="overflow-x:auto;margin:0 -16px"><p style="width:900px">' + "wide " * 60 + "</p></div>",
+    # A link in a sentence and a button with no box have no height anyone sees.
+    '<p>See <a href="/x">this</a> <button style="border:1px solid transparent;background:none;font:inherit;height:19px">x</button></p>',
     '<svg width="80" height="20"><text y="10" font-size="7">x</text></svg>',
 ])
 async def test_what_is_not_the_pages_style_is_left_alone(check, body):

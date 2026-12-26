@@ -7,7 +7,8 @@
  * -> { viewport: {width, height},
  *      text:    [{ font, size, count, examples }],         one per first font family + size
  *      spacing: [{ property, value, count, examples }],    property: margin | padding | gap
- *      edges:   [{ side, distance, count, examples }] }    text to the screen's left / right edge
+ *      edges:   [{ side, distance, count, examples }],     text to the screen's left / right edge
+ *      controls: [{ height, count, examples }] }           boxed buttons, fields and selects
  *    spacing is null in a browser that cannot tell `margin: auto` from a length.
  *    examples = up to 3 of { selector, text }.
  */
@@ -22,7 +23,7 @@
   const width = Math.min(document.documentElement.clientWidth || innerWidth, screen.width || innerWidth);
   const height = Math.min(innerHeight, screen.height || innerHeight);
 
-  const groups = { text: new Map(), spacing: new Map(), edges: new Map() };
+  const groups = { text: new Map(), spacing: new Map(), edges: new Map(), controls: new Map() };
   function add(kind, fields, el) {
     const key = JSON.stringify(fields);
     let g = groups[kind].get(key);
@@ -58,6 +59,15 @@
     return { left: left + scrollX, right: right + scrollX };
   }
 
+  const BOXED = 'button, [role="button"], select, a[href], input:not([type=hidden]):not([type=checkbox])'
+              + ':not([type=radio]):not([type=range]):not([type=image])';
+  function hasBox(el) {
+    const s = style(el);
+    const clear = /^(transparent|rgba\(.*, 0\))$/;
+    return s.display !== "inline" && ((parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none" && !clear.test(s.borderTopColor))
+      || !clear.test(s.backgroundColor) || s.backgroundImage !== "none");
+  }
+
   const typed = "computedStyleMap" in Element.prototype;
   const SPACING = {
     margin: ["margin-top", "margin-right", "margin-bottom", "margin-left"],
@@ -78,6 +88,8 @@
         add("edges", { side: "right", distance: round(width - box.right) }, el);
       }
     }
+
+    if (el.matches(BOXED) && hasBox(el)) add("controls", { height: round(el.getBoundingClientRect().height) }, el);
 
     // A checkbox's or radio's margins are the browser's own.
     if (typed && !el.matches("input[type=checkbox], input[type=radio]")) {
@@ -100,5 +112,6 @@
     text: list("text", (a, b) => b.count - a.count),
     spacing: typed ? list("spacing", (a, b) => b.count - a.count) : null,
     edges: list("edges", (a, b) => a.distance - b.distance),
+    controls: list("controls", (a, b) => b.count - a.count),
   };
 }
