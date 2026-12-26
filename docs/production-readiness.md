@@ -6,6 +6,8 @@
 
 Target one pinned wheel, one approved read-only workflow against a loopback fixture, one contained host configuration and one active attempt per protected instance. Verify the same outcome through the CLI and MCP. Keep ordinary local authoring, plain MCP and existing job mode compatible. Make protected execution an explicit startup choice.
 
+The first [protected mode](protected-mode.md) reads APIs only. It loads no browser and no project code, so it needs no container to keep its rules. The host controls below are for browser flows, which are not part of it.
+
 Stepper owns local execution, cleanup, evidence and packaging. [Jobatarium and other clients](job-runners.md) are optional. Leases, remote retries, scheduling and delivery remain outside Stepper. No release check requires a queue, sibling repository, external account or live AI provider.
 
 **Start with evidence correctness and partial startup failures.** The review demonstrated that incomplete rows can produce a pass, an incomplete report can return normally through job mode, and a fake adapter can escape cleanup after acquiring a resource. These probes establish failure paths. Live browser leakage and production misattribution remain unverified.
