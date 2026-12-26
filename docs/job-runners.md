@@ -18,6 +18,7 @@ Only `run_flow` behaves differently in job mode:
 | run passed its `timeout_s` | answer with `timed_out: true` | **tool error** |
 | run stopped half-way, or part of its report is missing | answer, `status: incomplete` | **tool error** naming the run id |
 | run exited with an error, but no step in its report failed | answer, with its `exit_code` | **tool error** naming the run id |
+| `request_id` whose run is still going or did not finish | answer with `ran: false` and the run id | **tool error** naming the run id |
 | run finished with failed steps | answer, `status: failed` | answer, `status: failed` — the job succeeded; the report says what broke |
 | `env` from the caller | sets the run's environment | **refused** — set it in the worker's config |
 | domains | any | `--allow-domains` (default `web,http,db,noop`) |
@@ -30,7 +31,7 @@ new. A run that never started is the case worth retrying.
 
 A run that timed out or stopped half-way also fails its job, so a queue that
 retries will repeat the steps that already ran. For a flow that writes something,
-turn retries off in the queue, or check the report first.
+send a request id, turn retries off in the queue, or check the report first.
 
 Why `env` is refused: whoever can submit a job would otherwise choose the base
 URL a flow logs in to, and the credentials it sends there. The machine's owner
@@ -47,6 +48,43 @@ Stepper runs the flow and returns its report. The external client controls sched
 For an optional compatibility check, run a local read-only fixture through a configured client. Compare its report with a direct Stepper run, then repeat with a deliberately failing assertion. Check that the client preserves the failed workflow verdict even though the tool returned a report. Use synthetic data and inspect exported artifacts before sharing them.
 
 A timeout or lost connection can follow a successful write. Check the run report and the destination before submitting that operation again. The proposed v1 response format in the plan is future work. Existing clients can continue using the interface documented here.
+
+## Asking again when the answer was lost
+
+Give each job a `request_id` that stays the same when the job is retried, such as the
+queue's own job id: 8 to 64 letters, digits, `-` or `_`.
+
+```json
+{"name": "place_order", "variables": {"item": "42"}, "request_id": "job-7f3a9c21"}
+```
+
+The same id runs the flow **once**. When it is sent again:
+
+| The first run | The second request gets |
+|---|---|
+| finished, passed or failed | its report, with `repeated: true` |
+| is still going, or may still be starting | a refusal, with the run id once it is known |
+| stopped half-way (`incomplete`) | a refusal with the run id: check what it did, then use a new id |
+| never opened a report folder, so no step ran | a new run |
+| had another flow, other variables or other settings | a refusal: use a new id |
+
+A refusal is `ran: false` with a `code` and an `error`, and a tool error in job mode.
+A failed run is an answer, so sending its id again does not run it again: use a new id
+for that. Settings include `timeout_s` and, in job mode, whether the server has `--show`.
+
+`read_run(request_id=...)` finds the same run without starting anything, also after the
+server restarted. It adds `running`, which is true while the run is going. A run whose
+server died usually stops soon after, at its next line of console output, and then reads
+`incomplete`.
+
+Requests are kept in `reports/.requests/` for 30 days. A file holds the id, the flow's
+name, the run's tag and id, how the run ended, the time and a salted hash of what was
+asked, never a variable's value. After 30 days the same id starts a new run. Deleting a
+run's report does not free its id, unless the folder was removed by hand after the server
+that started the run had died.
+
+On Windows, when a server dies just after it started a run, the same id is refused for
+two minutes, because the run may still be starting.
 
 ## Running a flow that is not saved
 
