@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import sys
 
+import pytest
 import pytest_asyncio
 
 from stepper.engine.actions.basic import WebScreenshotAction
@@ -152,3 +153,54 @@ def test_viewports_opens_each_size_in_its_own_context(tmp_path):
     summary = json.loads(ci.read_text(encoding="utf-8"))
     assert [(v["name"], v["failed"]) for v in summary["viewports"]] == [("phone", 1), ("desktop", 0)]
     assert "at 390x844" in next(s["error"] for s in summary["steps"] if s["status"] == "failed")
+
+
+# ── the rules a flow asks for by name ─────────────────────────────────────────
+
+BOX = "<style>button,input{height:36px;border:1px solid #333;box-sizing:border-box}</style>"
+CARD = '<div style="width:200px;height:60px;overflow:hidden"><div style="width:400px;padding-left:180px">{}</div></div>'
+
+PLANTED = [
+    ("row-heights", '<div style="display:flex"><input id="a"><button>Save</button><button id="bad" style="height:40px">Go</button></div>'),
+    ("row-heights", '<div style="display:flex;align-items:end"><label>Name<br><input id="bad" style="height:30px"></label><button>Save</button><button>Go</button></div>'),
+    ("covered-control", '<div style="position:relative"><button id="bad">Export</button><div style="position:absolute;inset:0"></div></div>'),
+    ("cut-off-control", CARD.format('<button id="bad" aria-label="Go"><svg width="40" height="16"></svg></button>')),
+    ("cut-off-control", '<button id="bad" aria-label="Go" style="width:20px;padding:0;overflow:hidden"><svg style="flex:none;margin-left:10px" width="24" height="16"></svg></button>'),
+    ("controls-overlap", '<div style="position:relative;height:40px"><button id="bad" style="position:absolute;width:90px">Left</button><button style="position:absolute;left:60px">Right</button></div>'),
+]
+FINE = [
+    ("row-heights", '<div style="display:flex"><input><button>Save</button><button style="height:20px;border-color:transparent;background:none">x</button></div>'),
+    ("row-heights", '<div><button>One</button></div><div><button style="height:50px">Two</button></div>'),
+    ("row-heights", '<div style="display:flex"><textarea style="height:90px"></textarea><button>Send</button></div>'),
+    ("covered-control", '<button><span>Save</span></button><label style="position:relative">Hi<input type="checkbox"><span style="position:absolute;inset:0"></span></label>'),
+    ("covered-control", '<button>Save</button><div style="position:fixed;inset:0 0 auto 0;height:60px">bar</div>'),
+    ("cut-off-control", CARD.replace("overflow:hidden", "overflow:auto").format("<button>Reach me</button>")),
+    ("cut-off-control", '<div style="height:0;overflow:hidden"><button>In a closed menu</button></div>'),
+    ("controls-overlap", '<div style="position:relative;width:200px"><input style="width:200px"><button aria-label="Clear" style="position:absolute;right:4px;top:4px;height:20px">x</button></div>'),
+    ("controls-overlap", '<button>One</button><button>Two</button>'),
+]
+
+
+@pytest.mark.parametrize("rule, body", PLANTED)
+async def test_each_named_rule_finds_what_is_planted_and_only_when_named(make_page, rule, body):
+    page = await make_page("1280x800")
+    await page.set_content("<!doctype html>" + BOX + body)
+    found = (await _layout(page, checks=[rule])).output["violations"]
+    assert [(v["rule"], v["selector"]) for v in found] == [(rule, "#bad")]
+    usual = (await _layout(page)).output
+    assert rule not in usual["rules"] and rule not in {v["rule"] for v in usual["violations"]}
+
+
+@pytest.mark.parametrize("rule, body", FINE)
+async def test_ordinary_layouts_pass_the_named_rules(make_page, rule, body):
+    page = await make_page("1280x800")
+    await page.set_content("<!doctype html>" + BOX + body)
+    result = await _layout(page, checks=[rule])
+    assert result.status == "passed", result.error
+
+
+async def test_a_control_below_the_screen_is_counted_not_called_fine(make_page):
+    page = await make_page("1280x800")
+    await page.set_content("<!doctype html>" + BOX + '<div style="height:2000px"></div><button>Far down</button>')
+    result = await _layout(page, checks=["covered-control"])
+    assert result.status == "passed" and result.output["off_screen"] == 1

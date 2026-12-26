@@ -1,12 +1,13 @@
 /* layout-probes.js: in-page layout checks shared by trial/screenshots.py, the stepper's `assert_layout`
- * action (stepper/engine/actions/layout_probes.js is a byte-for-byte copy) and, in Phase 2, the finish gate.
+ * action (stepper/engine/actions/layout_probes.js started as a copy) and, in Phase 2, the finish gate.
  *
  * This file is ONE EXPRESSION, an IIFE that returns the API, so a caller evaluates it as
  *     page.evaluate(`() => { const probes = ${source}; return probes.run(${JSON.stringify(opts)}); }`)
  * It also sets window.__layoutProbes. No dependencies, no network, read-only: it never changes the page.
  *
  * run(opts) -> { viewport: {width, height, phone}, rules: [...ran], violations: [Violation] }
- *   opts.checks     rule names to run (default: all of RULES)
+ *   and offScreen, how many controls covered-control could not judge, when that rule ran
+ *   opts.checks     rule names to run (default: all of RULES; EXTRA_RULES run only when named)
  *   opts.ignore     CSS selectors; an element inside a match is skipped
  *   opts.minTarget  smallest interactive target in CSS px (default 24, WCAG 2.5.8)
  *   opts.phoneMax   a viewport narrower than this is a phone (default 768, the kits' one breakpoint)
@@ -20,10 +21,14 @@
     "table-cell", "target-size", "dialog-fits", "nav-landmark", "nav-link-name", "phone-nav",
     "no-permanent-drawer-on-phone",
   ];
+  // Matters of the project's own design, or slow to be sure about: a flow asks for these by name.
+  var EXTRA_RULES = ["row-heights", "covered-control", "cut-off-control", "controls-overlap"];
   var UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
   var TOL = 1;
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1, HEAD: 1, META: 1, LINK: 1, TITLE: 1, BR: 1, WBR: 1 };
   var INTERACTIVE = 'a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="tab"], summary, select, textarea, input:not([type="hidden"])';
+
+  var CONTROL = 'button, [role="button"], select, textarea, input:not([type="hidden"]), a[href], summary';
 
   function cs(el) { return getComputedStyle(el); }
   function rectOf(el) { return el.getBoundingClientRect(); }
@@ -115,8 +120,8 @@
   function run(opts) {
     opts = opts || {};
     var checks = Array.isArray(opts.checks) && opts.checks.length ? opts.checks : RULES;
-    var unknown = checks.filter(function (c) { return RULES.indexOf(c) < 0; });
-    if (unknown.length) throw new Error("unknown layout rule(s): " + unknown.join(", ") + ". Rules: " + RULES.join(", "));
+    var unknown = checks.filter(function (c) { return RULES.indexOf(c) < 0 && EXTRA_RULES.indexOf(c) < 0; });
+    if (unknown.length) throw new Error("unknown layout rule(s): " + unknown.join(", ") + ". Rules: " + RULES.concat(EXTRA_RULES).join(", "));
     var ignore = Array.isArray(opts.ignore) ? opts.ignore : (opts.ignore ? [opts.ignore] : []);
     var minTarget = typeof opts.minTarget === "number" ? opts.minTarget : 24;
     var phoneMax = typeof opts.phoneMax === "number" ? opts.phoneMax : 768;
@@ -381,10 +386,138 @@
       }
     }
 
-    return { viewport: { width: vw, height: vh, phone: phone }, rules: checks.slice(), violations: out };
+    var extra = EXTRA_RULES.some(function (r) { return on[r]; });
+    // Links in running text are words, not controls laid out in a box.
+    var controls = !extra ? [] : shown.filter(function (el) {
+      return el.matches(CONTROL) && cs(el).opacity !== "0" && !(el.tagName === "A" && cs(el).display === "inline");
+    });
+
+    // row-heights: boxed controls side by side in one container have one height.
+    if (on["row-heights"]) {
+      var boxed = controls.filter(function (el) {
+        var s = cs(el);
+        if (el.matches('textarea, summary, input[type="checkbox"], input[type="radio"], input[type="range"], input[type="image"]')) return false;
+        if (s.position === "absolute" || s.position === "fixed") return false;
+        var clear = /^(transparent|rgba\(.*, 0\))$/;
+        return parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none" && !clear.test(s.borderTopColor) || !clear.test(s.backgroundColor) || s.backgroundImage !== "none";
+      });
+      var rows = [];
+      boxed.forEach(function (el) {
+        // The wrapper that holds this control alone (a label and its field) stands for it in the row.
+        var slot = el;
+        while (slot.parentElement && slot.parentElement !== document.body
+               && boxed.filter(function (o) { return slot.parentElement.contains(o); }).length === 1) slot = slot.parentElement;
+        var r = rectOf(el), mid = (r.top + r.bottom) / 2;
+        var row = rows.filter(function (w) {
+          var f = rectOf(w.els[0]);
+          return w.parent === slot.parentElement && ((mid > f.top && mid < f.bottom) || ((f.top + f.bottom) / 2 > r.top && (f.top + f.bottom) / 2 < r.bottom));
+        })[0];
+        if (row) row.els.push(el); else rows.push({ parent: slot.parentElement, els: [el] });
+      });
+      rows.forEach(function (row) {
+        var heights = row.els.map(function (el) { return Math.round(rectOf(el).height * 10) / 10; });
+        var votes = function (h) { return heights.filter(function (o) { return Math.abs(o - h) <= TOL; }).length; };
+        var usual = heights.slice().sort(function (a, b) { return votes(b) - votes(a) || a - b; })[0];
+        row.els.forEach(function (el, i) {
+          if (Math.abs(heights[i] - usual) > TOL) add("row-heights", el, "the control is " + heights[i] + "px tall in a row of " + usual + "px controls");
+        });
+      });
+    }
+
+    // Where a control can be seen: its box, less what the containers around it clip or scroll away.
+    var visibleBox = function (el, clipsOnly) {
+      var r = rectOf(el), box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      var fixed = cs(el).position === "fixed", placed = cs(el).position === "absolute";
+      for (var p = el.parentElement; p && p !== document.body && p !== document.documentElement && !fixed; p = p.parentElement) {
+        var s = cs(p);
+        // An absolutely placed box is clipped only from its containing block up.
+        if (!(placed && s.position === "static" && s.transform === "none")) {
+          placed = s.position === "absolute";
+          var q = rectOf(p);
+          var cut = function (o) { return o === "hidden" || o === "clip" || (!clipsOnly && (o === "auto" || o === "scroll")); };
+          if (clipsOnly && (/auto|scroll/.test(s.overflowX) || /auto|scroll/.test(s.overflowY))) return box;
+          if (cut(s.overflowX)) { box.left = Math.max(box.left, q.left); box.right = Math.min(box.right, q.right); }
+          if (cut(s.overflowY)) { box.top = Math.max(box.top, q.top); box.bottom = Math.min(box.bottom, q.bottom); }
+        }
+        fixed = s.position === "fixed";
+      }
+      return box;
+    };
+
+    // cut-off-control: a control with no scrolling to reach the rest of it. One that is wholly hidden is a closed
+    // menu or a slide that is not showing.
+    if (on["cut-off-control"]) {
+      controls.forEach(function (el) {
+        var r = rectOf(el), box = visibleBox(el, true);
+        var w = box.right - box.left, h = box.bottom - box.top;
+        if (w <= 2 || h <= 2) return;
+        if (r.width - w > TOL || r.height - h > TOL) {
+          add("cut-off-control", el, "only " + Math.round(w) + "x" + Math.round(h) + "px of the " + Math.round(r.width) + "x" + Math.round(r.height) + "px control shows");
+          return;
+        }
+        var s = cs(el);
+        if (clean(el.textContent) || !(clipsX(s) || s.overflowY === "hidden" || s.overflowY === "clip")) return;
+        var icon = Array.prototype.filter.call(el.querySelectorAll("svg, img"), function (i) {
+          var q = rectOf(i);
+          return q.width && (q.left < r.left - TOL || q.right > r.right + TOL || q.top < r.top - TOL || q.bottom > r.bottom + TOL);
+        })[0];
+        if (icon) add("cut-off-control", el, "the control cuts off its icon");
+      });
+    }
+
+    // covered-control: what a click on the control would really hit. Only what is on the screen now can be asked.
+    var offScreen = 0;
+    if (on["covered-control"]) {
+      var openModal = shown.filter(function (el) { return el.matches('[aria-modal="true"], dialog[open]'); }).pop();
+      controls.forEach(function (el) {
+        if (cs(el).pointerEvents === "none" || (openModal && !openModal.contains(el))) return;
+        var box = visibleBox(el, false), r = rectOf(el);
+        if (box.right - box.left < r.width / 2 || box.bottom - box.top < r.height / 2) return;
+        var points = [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]].map(function (f) {
+          return [box.left + (box.right - box.left) * f[0], box.top + (box.bottom - box.top) * f[1]];
+        });
+        if (points.some(function (p) { return p[0] < 0 || p[1] < 0 || p[0] >= vw || p[1] >= vh; })) { offScreen++; return; }
+        var over = points.map(function (p) {
+          var hit = document.elementFromPoint(p[0], p[1]);
+          if (!hit || hit === el || el.contains(hit) || hit.contains(el) || cs(hit).opacity === "0") return null;
+          var label = hit.closest("label");
+          if (label && label.control === el) return null;
+          // A bar that stays put covers whatever is scrolled under it, and scrolling brings that out again.
+          for (var h = hit; h && h !== document.body; h = h.parentElement) {
+            if (/fixed|sticky/.test(cs(h).position) && !h.contains(el)) return null;
+          }
+          return hit;
+        });
+        var hits = over.filter(Boolean);
+        if (over[0] || hits.length > 1) add("covered-control", el, "a click would land on " + selectorOf(hits[0]) + ", which covers it");
+      });
+    }
+
+    // controls-overlap: two controls that touch the same pixels, however they were placed.
+    if (on["controls-overlap"]) {
+      controls.forEach(function (el, i) {
+        controls.slice(i + 1).forEach(function (other) {
+          if (el.contains(other) || other.contains(el)) return;
+          // A small button inside a field (clear, show the password) belongs there.
+          var field = [el, other].filter(function (e) { return e.matches("input, textarea, select"); })[0];
+          var a = visibleBox(el, false), b = visibleBox(other, false);
+          var dx = Math.min(a.right, b.right) - Math.max(a.left, b.left), dy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (dx <= TOL || dy <= TOL) return;
+          var inner = field === el ? b : a, outer = field === el ? a : b;
+          if (field && inner.left >= outer.left - TOL && inner.right <= outer.right + TOL && inner.top >= outer.top - TOL && inner.bottom <= outer.bottom + TOL) return;
+          var stays = function (e) { for (; e && e !== document.body; e = e.parentElement) if (/fixed|sticky/.test(cs(e).position)) return true; return false; };
+          if (stays(el) !== stays(other)) return;
+          add("controls-overlap", el, "overlaps " + selectorOf(other) + " by " + Math.round(dx) + "x" + Math.round(dy) + "px");
+        });
+      });
+    }
+
+    var report = { viewport: { width: vw, height: vh, phone: phone }, rules: checks.slice(), violations: out };
+    if (on["covered-control"]) report.offScreen = offScreen;
+    return report;
   }
 
-  var api = { RULES: RULES, run: run };
+  var api = { RULES: RULES, EXTRA_RULES: EXTRA_RULES, run: run };
   if (typeof window !== "undefined") window.__layoutProbes = api;
   return api;
 })()

@@ -10,7 +10,8 @@ same page gets the same answer, with no model and no network.
       "text_sizes": [12, 14, 16, 20, 24, 32],
       "min_text_size": {"phone": 14, "desktop": 12},
       "spacing_step": 4,
-      "min_side_margin": {"phone": 16, "tablet": 24, "desktop": 32}
+      "min_side_margin": {"phone": 16, "tablet": 24, "desktop": 32},
+      "control_heights": [36, 44]
     }
 
 Every rule is optional, and any of them may be given per screen size.
@@ -36,6 +37,8 @@ DEFAULT_RULES = "style_rules.json"
 
 #: Rounding noise: `0.8rem` is 12.8px, and a zoomed layout can add a hair.
 _TOLERANCE = 0.1 + 1e-6
+#: A control as tall as its text lands on a fraction of a pixel.
+_HEIGHT_TOLERANCE = 0.5
 
 SIZES = ("phone", "tablet", "desktop")
 
@@ -69,6 +72,7 @@ RULES = {
     "min_text_size": _number,
     "spacing_step": _number,
     "min_side_margin": _number,
+    "control_heights": _numbers,
 }
 
 
@@ -154,6 +158,13 @@ def find_violations(rules: dict, seen: dict) -> list[dict]:
                 nearest = min(g["distance"] for g in close)
                 add("min_side_margin", nearest,
                     f"text is {_px(nearest)} from the {side} edge; the least allowed is {_px(least)}", close)
+    if "control_heights" in rules:
+        allowed_heights = rules["control_heights"]
+        for g in seen["controls"]:
+            if not any(abs(g["height"] - h) <= _HEIGHT_TOLERANCE for h in allowed_heights):
+                add("control_heights", g["height"],
+                    f"a {_px(g['height'])} tall control is not in the list; the nearest is "
+                    f"{_px(min(allowed_heights, key=lambda h: abs(h - g['height'])))}", [g])
     return out
 
 
@@ -220,6 +231,7 @@ def usage(seen: dict) -> dict:
             out[kind][key] = out[kind].get(key, 0) + g["count"]
     for g in seen["spacing"] or []:
         out["spacing"][f"{g['property']} {_px(g['value'])}"] = g["count"]
+    out["control_heights"] = {_px(g["height"]): g["count"] for g in seen["controls"]}
     return {kind: dict(sorted(counts.items(), key=lambda kv: -kv[1])) for kind, counts in out.items()}
 
 
@@ -243,6 +255,7 @@ class AssertStyleAction(ActionStrategy):
         min_text_size     the smallest text allowed, in px
         spacing_step      margins, paddings and gaps are multiples of this, in px
         min_side_margin   the least space between text and the screen's sides, in px
+        control_heights   the heights a button, field or select may have, in px
 
     No file yet? Run once with `suggest: true` to draft one from the page as it
     is. The draft goes to `style_rules.suggested.json`, never over your rules:
@@ -252,7 +265,9 @@ class AssertStyleAction(ActionStrategy):
 
     One entry is reported per value, with how many elements use it. `fonts`
     reads the first family the style asks for, which is not proof that the font
-    loaded. `auto` and percentage spacing is not held to the step. Text inside
+    loaded. A draft leaves `control_heights` out: `used` in the output lists
+    the page's heights, and you choose. Only controls with a border or a
+    background count; text areas, checkboxes and radios do not. `auto` and percentage spacing is not held to the step. Text inside
     an iframe, a shadow root or an svg is not checked.
 
     It never resolves an element, so the fuzzy cascade cannot make it pass by

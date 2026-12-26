@@ -247,17 +247,21 @@ LAYOUT_RULES = (
     "nav-landmark", "nav-link-name", "phone-nav", "no-permanent-drawer-on-phone",
 )
 
+#: Rules that run only when `checks` names them, so a flow that names none keeps its result.
+EXTRA_LAYOUT_RULES = ("row-heights", "covered-control", "cut-off-control", "controls-overlap")
+
 
 def _probes_source() -> str:
     return _PROBES_JS.read_text(encoding="utf-8")
 
 
 def _checks_rule(value) -> str | None:
-    unknown = [c for c in value if c not in LAYOUT_RULES]
+    known = LAYOUT_RULES + EXTRA_LAYOUT_RULES
+    unknown = [c for c in value if c not in known]
     if unknown:
-        return f"unknown rule(s) {', '.join(map(repr, unknown))}; one of {', '.join(LAYOUT_RULES)}"
+        return f"unknown rule(s) {', '.join(map(repr, unknown))}; one of {', '.join(known)}"
     if not value:
-        return "an empty list runs no rule, so the step could never fail; leave `checks` out to run all"
+        return "an empty list runs no rule, so the step could never fail; leave `checks` out to run the usual ones"
     return None
 
 
@@ -288,7 +292,7 @@ class AssertLayoutAction(ActionStrategy):
     the page to the state you care about, and at the viewport you care about
     (`run --viewport 390x844@mobile`).
 
-    Rules (all run unless `checks` names some):
+    Rules that run when `checks` is left out:
 
         page-hscroll      the page scrolls sideways
         offscreen         an element sticks out of the viewport and nothing clips it
@@ -306,6 +310,17 @@ class AssertLayoutAction(ActionStrategy):
         phone-nav         below `phone_max` the menu shows before it is opened
         no-permanent-drawer-on-phone   a persistent side panel on a phone
 
+    Rules that run only when `checks` names them:
+
+        row-heights       boxed controls side by side differ in height
+        covered-control   something lies over a control and would take its click;
+                          only controls on the screen now, and the output's
+                          `off_screen` counts the ones it could not judge
+        cut-off-control   a container cuts a control off, or a button its icon
+        controls-overlap  two controls overlap, `position: absolute` included
+
+    `checks` replaces the usual list, so name every rule you want.
+
     It reads the DOM and never resolves an element, so the fuzzy cascade cannot
     make it pass by finding some other element. A page that cannot be measured
     (the probe script throws) fails the step: no answer is not a pass.
@@ -314,8 +329,8 @@ class AssertLayoutAction(ActionStrategy):
     params = (
         Param("checks", "text_list",
               rule=_checks_rule,
-              rule_doc="be rule names from the list above — leave the key out to run every rule",
-              doc="Which rules to run. Default: all of them."),
+              rule_doc="be rule names from the list above — leave the key out to run the usual ones",
+              doc="Which rules to run. Default: the first list above."),
         Param("ignore", "selector_list",
               doc="CSS selector or selectors; an element inside a match is not checked "
                   "(for example a third-party widget)."),
@@ -364,6 +379,8 @@ class AssertLayoutAction(ActionStrategy):
         violations = report.get("violations", [])
         output = {"violations": violations, "rules": report.get("rules", []),
                   "viewport": report.get("viewport")}
+        if report.get("offScreen") is not None:
+            output["off_screen"] = report["offScreen"]
         if violations:
             return StepResult(step=step, status="failed", output=output,
                               error=format_violations(violations, report.get("viewport")))

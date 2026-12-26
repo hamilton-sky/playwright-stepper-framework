@@ -25,6 +25,10 @@ All notable changes to Stepper are listed here, newest first. The format follows
   is new, fixed and could not be compared, screen size by screen size. One run id of a
   `run --viewports` stands for all its sizes. Exits 1 on a new problem. See
   [docs/compare-runs.md](docs/compare-runs.md).
+- **Four more layout rules, run only when a flow names them** in `assert_layout`'s `checks`:
+  `row-heights`, `covered-control`, `cut-off-control` and `controls-overlap`. `assert_style` can
+  hold buttons and fields to a list of `control_heights`. A flow that names none of them gets
+  the same result as before.
 - **A Compare page in the UI.** Two runs of one flow, with the pictures side by side at each
   size, problems boxed where they are, and a click to swap the two. It saves as one HTML file.
 - **Ask again when an answer was lost.** `run_flow` takes a `request_id` you choose. The same id runs
