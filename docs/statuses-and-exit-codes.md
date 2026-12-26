@@ -52,6 +52,8 @@ true`, which turns that page into an empty result.
 | `validate` | any workflow is malformed (unknown action, bad nesting, bad JSON) |
 | `compare <before> <after>` | the newer run has a problem the older one does not. It exits 2 when nothing is new but something was not compared, or the runs cannot be compared ([compare-runs.md](compare-runs.md)) |
 
+A `run` that was stopped exits with 130 after Ctrl-C and 143 after SIGTERM.
+
 `validate` does **not** fail for a domain that is unready on this machine (no
 browser installed, no credentials) — it marks that workflow `OK ?`. `run` is where
 an unready domain becomes a refusal.
@@ -84,6 +86,14 @@ A run is also `incomplete` when no step failed and one of these is true:
 which of these it was, with the run's secrets hidden. It is `null` when there is
 nothing to say. A `failed` run can have one too, when something else also went wrong.
 
+**A stopped run** is `incomplete` too. After SIGTERM or Ctrl-C a run starts no new step,
+closes its browser or connection and writes `finished.json`; `problem` says that it was
+stopped. `run_flow` stops a run this way at its time limit. One that has not ended after
+5 seconds, for example because a step is stuck, is ended by force together with
+everything it started, and then has no `finished.json`. `run_flow` cannot ask a run to
+stop on Windows yet, so there its time limit always ends the run by force. A run that
+reached its end before the stop keeps its result.
+
 A run that is still going reads `incomplete` until it ends. If `finished.json` itself
 cannot be saved, for example because the disk is full, the run reads `incomplete`
 although the command may exit 0.
@@ -108,3 +118,4 @@ healer; when the healed retry passes, the step is reported `healed`.
 | `test_failure_propagation.py` | no POM or glue action drops an interaction's result |
 | `test_cli.py` | `run --data` exits on its rows' results |
 | `test_run_finished.py` | a run that was killed or could not close is `incomplete` |
+| `test_run_stop.py` | a stopped run starts no new step, closes and says so |

@@ -14,9 +14,16 @@ SOLID:
 
 from __future__ import annotations
 import inspect
+import types
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
+
+
+@types.coroutine
+def _pause():
+    """Give the event loop one turn, which is when a cancelled run is told."""
+    yield
 
 
 def _require_class_attrs(cls, *names: str) -> None:
@@ -330,6 +337,9 @@ class ActionStrategy(ABC):
         it into their POMs; engine actions that don't need it simply ignore it.
         """
         ctx = context if context is not None else ExecutionContext()
+        # A cancelled run ends here, before the step acts. The runner pauses between the steps
+        # of a flow, but the sub-steps of a loop follow each other without a pause.
+        await _pause()
         await self.pre_execute(page, step)
         result = await self._execute(page, step, resolver, ctx, behaviour)
         await self.post_execute(page, step, result)

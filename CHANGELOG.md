@@ -58,6 +58,11 @@ All notable changes to Stepper are listed here, newest first. The format follows
   others are listed as usual. A step with no known status is never counted as passed.
 - **"The run did not start" now means that no step ran.** A run started by `run_flow` or the UI that
   cannot save the tag it is found by stops before its first step. It used to run unseen.
+- **A run that is told to stop closes itself.** After SIGTERM or Ctrl-C, or at the time limit of
+  `run_flow`, a run starts no new step, closes its browser and says in its report that it was
+  stopped. It used to be cut off with no summary. One that is stuck is ended by force after 5
+  seconds with everything it started. `stepper run` exits with 143 after SIGTERM.
+- `run_flow` no longer holds everything a run prints in memory, only the end of it.
 
 ## [0.3.4] - 2026-12-24
 

@@ -5,6 +5,7 @@ Integrates with RunReportManager to organize outputs by test ID.
 """
 
 from __future__ import annotations
+import asyncio
 import json
 import logging
 import os
@@ -178,6 +179,9 @@ class RunReportReporter(ReporterStrategy):
         """Keep what went wrong outside the steps, secrets hidden. The first one wins."""
         if self._problem is None:
             text = " ".join(redact_text(str(exc), data=True).split())
+            if isinstance(exc, asyncio.CancelledError):     # a stop, not something that broke
+                self._problem = text[:500] or "the run was stopped"
+                return
             self._problem = f"{type(exc).__name__}: {text}"[:500] if text else type(exc).__name__
 
     def finish(self) -> None:
