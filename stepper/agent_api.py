@@ -1619,7 +1619,9 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
     Start `stepper run <target>` and answer with the report filed under `name`.
     `tag` is the run's tag when the caller saved one; `popen` adds subprocess options.
     """
-    import subprocess  # nosec B404 - runs this package's own CLI as a child
+    import subprocess  # nosec B404 - for the exception a stopped run raises
+
+    from stepper import run_process
 
     parts, err = _run_command(target, root, variables=variables, heal=heal, viewport=viewport,
                               show=show, heal_cache=heal_cache, env=env, video=video,
@@ -1636,11 +1638,7 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
     # An existing ID stays excluded even if its archive becomes accessible after launch.
     before = {p.name for p in _report_entries(root)}
     try:
-        proc = subprocess.run(cmd,  # nosec B603 - argv list, no shell; the target is a validated flow name
-                               cwd=cwd, env=child_env,
-                              capture_output=True,
-                              text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout_s, **(popen or {}))
+        proc = run_process.run(cmd, cwd=cwd, env=child_env, timeout=timeout_s, **(popen or {}))
         code, output, timed_out = proc.returncode, proc.stdout + proc.stderr, False
     except subprocess.TimeoutExpired as exc:
         code, timed_out = None, True

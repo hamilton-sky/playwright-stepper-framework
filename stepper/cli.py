@@ -34,6 +34,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
+from stepper import run_stop
 from stepper.bootstrap import discovery
 from stepper.engine.reporter.redact import RedactingFormatter, form_scope, redact_text
 
@@ -661,7 +662,7 @@ def cmd_run(args, pipeline) -> int:
             raise CommandError("--data file must contain a JSON array of objects")
         if sizes:
             return _run_sizes(args, pipeline, cfg, sizes, rows, cli_vars)
-        results = asyncio.run(pipeline.run_data_rows(cfg, rows, cli_vars))
+        results = run_stop.run(pipeline.run_data_rows(cfg, rows, cli_vars))
         if args.allure_serve:
             pipeline.serve_allure(pipeline._stepper_root)
         # The same rule as a single run: any failed step in any row fails the
@@ -672,7 +673,7 @@ def cmd_run(args, pipeline) -> int:
     if sizes:
         return _run_sizes(args, pipeline, cfg, sizes, None, cli_vars)
 
-    results = asyncio.run(pipeline.run(**{
+    results = run_stop.run(pipeline.run(**{
         "workflow_path":     cfg.workflow_path,
         "task":              cfg.task,
         "headless":          cfg.headless,
@@ -695,7 +696,7 @@ def cmd_run(args, pipeline) -> int:
 
 def _run_sizes(args, pipeline, cfg, sizes, rows, cli_vars) -> int:
     """Run at every size, then say per size how it went. 1 if any size failed."""
-    runs = asyncio.run(pipeline.run_viewports(cfg, sizes, rows, cli_vars))
+    runs = run_stop.run(pipeline.run_viewports(cfg, sizes, rows, cli_vars))
     lines = ["", "  Screen sizes"]
     for run in runs:
         state = f"FAIL  {run.failed} of {len(run.results)} steps failed" if run.failed \
@@ -1430,9 +1431,9 @@ def run_cli(pipeline, argv: list[str] | None = None) -> int:
             # the message names every bad step, so a traceback adds nothing.
             print(redact_text(f"error: {exc}"), file=sys.stderr)
             return 1
-        except KeyboardInterrupt:
-            print("\ninterrupted", file=sys.stderr)
-            return 130
+        except KeyboardInterrupt as exc:
+            print(f"\n{str(exc) or 'interrupted'}", file=sys.stderr)
+            return getattr(exc, "exit_code", 130)
         except Exception:
             if args.func is not cmd_run:
                 raise

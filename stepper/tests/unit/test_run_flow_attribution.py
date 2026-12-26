@@ -11,7 +11,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from stepper import agent_api
+from stepper import agent_api, run_process
 from stepper.bootstrap import project
 
 
@@ -52,7 +52,7 @@ def test_overlapping_blocking_runs_own_their_reports(tmp_path, monkeypatch):
         write_report(inner_run, inner_step, tag, 0)
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
-    monkeypatch.setattr(subprocess, "run", child)
+    monkeypatch.setattr(run_process, "run", child)
     outer_answer = agent_api.run_flow(label, bundle=True)
 
     for answer, run, step, code in (
@@ -156,7 +156,7 @@ def test_malformed_launch_metadata(tmp_path, monkeypatch, matching, timed_out, l
                                             stderr=stderr.encode())
         return subprocess.CompletedProcess(cmd, 0, stdout, stderr)
 
-    monkeypatch.setattr(subprocess, "run", child)
+    monkeypatch.setattr(run_process, "run", child)
     answer = agent_api.run_flow(label, timeout_s=15, bundle=True)
 
     assert answer["timed_out"] is timed_out
@@ -214,7 +214,7 @@ def test_linked_report_candidates_do_not_claim_the_child(tmp_path, monkeypatch, 
             raise subprocess.TimeoutExpired(cmd, timeout)
         return subprocess.CompletedProcess(cmd, 1, "", "")
 
-    monkeypatch.setattr(subprocess, "run", child)
+    monkeypatch.setattr(run_process, "run", child)
     answer = agent_api.run_flow(label, timeout_s=15, bundle=True)
 
     assert answer["ran"] is True
@@ -268,7 +268,7 @@ def test_blocking_run_finds_its_archived_report(tmp_path, monkeypatch):
     reports = project.reports_dir()
     archive = tmp_path / "archive"
     archive.mkdir()
-    launch_child = subprocess.run
+    launch_child = run_process.run
 
     def child(cmd, *, env, **kwargs):
         proc = launch_child(cmd, env=env, **kwargs)
@@ -284,7 +284,7 @@ def test_blocking_run_finds_its_archived_report(tmp_path, monkeypatch):
         run.symlink_to(archived_run, target_is_directory=True)
         return proc
 
-    monkeypatch.setattr(subprocess, "run", child)
+    monkeypatch.setattr(run_process, "run", child)
     answer = agent_api.run_flow("noop_smoke", timeout_s=60, bundle=True)
 
     assert answer["ran"] is True
@@ -333,7 +333,7 @@ def test_blocking_lookup_bounds_oversized_launch_reads(tmp_path, monkeypatch):
 
             yield Mock(wraps=launch, read=bounded_read)
 
-    monkeypatch.setattr(subprocess, "run", child)
+    monkeypatch.setattr(run_process, "run", child)
     monkeypatch.setattr(agent_api, "open", guarded_open, raising=False)
     answer = agent_api.run_flow(label)
 
@@ -353,7 +353,7 @@ def test_blocking_run_owns_archive_over_newer_linked_report(tmp_path, monkeypatc
         '{"steps": [{"num": 1, "status": "passed"}]}', encoding="utf-8")
     flow = agent_api.read_flow("db_smoke")["flow"]
     flow["steps"][3]["extra"]["expected"] = 2
-    launch_child = subprocess.run
+    launch_child = run_process.run
     scratch_paths = []
 
     def child(cmd, *, env, **kwargs):
@@ -367,7 +367,7 @@ def test_blocking_run_owns_archive_over_newer_linked_report(tmp_path, monkeypatc
         (neighbor / "launch.json").symlink_to(archived_run / "launch.json")
         return proc
 
-    monkeypatch.setattr(subprocess, "run", child)
+    monkeypatch.setattr(run_process, "run", child)
     answer = agent_api.run_flow(label, flow=flow, bundle=True,
                                 env={"STEPPER_DB_PATH": str(home / "child.sqlite")})
 
@@ -410,7 +410,7 @@ def test_blocking_lookup_requires_an_eligible_report(tmp_path, monkeypatch, cand
             run.symlink_to(unrelated, target_is_directory=True)
         return subprocess.CompletedProcess(cmd, 1, "child exited\n", "")
 
-    monkeypatch.setattr(subprocess, "run", child)
+    monkeypatch.setattr(run_process, "run", child)
     answer = agent_api.run_flow(label, bundle=True)
 
     assert answer.get("error", "").startswith("the run did not start")
@@ -491,7 +491,7 @@ def test_blocking_run_skips_untraversable_archive(tmp_path, monkeypatch, unavail
             raise subprocess.TimeoutExpired(cmd, timeout, output=b"child output\n")
         return subprocess.CompletedProcess(cmd, 0, "child output\n", "")
 
-    monkeypatch.setattr(subprocess, "run", child)
+    monkeypatch.setattr(run_process, "run", child)
     answer = agent_api.run_flow(label, timeout_s=15, bundle=True)
 
     assert answer["timed_out"] is timed_out
