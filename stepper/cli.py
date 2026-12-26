@@ -478,6 +478,16 @@ def cmd_install_browser(args, pipeline) -> int:
 
 
 def cmd_mcp(args, pipeline) -> int:
+    if args.approved is not None:
+        if args.job or args.show or args.allow_domains is not None:
+            raise CommandError("--job, --show and --allow-domains cannot be used with --approved")
+        from stepper import protected
+        from stepper.mcp_server import serve_approved
+        try:
+            approved = protected.start_server(args.approved)
+        except protected.Refused as exc:
+            raise CommandError(f"protected mode does not start: {exc}") from exc
+        return serve_approved(approved)
     from stepper.mcp_server import main as serve
     allow = None
     if args.allow_domains is not None:
@@ -705,16 +715,21 @@ def _run_approved(args, pipeline) -> int:
     # Compared with the parser's own defaults, so an option added later is refused too.
     plain = vars(build_parser().parse_args(["run", args.workflow]))
     given = [f"--{key.removesuffix('_flag').replace('_', '-')}" for key, value in vars(args).items()
-             if key not in ("approved", "func") and value != plain[key]]
+             if key not in ("approved", "approved_sha256", "func") and value != plain[key]]
     if given:
         raise CommandError(f"{', '.join(given)} cannot be used with --approved")
     try:
         approved = protected.load(args.approved)
+        if args.approved_sha256 not in (None, approved.digest):
+            raise protected.Refused(protected.CHANGED)
         flow = approved.flow(args.workflow)
         with protected.only_run(approved):
             protected.settle(approved)
             protected.remove_old_runs(approved.keep_runs)
             return _exit_code(run_stop.run(pipeline.run(approved=flow)))
+    except protected.Busy as exc:
+        _err(f"protected mode refused this: {exc}")
+        return protected.EXIT_BUSY
     except protected.Refused as exc:
         raise CommandError(f"protected mode refused this: {exc}") from exc
 
@@ -1011,6 +1026,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_p.add_argument("--approved", metavar="FILE",
                        help="Protected mode: run WORKFLOW from this file of approved, read-only "
                             "API flows, and refuse everything else (docs/protected-mode.md)")
+    run_p.add_argument("--approved-sha256", help=argparse.SUPPRESS)     # from a server
 
     browser = run_p.add_argument_group("Browser")
     browser.add_argument("--show", action="store_true",
@@ -1269,6 +1285,9 @@ def build_parser() -> argparse.ArgumentParser:
     mcp_p.add_argument("--show", action="store_true",
                        help="With --job: run the browser visibly on this machine's screen "
                             "(jobs cannot ask for it themselves)")
+    mcp_p.add_argument("--approved", metavar="FILE",
+                       help="Protected mode: only list, run and read the read-only API flows in "
+                            "this file (docs/protected-mode.md)")
     mcp_p.set_defaults(func=cmd_mcp, quiet=True)
 
     ui_p = sub.add_parser(

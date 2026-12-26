@@ -181,7 +181,7 @@ def test_a_second_run_is_refused_while_one_is_going(box, app):
     try:
         _until(lambda: app.hits == ["/slow"])
         out, code = box.run("health")
-        assert code == 1 and "another run is going" in out, out
+        assert code == protected.EXIT_BUSY and "another run is going" in out, out
         assert app.hits == ["/slow"]
         app.go_on.set()
         assert first.wait(30) == 0

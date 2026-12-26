@@ -1227,11 +1227,28 @@ def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int =
     return report
 
 
+def run_approved(approved, name: str, *, request_id: str | None = None, cancel=None) -> dict:
+    """
+    run_flow for protected mode: `approved` is a stepper.protected.Approved, `name` one of
+    its flows. The run reads the flow from the approved file itself.
+    """
+    options = {"heal": 0, "viewport": None, "show": False, "heal_cache": False, "env": None,
+               "timeout_s": approved.time_limit_s}
+    if request_id is None:
+        return _run_flow_now(name, None, None, _STEPPER_ROOT, None, options, cancel=cancel,
+                             approved=approved)
+    return _run_flow_once(request_id, name, None, None, _STEPPER_ROOT, None, options, cancel,
+                          approved=approved)
+
+
 def _run_flow_now(name: str, variables, flow, root: Path, allow_domains, options: dict,
                   **process) -> dict:
     """Check the flow, run it and answer with its report. `process` goes to _run_flow_process."""
     import shutil
     import tempfile
+
+    if process.get("approved") is not None:
+        return _run_flow_process(name, name, root, variables=None, **options, **process)
 
     scratch = None
     if flow is not None:
@@ -1274,7 +1291,7 @@ def _run_flow_now(name: str, variables, flow, root: Path, allow_domains, options
 
 
 def _run_flow_once(request_id, name: str, variables, flow, root: Path, allow_domains,
-                   options: dict, cancel=None) -> dict:
+                   options: dict, cancel=None, approved=None) -> dict:
     """run_flow for a request id: run now, or answer with what the id already started."""
     from stepper import run_requests
     from stepper.bootstrap.project import NoProject
@@ -1299,6 +1316,8 @@ def _run_flow_once(request_id, name: str, variables, flow, root: Path, allow_dom
         flow = flow if bad else {"steps": data} if isinstance(data, list) else data
     asked = {"name": name, "flow": flow, "variables": variables or {},
              **options, "viewport": options["viewport"] or None, "env": options["env"] or {}}
+    if approved is not None:        # another version of the file is another request
+        asked["approved"] = approved.digest
     unsaved = "the request could not be saved, so nothing was started"
     different = ("this request id was used for another flow, or with other variables or "
                  "settings; use a new id")
@@ -1330,7 +1349,8 @@ def _run_flow_once(request_id, name: str, variables, flow, root: Path, allow_dom
         except OSError as exc:
             return refused("request_not_saved", f"{unsaved}: {exc}")
         report = _run_flow_now(name, variables, flow, root, allow_domains, options,
-                               tag=tag, popen=request.inherit(), cancel=cancel)
+                               tag=tag, popen=request.inherit(), cancel=cancel,
+                               approved=approved)
         request.save_end(report)
         return {**report, "request_id": request_id}
     except run_requests.Damaged as exc:
@@ -1626,19 +1646,24 @@ def _find_blocking_run(name: str, tag: str, root: Path, before: set[str]) -> str
 
 def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, viewport,
                       show, heal_cache, env, timeout_s, video=False, slow_mo_ms=None,
-                      screenshots="every", tag=None, popen=None, cancel=None) -> dict:
+                      screenshots="every", tag=None, popen=None, cancel=None,
+                      approved=None) -> dict:
     """
     Start `stepper run <target>` and answer with the report filed under `name`.
     `tag` is the run's tag when the caller saved one; `popen` adds subprocess options;
-    `cancel` is run_flow's.
+    `cancel` is run_flow's; `approved` is run_approved's, and then the settings do not count.
     """
     import subprocess  # nosec B404 - for the exception a stopped run raises
 
     from stepper import run_process
 
-    parts, err = _run_command(target, root, variables=variables, heal=heal, viewport=viewport,
-                              show=show, heal_cache=heal_cache, env=env, video=video,
-                              slow_mo_ms=slow_mo_ms, screenshots=screenshots)
+    if approved is not None:
+        from stepper import protected
+        parts, err = protected.command(approved, name), None
+    else:
+        parts, err = _run_command(target, root, variables=variables, heal=heal, viewport=viewport,
+                                  show=show, heal_cache=heal_cache, env=env, video=video,
+                                  slow_mo_ms=slow_mo_ms, screenshots=screenshots)
     if err:
         return {"ran": False, **err}
     cmd, child_env, cwd = parts

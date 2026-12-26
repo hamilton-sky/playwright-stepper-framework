@@ -2,6 +2,7 @@
 Protected mode: run only the flows an owner wrote down, and only reads.
 
     stepper run health --approved /srv/approved.json
+    stepper mcp --approved /srv/approved.json
 
 The approved file holds the flows themselves, the one address they may call and the folder
 their reports go to. What is not on the short lists below is refused before anything of a
@@ -12,12 +13,13 @@ Stepper later is refused until it is put here on purpose. See docs/protected-mod
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import os
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -46,6 +48,21 @@ _FLOW_NAME = re.compile(r"[a-z][a-z0-9_]{1,63}")
 #: Marks a folder that protected mode made. It deletes old reports there, so it never
 #: works in a folder that held something before.
 MARKER = ".stepper-protected"
+
+
+#: The exit code of a run refused because another one is going ("try again later" in sysexits.h).
+EXIT_BUSY = 75
+
+#: What a run started by the server keeps of the server's environment: where Python and its
+#: packages are, where temporary files go, the language, and which certificates to trust.
+_ENV_KEPT = ("PATH", "HOME", "USERPROFILE", "APPDATA", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR",
+             "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR")
+
+#: What an answer to a client may hold. No log, no folder, no flow.
+_ANSWER_KEYS = ("ran", "running", "repeated", "error", "code", "request_id", "run_id", "flow",
+                "status", "problem", "exit_code", "timed_out", "started_at", "duration_ms",
+                "total_steps", "passed", "failed", "skipped")
+_STEP_KEYS = ("num", "action", "description", "status", "error", "duration_ms")
 
 
 class Refused(Exception):
@@ -80,6 +97,9 @@ class Approved:
     time_limit_s: int
     max_steps: int
     keep_runs: int
+    #: The file it was read from and the SHA-256 of what was read.
+    path: Path | None = None
+    digest: str = ""
 
     def flow(self, name) -> ApprovedFlow:
         if not isinstance(name, str) or name not in self.flows:
@@ -99,7 +119,7 @@ def load(path) -> Approved:
         raise Refused(f"the approved file cannot be read: {exc}") from exc
     if len(raw) > _MAX_FILE_BYTES:
         raise Refused(f"the approved file is larger than {_MAX_FILE_BYTES} bytes")
-    return parse(raw)
+    return replace(parse(raw), path=Path(path).resolve())
 
 
 def parse(raw: bytes) -> Approved:
@@ -132,7 +152,7 @@ def parse(raw: bytes) -> Approved:
     if problems:
         raise Refused(problems)
     return Approved(base_url=data["base_url"].rstrip("/"), folder=Path(data["folder"]),
-                    flows=data["flows"], **limits)
+                    flows=data["flows"], digest=hashlib.sha256(raw).hexdigest(), **limits)
 
 
 def _no_double_keys(pairs):
@@ -277,3 +297,87 @@ def remove_old_runs(keep: int) -> None:
         answer = agent_api.delete_run(run.name)
         if not answer["deleted"]:
             logger.warning("an old report was kept: %s", answer["error"])
+
+
+# ── runs started by a server ──────────────────────────────────────────────────
+
+def start_server(path) -> Approved:
+    """Read the file a server serves, and settle the server itself on it."""
+    approved = load(path)
+    prepare_folder(approved.folder)
+    settle(approved)
+    return approved
+
+
+def command(approved: Approved, name: str) -> tuple[list[str], dict, str]:
+    """The argv, environment and working folder of one run."""
+    from stepper.bootstrap import project
+
+    # -P (Python 3.11): do not import from the working folder.
+    alone = ["-P"] if sys.version_info >= (3, 11) else []
+    cmd = [sys.executable, *alone, "-m", "stepper", "run", name, "--approved", str(approved.path),
+           "--approved-sha256", approved.digest]
+    env = {key: os.environ[key] for key in _ENV_KEPT if key in os.environ}
+    env[project.ENV_VAR] = str(approved.folder)
+    env["PYTHONIOENCODING"] = "utf-8"
+    if project.is_source_checkout():
+        env["PYTHONPATH"] = str(project.PACKAGE_ROOT.parent)
+    return cmd, env, str(approved.folder)
+
+
+def run(approved: Approved, name, request_id=None, cancel=None) -> dict:
+    """run_flow for a protected server: run an approved flow and answer with its result."""
+    from stepper import agent_api
+
+    approved.flow(name)
+    try:
+        now = load(approved.path).digest
+    except Refused:
+        now = None
+    if now != approved.digest:
+        raise Refused(CHANGED)
+    report = agent_api.run_approved(approved, name, request_id=request_id, cancel=cancel)
+    if not report.get("ran") and "output_tail" in report:
+        # The child refused, or broke before its report. What it printed can name folders.
+        logger.error("the run did not start: %s", "\n".join(report["output_tail"]))
+        if report.get("exit_code") == EXIT_BUSY:
+            raise Busy("another run is going; try again when it has ended")
+        raise Refused("the run did not start; the server's own output says why")
+    return answer(approved, report)
+
+
+CHANGED = "the approved file changed since the server started; its owner must restart the server"
+
+
+def read_run(approved: Approved, run_id=None, request_id=None) -> dict:
+    """One run's result, by its id or by the request that started it."""
+    from stepper import agent_api
+
+    report = agent_api.read_run(run_id, 0, request_id=request_id)
+    found = report.get("run_id")
+    if found is not None and _has_links(approved.folder / "reports", found):
+        raise Refused(f"run '{found}' is, or holds, a symbolic link; it is not read")
+    return answer(approved, report)
+
+
+def _has_links(reports: Path, run_id: str) -> bool:
+    run = reports / run_id
+    return any(p.is_symlink() for p in (reports, run, *run.rglob("*")))
+
+
+def list_flows(approved: Approved) -> dict:
+    return {"flows": [{"name": name, "steps": [s.get("description") or s["action"] for s in steps]}
+                      for name, steps in sorted(approved.flows.items())]}
+
+
+def answer(approved: Approved, report: dict) -> dict:
+    """The parts of a report a client may have."""
+    def shown(value):
+        # An operating system's error text can name the file it is about.
+        return value.replace(str(approved.folder), "<folder>") if isinstance(value, str) else value
+
+    told = {key: shown(report[key]) for key in _ANSWER_KEYS if report.get(key) is not None}
+    if "steps" in report:
+        told["steps"] = [{key: shown(step[key]) for key in _STEP_KEYS if key in step}
+                         for step in report["steps"]]
+    return told
