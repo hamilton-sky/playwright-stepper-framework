@@ -13,6 +13,9 @@ All notable changes to Stepper are listed here, newest first. The format follows
   checks of the answers are allowed. Anything else is refused before a request is sent, no code
   or `.env` of a project is loaded, one run goes at a time, and the app's answers stay out of
   the report. See [docs/protected-mode.md](docs/protected-mode.md).
+- **`stepper mcp --approved FILE` serves those flows** to an agent or a job queue with three tools:
+  `list_flows`, `run_flow` and `read_run`. A client chooses a flow by name and nothing more. If
+  the file changes, runs are refused until the server is restarted.
 
 ## [0.4.0] - 2026-12-27
 

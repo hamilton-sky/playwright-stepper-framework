@@ -51,11 +51,37 @@ Keep the file where whoever starts the runs can't change it.
 stepper run todos_answer --approved /srv/approved.json
 ```
 
-It exits 0 when every step passed and 1 when one failed or the run was refused. No other
-option of `run` can be added.
+It exits 0 when every step passed, 1 when one failed or the run was refused, and 75 when
+another run is going. No other option of `run` can be added.
 
 To try it, start the todo app that comes with the source code:
 `python stepper/domains/http/fixtures/server.py --port 8096`
+
+## Serve the flows to an agent or a job queue
+
+```bash
+stepper mcp --approved /srv/approved.json
+```
+
+An MCP client, such as an AI agent or a queue's worker, starts this command. It needs the
+`mcp` extra (`pip install 'playwright-stepper-framework[mcp]'`). It gets three tools:
+
+| Tool | Takes | Answers |
+|---|---|---|
+| `list_flows` | nothing | each approved flow and what its steps do |
+| `run_flow` | `name`, and `request_id` if you want safe retries | the status, and each step's status and error |
+| `read_run` | `run_id` or `request_id` | the same, for an earlier run |
+
+- Any other argument is an error, also one that ordinary Stepper takes, such as `variables`.
+- A failed check is an answer. A run that was refused, was stopped or did not finish is a tool
+  error, as in [job mode](job-runners.md), and so is one that ran past `time_limit_s`.
+- The server reads the file when it starts, and doesn't start when something in it is wrong.
+  If the file changes later, every run is refused until you restart the server.
+- A `request_id` runs a flow once, [as in job mode](job-runners.md#asking-again-when-the-answer-was-lost).
+  After the file has changed, an id that was used before is refused.
+- Answers hold no log, no folder and no flow. When a run doesn't start, the reason is in the
+  server's own output.
+- A run doesn't get the server's environment, only what Python needs to work.
 
 ## What it does for you
 

@@ -10,6 +10,10 @@ python -m stepper mcp --job                          # every domain but mac
 python -m stepper mcp --job --allow-domains web,http # narrower
 ```
 
+A job may bring its own flow here, and use every tool the worker maps. To run only flows you
+approved, and only reads of an API, use [protected mode](protected-mode.md) instead:
+`stepper mcp --approved FILE`.
+
 Only `run_flow` behaves differently in job mode:
 
 | | plain `stepper mcp` | `stepper mcp --job` |
