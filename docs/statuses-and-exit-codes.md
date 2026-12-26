@@ -60,6 +60,13 @@ an unready domain becomes a refusal.
 `success_rate = passed / (passed + failed)`. `skipped` is outside the divisor on
 purpose: a step deliberately not run is neither a success nor a failure.
 
+A whole run (`stepper runs`, `read_run`, the UI) is `passed`, `healed`, `failed`,
+`empty` or `incomplete`. It is `incomplete` when no step failed and its report
+cannot show that every step ran: there is no summary, there are fewer or more
+steps recorded than the summary counts, or fewer than the flow it saved in
+`flow.json` has. A run that stopped at a failed step is `failed`. The rule also
+applies when an older report is read, so one that lost steps now says so.
+
 ## The healer
 
 `--heal N` retries a step whose status is `failed` or `skipped`. A step that

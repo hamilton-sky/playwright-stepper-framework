@@ -19,8 +19,8 @@ Needs the `mcp` package (the `mcp` extra). Works with mcp 1.x (FastMCP) and
 serves the same tools for a job runner (a queue worker such as Jobatarium's,
 which starts this server per job and calls one tool). Only run_flow differs:
 
-- a run that never started, or ran past its timeout, is a tool error, so the
-  job fails and the queue retries it. A run that finished with failed steps is
+- a run that never started, ran past its timeout, or left an incomplete report is
+  a tool error, so the job fails and the queue retries it. A run that finished with failed steps is
   an answer, not an error: the job did its work and the report says what broke.
 - `env` from the caller is refused: base URLs, credentials and STEPPER_HOME
   belong in the worker's own config, which starts this server.
@@ -122,9 +122,23 @@ def job_answer(report: dict) -> dict:
                   if report.get(k)}
         raise JobRefused(f"{report.get('error', 'the run did not finish')}"
                          + (f" {json.dumps(detail)}" if detail else ""))
+    doubt = _unproven(report)
+    if doubt:
+        raise JobRefused(f"{doubt}; run_id {report.get('run_id')}. Steps may already have "
+                         "acted: check before running it again")
     for step in report.get("steps", []):
         step.setdefault("name", step.get("description") or step.get("action"))
     return report
+
+
+def _unproven(report: dict) -> str | None:
+    """Why the report does not prove how the run ended, or None when it does."""
+    status, code = report.get("status"), report.get("exit_code")
+    if status == "incomplete":
+        return "the run did not finish, or part of its report is missing"
+    if code and status != "failed":
+        return f"the run exited with code {code}, but no step in its report failed"
+    return None
 
 
 def list_runs(flow: str | None = None, status: str | None = None, limit: int = 20) -> dict:

@@ -125,6 +125,41 @@ def test_job_answer_passes_a_run_with_failed_steps_and_names_each_step():
     assert [s["name"] for s in got["steps"]] == ["log in", "noop_echo"]
 
 
+@pytest.mark.parametrize("report, words", [
+    ({"status": "incomplete", "exit_code": 1}, "part of its report is missing"),
+    ({"status": "incomplete", "exit_code": 0}, "part of its report is missing"),
+    ({"status": "passed", "exit_code": 1}, "exited with code 1"),
+    ({"status": "healed", "exit_code": -9}, "exited with code -9"),
+])
+def test_job_answer_fails_a_run_it_cannot_vouch_for(report, words):
+    from stepper.mcp_server import JobRefused, job_answer
+    with pytest.raises(JobRefused, match=words) as refused:
+        job_answer({"ran": True, "run_id": "the-run", "steps": [], **report})
+    assert "the-run" in str(refused.value)
+
+
+def test_job_answer_passes_a_finished_run_whatever_its_steps_did():
+    from stepper.mcp_server import job_answer
+    for status, code in (("failed", 1), ("passed", 0), ("healed", 0)):
+        report = {"ran": True, "status": status, "exit_code": code, "steps": []}
+        assert job_answer(report)["status"] == status
+
+
+def test_a_real_run_with_an_include_and_a_skipped_step_is_complete(tidy_reports, tmp_path):
+    """The planned steps are counted after includes are expanded, and a skip leaves a row."""
+    from stepper.mcp_server import job_answer
+    part = tmp_path / "part.json"
+    part.write_text(json.dumps({"name": "part", "steps": NOOP_FLOW["steps"]}))
+    flow = {"name": "zz_job_inline", "steps": [
+        {"include": str(part)},
+        {"action": "noop_echo", "description": "never", "extra": {"key": "x"},
+         "when": {"context_equals": {"key": "nobody_set_this", "value": 1}}},
+    ]}
+    got = job_answer(agent_api.run_flow("zz_job_inline", flow=flow, timeout_s=120))
+    assert got["status"] == "passed" and got["skipped"] == 1
+    assert len(got["flow_snapshot"]["steps"]) == got["total_steps"] == len(NOOP_FLOW["steps"]) + 1
+
+
 def test_job_run_flow_refuses_env_from_the_caller():
     pytest.importorskip("mcp")
     from stepper.mcp_server import _tool_error, job_run_flow
