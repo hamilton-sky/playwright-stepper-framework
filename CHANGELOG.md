@@ -6,6 +6,8 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Added
 
 - **Edit a flow in `stepper ui`.** A flow's page has an **Edit** button that opens its JSON for
@@ -19,7 +21,6 @@ All notable changes to Stepper are listed here, newest first. The format follows
   and answers the new flow with that step's issues. It writes no file.
 - `read_flow` answers the file's `version` and whether it is your `own`; `save_flow` takes
   `expected_version` and refuses to replace a file that changed since it was read.
-
 - **`stepper compare BEFORE AFTER`: what a change did to a page.** It subtracts the problems an
   older run's `assert_layout`, `assert_accessible` and `assert_style` already had, and lists what
   is new, fixed and could not be compared, screen size by screen size. One run id of a
