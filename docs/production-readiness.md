@@ -1,117 +1,98 @@
 # Stepper production readiness plan
 
-**Proposed for review · baseline `a9e3e8f` · no runtime changes**
+**Proposed implementation sequence after the [independent review](production-readiness-review.md) of [24dc1d9](https://github.com/hamilton-sky/playwright-stepper-framework/commit/24dc1d9).** No release gate below is marked complete. The [review prompt](production-readiness-review-prompt.md) and [original plan](https://github.com/hamilton-sky/playwright-stepper-framework/blob/24dc1d9/docs/production-readiness.md) remain available for comparison.
 
-Stepper owns workflow execution, local process cleanup, reports, packaging and the public CLI and MCP interfaces. The release gate runs entirely from this repository. Start with one approved, read-only workflow in a clean installation. Enable writes only where the recovery policy has been tested.
+## First release decision
 
-[Jobatarium](job-runners.md) is an optional external MCP client. Queue scheduling, leases, remote retries, artifact delivery and fleet management belong to the caller. Stepper must run and release without a queue, an external account or changes to any client. All S items below are proposals.
+Target one pinned wheel, one approved read-only workflow against a loopback fixture, one contained host configuration and one active attempt per protected instance. Verify the same outcome through the CLI and MCP. Keep ordinary local authoring, plain MCP and existing job mode compatible. Make protected execution an explicit startup choice.
 
-## Starting point and scope
+Stepper owns local execution, cleanup, evidence and packaging. [Jobatarium and other clients](job-runners.md) are optional. Leases, remote retries, scheduling and delivery remain outside Stepper. No release check requires a queue, sibling repository, external account or live AI provider.
 
-- [Job mode](job-runners.md) already rejects caller environment overrides, limits domains and returns a completed assertion failure as a report. [The MCP wrapper](../stepper/mcp_server.py) currently turns both preflight failures and timeouts into tool errors. A queue cannot infer whether an external action happened from that error alone.
-- [The agent API](../stepper/agent_api.py) tags child runs, locates their reports and uses a blocking subprocess with a timeout. Preserve the report isolation tests. Add evidence that stopping the MCP parent also stops its managed descendants.
-- [The runner](../stepper/engine/runner/step_runner.py) supports retries and healing inside a workflow. Review these alongside queue retries. A single queue attempt can perform an action more than once.
-- Verify compatibility using the installed wheel and an explicit protocol check. A checkout's version alone cannot establish what an operator executed.
+**Start with evidence correctness and partial startup failures.** The review demonstrated that incomplete rows can produce a pass, an incomplete report can return normally through job mode, and a fake adapter can escape cleanup after acquiring a resource. These probes establish failure paths. Live browser leakage and production misattribution remain unverified.
 
-**Sequence** Implement S1 first. Build S2 and S3 against its fixtures, then verify the installed wheel in S4. Add S5 tests with each change. Keep CLI, plain MCP and existing job mode compatible. Defer new domains and broader automation permissions.
+## Implementation order
 
-## S1 · P0 · Define the attempt boundary and outcome contract
+Each row is a separately reviewable change. Estimates from the review are engineering days for one familiar engineer and one supported host. The S identifiers retain their original meanings. S5 tests accompany every change.
 
-**Owner** Python MCP and agent API. **First change** add failing examples to [job mode tests](../stepper/tests/unit/test_job_mode.py) that distinguish a validation refusal, timeout after a write and finished assertion failure.
+| Order | Scope | Dependency | Estimate | Exit condition |
+|---|---|---|---:|---|
+| A | S1/S2/S5 regression fixtures | None | 2–3 | Reproducers distinguish the defects from environmental failures |
+| B | S1 accurate verdicts and recoverable evidence | A | 4–7 | No incomplete or unrelated run can pass |
+| C | S2a startup cleanup, then cancellation | A | 5–9 | Owned resources close even on failed setup or disconnect |
+| D | S3 fixed read-only policy | A, integrate with B and C | 5–8 | Unapproved work is refused before execution |
+| E | S4 installed wheel and S5 release evidence | Start harness after A, promote after B–D | 3–5 | E01–E09 and canary pass on the declared host |
+| F | S2b optional writes | Separate decision after E | Estimate per adapter | Demonstrated downstream recovery |
 
-1. Define a Stepper-owned v1 JSON schema and examples under `stepper/tests/fixtures/job_contract/v1/`. Use an explicit local startup setting to opt into v1. Preserve the current response format by default and reject unsupported versions before starting a flow.
-2. Add an immutable execution context shared by CLI and MCP. Generate a unique attempt ID locally. Generate an operation ID for a new run and allow a trusted launcher to supply a stable one for repeat attempts. Bind it to the local project, workflow revision and approved inputs. Keep external correlation IDs optional and separate from authorization. Reject conflicting identities.
-3. Adapt `job_run_flow` and `job_answer` to emit the v1 envelope when enabled. Include contract version, operation and attempt IDs, installed engine version, workflow revision, nullable run ID, outcome, reason code and sanitized report. Return structured refusals for expected errors. Keep queue-specific fields outside this schema.
+## A · P0 · Reproduce before redesign
 
-4. Preserve [step semantics](statuses-and-exit-codes.md). Classify a finished run using its report, including failed assertions and verified heals. A timeout with a partial report remains interrupted. A missing or unverifiable report can never imply a pass.
-5. Save a bounded, redacted local receipt with an atomic rename before returning control. Associate it with the exact attempt and child tag. Support local lookup by attempt ID even if the client disconnects. Never select a report solely because it is newest.
+The coordinating run on macOS with Python 3.14 had 3,545 passes, five skips and five failures. One malformed-guard subprocess passed after adding the checkout to PYTHONPATH. Four lookup variants still failed. These counts describe the reviewed revision only.
 
-| Example | v1 outcome | Evidence |
-|---|---|---|
-| Invalid JSON or prohibited domain | `rejected` | Stable reason and validation path, no action launched |
-| Assertion fails | `finished` | Original failed report and run ID |
-| Timeout after submit | `interrupted` | Last known step and uncertain effect, no recommendation to replay blindly |
-| Explicit stop | `cancelled` if a reply is possible | Partial receipt and stop reason |
-| Caller disconnects | `interrupted` if a reply is possible | Record cleanup evidence and any uncertain effect locally. |
-
-**Acceptance** New and legacy fixtures both pass. A v1 refusal creates no browser or database session. A failing assertion retains its original status across CLI and MCP in E06. Unknown versions fail before execution in E05.
-
-## S2 · P0 · Bound execution and prevent repeated external effects
-
-**Owner** Runtime and action authors. **Depends on** S1.
-
-### S2a · Cancellation and cleanup
-
-- Refactor `_run_flow_process` behind a supervised child interface. Retain argv execution, run tags, the existing timeout bounds and partial report discovery. Capture bounded output without blocking on full pipes. Give the MCP parent a responsive control path during the blocking run.
-- Have Stepper supervise the process group it creates. On POSIX track the group through shutdown and reap exited children. On Windows use a supervised job object or disable protected execution until equivalent cleanup passes. Never terminate a pre-existing attached browser. Exclude external attachments from the initial profile.
-- Propagate stop requests through retry waits, parallel branches, hooks and healing. Close owned domain sessions in a finally path. Set a bounded shutdown grace period, then force termination and reap children. Test abrupt MCP parent death with an independent local supervisor. Require verified host containment for protected mode on platforms where Stepper alone cannot guarantee cleanup.
-- Write an interrupted receipt when possible. Flag uncertain writes for manual review and suppress internal replay when evidence is missing. Preserve the initial failure when teardown also fails.
-
-**Acceptance** Test stop during page navigation, a blocked action, retry sleep and report creation. Use process identities and an independent delayed-write probe to prove no owned descendant continues. Preserve an unrelated browser process. Cover E02 and E04.
-
-### S2b · Replay policy inside the runner
-
-1. Classify actions in the action registry as read-only, downstream-deduplicated or manual. Default unknown actions to manual. Derive the strictest policy across nested flows, conditionals, loops, parallel branches, hooks and indirect actions. Validate the expanded plan before opening sessions.
-2. For deduplicated writes derive a stable key from local project identity, operation ID, immutable workflow revision and logical step occurrence. Include nested path, branch and stable iteration identity. Exclude attempt ID, timestamps and mutable secrets. Refuse replay when iteration identity cannot be reproduced.
-3. Pass the key through a supported action adapter and require downstream enforcement. For UI actions with no such guarantee, disable automatic repeated submission, fallback clicks and healing after an uncertain effect. A successful selector match alone cannot establish a business outcome. Require an explicit postcondition or reconciliation.
-4. Mark the operation uncertain if a protected write could have happened and a receipt is missing. Stop dependent work. Preserve evidence for the operator. For the first release hold the entire workflow when any unprotected write is possible. Do not resume partway without verified checkpoints.
-
-**Acceptance** In E03 the fixture commits a write, then drops the response. Step retry, healing and a simulated caller retry with the same operation ID together produce exactly one downstream record for the deduplicated variant. The manual variant stops for review. Two intended loop iterations still produce two distinct records.
-
-## S3 · P0 · Enforce local execution profiles
-
-**Owner** Plan validation, domains and reporting. **Depends on** S1.
-
-1. Define a versioned profile under operator control. Start with approved named flows, explicit action/domain lists, fixed destinations, typed variable allowlists, maximum runtime, step budget and artifact limits. Reject inline flows and unapproved custom code in the protected profile. Keep local development behavior separate.
-2. Resolve and hash the approved workflow and referenced definitions once. Validate and execute the same immutable snapshot. Bind the profile revision and deployed action package to the manifest. Reject changes between validation and launch. Resolve variables before checking effective destinations and prevent overrides through config, redirects or nested actions. Document required host restrictions and refuse protected mode if the selected profile cannot be enforced.
-3. Use separate attempt directories for reports, temporary flows, downloads, browser state and heal caches. Keep project code read-only. Grant only the credentials needed for the selected profile. Expose only approved MCP tools. Scope report reads to the authorized attempt or reject them.
-4. Add a single export policy at `_bundle` and report serialization. Apply it to output tails, error messages, step data, traces, screenshots and ZIP members. Omit sensitive captures unless explicitly approved. Enforce byte and file limits before packaging. Reject links and paths outside the attempt root.
-5. Document profile configuration in [job-runners.md](job-runners.md) with synthetic values. Provide one accepted read-only example and refusals for a changed destination, forbidden nested action and oversized artifact.
-
-**Acceptance** Expand [report isolation tests](../stepper/tests/unit/test_job_report_isolation.py) with concurrent same-name runs, cross-attempt reads and secret canaries. Inspect extracted archive contents as well as MCP output. E05 and E08 must pass without relying on live credentials.
-
-## S4 · P0 · Verify the deployed package and compatibility
-
-**Owner** Packaging and CI. **Depends on** S1 and S3.
-
-- Add a machine-readable local preflight to the installed CLI. Return package version, supported contracts, available domains, browser revision and profile validation results. Verify paths and imports using the installed Python interpreter. Avoid secret values. Use a nonzero exit for missing required capabilities.
-- Build a wheel in CI, install it with the MCP and required domain dependencies in an empty environment outside the checkout, then run a local fixture through stdio. Record wheel digest, interpreter, dependency lock, browser build and fixture revision. Check package data, including fixtures and schemas required at runtime.
-- Test a supported client fixture, an unsupported major contract, a missing browser and an old caller using legacy mode. Publish a compatibility manifest with the wheel. Refuse unsupported profiles without silently downgrading.
-- Extend the existing [release gate](releasing.md) and CI checks. Keep version bumps and changelog edits in a separate release change. Verify rollback by reinstalling the previous compatible wheel into a fresh environment and reading prior receipts.
-
-**Acceptance** E09 passes. A new machine can reproduce the approved wheel run without importing the source tree. Incompatible installations never begin protected work.
-
-## S5 · P0 · Gate releases with a standalone test suite
-
-**Owner** Stepper test maintainers. Use a temporary project, a loopback fixture server with a persistent write counter, a local CLI subprocess and a minimal MCP client over stdio. Build the client from public interfaces only. No queue service, sibling repository, live credentials or AI provider is required.
-
-| Case | Inject locally | Required evidence |
-|---|---|---|
-| E01 | Repeat a trusted operation and then change its approved inputs | Stable operation ID, distinct attempt IDs, conflicting input refused |
-| E02 | Close the MCP connection during a delayed action | Managed work stops, no late write, uncertainty retained where applicable |
-| E03 | Commit a write and drop the response | One deduplicated effect across retries, manual variant stops for review |
-| E04 | Cancel during navigation, retry sleep and report creation | No surviving managed child, unrelated processes intact |
-| E05 | Invalid flow, forbidden nested action or unknown contract | Stable refusal before any domain opens |
-| E06 | Failed assertion and separately a verified heal | CLI exit code and MCP report agree with the documented verdicts |
-| E07 | Lose the client response or remove an artifact | Read the saved receipt without rerunning actions, report missing evidence |
-| E08 | Concurrent same-name runs with secret canaries | No cross-attempt reads or secrets in exported data |
-| E09 | Clean wheel install, legacy client and rollback | Supported calls work outside the checkout, unsupported versions fail before launch |
-
-Run the focused tests first, then the full suite in the repository's test environment.
+1. Run the following in a clean test environment. Record interpreter, installation method, filesystem behavior and test IDs. Repeat the lookup cases on the target host and a second supported Python version. Compare the simulated permission failure with actual directory traversal. Determine whether the fixture, implementation or both need correction.
+2. In [run attribution tests](../stepper/tests/unit/test_run_flow_attribution.py), cover matching and missing child tags on normal exit and timeout. Require the owned run or an explicit missing result. Never bundle a neighboring archive. Preserve the existing snapshot cases.
+3. Recheck [the malformed guard](../stepper/tests/unit/test_run_refusals.py) outside the checkout with the installed candidate. Verify the expected refusal and zero actions. An import failure does not exercise the guard.
+4. Add regression cases for two expected rows with one passing row, incomplete job output with exit 1, and an adapter raising after acquisition. Include controls for a complete failed assertion, deliberate skip, successful open and simultaneous setup and cleanup errors. Capture failures before fixes and merge each regression with its fix.
 
 ```bash
-python -m pytest stepper/tests/unit/test_job_mode.py stepper/tests/unit/test_job_report_isolation.py -q
-python -m pytest stepper/tests/unit/ -q
+python -m pytest -q stepper/tests/unit/test_run_flow_attribution.py stepper/tests/unit/test_run_refusals.py
+python -m pytest -q stepper/tests/unit/test_job_mode.py stepper/tests/unit/test_job_report_isolation.py
+python -m pytest -q stepper/tests/unit/
 ```
 
-Add supervision and replay tests to the unit suite. Run browser fixtures and installed-wheel checks in separate CI jobs. Publish sanitized results with the Stepper commit, wheel digest and platform. A skipped required case blocks promotion for that platform. External integration smoke tests are optional and reported separately.
+## B · S1 · Make outcomes trustworthy
 
-## Promotion, rollback and review
+1. Correct attribution first in [agent_api.py](../stepper/agent_api.py). Retain child tags, launch metadata and exclusion of preexisting runs. Require unambiguous ownership before reading or exporting evidence. Report a lookup failure explicitly.
+2. Update the [reporter](../stepper/engine/reporter/run_report_reporter.py) and report reader. Write final results before publishing a terminal marker. Validate readable rows, reported totals, required assertions and process exit together. Use the reporter's actual row semantics for nested and skipped steps. A progress snapshot alone cannot prove completion.
+3. Separate lifecycle, workflow verdict, evidence availability and cleanup in the [MCP adapter](../stepper/mcp_server.py). Reuse existing reports and [exit semantics](statuses-and-exit-codes.md). Preserve legacy response shapes and handle incomplete runs explicitly. Version only the opt-in external envelope. Test old consumers before changing error handling.
 
-After E01–E09 pass, install the candidate wheel in a clean environment and run a read-only canary through both CLI and MCP. Simulate a lost receipt before enabling the first write. On duplicate effects, leaked output, incorrect verdicts or orphaned processes, disable new protected runs, stop managed work and preserve receipts. Reinstall the last compatible wheel and profile, repeat E09 and reconcile uncertain effects before resuming.
+| Observation | Required interpretation |
+|---|---|
+| Complete failed assertion, CLI exit 1 | Finished workflow with failed verdict |
+| Invalid input before launch | Rejected, no session opened |
+| Missing terminal proof after spawn, timeout or conflicting exit | Interrupted or uncertain, never passed |
+| Optional capture missing after verified completion | Preserve verdict and mark evidence degraded |
+| Teardown failure | Preserve original diagnosis, record cleanup failure and block reuse until safe |
 
-**Questions for review** Which actions can prove downstream deduplication? Can a custom action bypass the profile? Who owns a child after the MCP parent dies? Is every branch of retry and healing covered by the same policy? Which platforms have demonstrated containment?
+4. Generate a local attempt ID before validation. Allow a trusted launcher to supply a scoped lookup reference known before dispatch. Persist a bounded pending record before spawn and atomically finalize the receipt before replying. Refuse ambiguous reference reuse. If persistence fails before launch, stop. After a crash, return unresolved state without restarting work. Scope reads to the authorized project and enforce retention and quotas. Operation IDs are optional for reads.
 
-**P1 after P0** Add workflow revision history and diffs, structured per-step timing, links between run and attempt, and diagnostics for timeouts and cleanup. Run a standalone 72-hour soak with 1,000 deterministic runs and zero unexplained failures.
+## C · S2a · Own startup and shutdown
 
-**P2** Add healing review and approval history, operator tooling and new domain certification. Require the same cancellation, isolation and replay tests before allowing each new domain in protected mode.
+- First make [session acquisition](../stepper/engine/session.py) and [web setup](../stepper/domains/web/session.py) exception-safe. Release each acquired resource in reverse order if the next acquisition fails. Test Playwright startup, browser, context and page boundaries independently. Make close idempotent and preserve borrowed resources.
+- Supervise the child launched by `_run_flow_process`. Keep bounded output, argv execution and child tags. Deliver cancellation outside the blocked MCP call. Propagate it through [the runner](../stepper/engine/runner/step_runner.py), retry sleeps, parallel work, hooks and reporting. Stop admitting new steps on cancellation.
+- Track the owned process group and use a bounded grace period before forced termination and reaping. Require independent host containment for abrupt parent death. Exclude attached browsers. Disable protected mode on any platform lacking demonstrated containment. Never terminate unrelated processes.
+
+## D · S3 · Enforce one read-only deployment
+
+- In [bootstrap](../stepper/bootstrap/infra.py) and [the pipeline](../stepper/bootstrap/pipeline.py), select a fixed trusted configuration before discovering or importing project code. Pin the workflow, definitions and action package. Validate and run the same snapshot. Reject unknown plugins, hooks, generated actions, inline flows, unapproved nesting, writes, healing and fallback submissions.
+- Permit only reviewed read-only actions and typed inputs. Check effective destinations at use, including redirects. Require host controls for egress, process isolation, credentials and quotas. Refuse startup if required controls are unavailable. A Python allowlist cannot isolate arbitrary imported code.
+- Reject concurrent admission explicitly. Keep temporary files, downloads, profiles, caches and reports private per attempt. Minimize inherited environment and prevent sensitive inputs from entering argv. Restrict MCP tools and report access to approved operations.
+- Apply [redaction](../stepper/engine/reporter/redact.py) before returning errors, logs, output tails or exports. Disable captures by default. Limit file count, bytes and retention. Reject links and paths outside the owned directory, including separately listed screenshots. Clean up abandoned scratch data without deleting pending evidence.
+
+## E · S4 and S5 · Verify the installed release
+
+Build through the existing [release process](releasing.md). Install the exact candidate with MCP into a fresh environment outside the checkout and remove source-path overrides. Verify import locations, packaged resources, installed preflight, browser availability and public stdio behavior. Record wheel digest, commit, interpreter, dependencies, browser revision, host containment and configuration digest. Keep runtime resources out of test-only directories.
+
+Add these gates to [CI](../.github/workflows/ci.yml) and require evidence for the same candidate before [publication](../.github/workflows/publish.yml). Use synthetic data, a local CLI subprocess, a minimal MCP client, a loopback server with a delayed request counter and independent process observations.
+
+| Case | Required first-release evidence |
+|---|---|
+| E01 | Distinct attempt IDs, scoped lookup known before dispatch, no cross-run or inaccessible archive attribution |
+| E02 | Close stdio during a blocked action. No owned survivor after a proposed five-second grace, no later request through the probe deadline |
+| E03 | Reject write actions, nested writes and ambiguous retries before any side effect. Write recovery belongs to F |
+| E04 | Interrupt setup, navigation, waits and reporting. Kill the parent separately. Verify cleanup, original error and unrelated process survival |
+| E05 | Reject changed definitions, forbidden destinations, untrusted registration, unsupported contracts and invalid input before opening sessions |
+| E06 | CLI and MCP agree on complete assertion failures and legacy verified heals. Protected mode refuses healing. Truncated, inconsistent or incomplete evidence never passes |
+| E07 | Lose the reply after finalization and retrieve without rerunning. Distinguish missing capture, corrupt results, full disk and stale pending state after restart |
+| E08 | Two isolated instances use identical names. Verify busy refusal within one instance, bounded exports, link rejection and no secret canaries in logs, responses or extracted archives |
+| E09 | Run candidate outside the checkout, legacy and unsupported clients, missing browser, malformed guard and rollback to the prior wheel |
+
+**Promotion** Require zero unexplained failures and no skipped required cases on the declared host. Document every unrelated skip. Run 100 consecutive deterministic read-only canaries with zero unexpected outcomes, zero surviving managed children, no open-handle growth after warm-up and disk use below quota. Retain sanitized evidence per build.
+
+**Rollback** On wrong attribution, leaked output, unbounded growth, orphaned work or missing terminal evidence, stop admission, drain owned work and preserve records. Restore the prior verified wheel and configuration. If it cannot read receipts, keep a standalone reader and leave protected execution disabled. Recheck E09 before resuming the safe canary.
+
+## F · Later milestone · Certify writes per adapter
+
+Require a separate decision for each downstream system. Bind a stable operation ID to trusted scope, canonical inputs and workflow revision. Derive keys per logical occurrence, including branch and iteration identity. Exclude attempt-specific values. Reject conflicting reuse atomically. Require downstream atomic key-and-effect enforcement before allowing replay.
+
+Extend E01 with racing requests and E03 with a lost reply after commit. Verify one effect across local and simulated caller retries, and two effects for two intended iterations. Stop for manual reconciliation after an uncertain unprotected write. A queue key or browser click alone cannot establish exactly-once effects.
+
+**P1** Add revision history, structured diagnostics and a 72-hour soak with 1,000 deterministic runs. **P2** Consider additional hosts, configurable profiles and healing governance only after each capability has its own release evidence.
