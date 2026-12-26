@@ -60,9 +60,11 @@ The work comes as two pull requests. Each defect is fixed together with the test
 - `stepper/bootstrap/pipeline.py`: (PR 1) notes "stopped" as the reason instead of `CancelledError`
 - `stepper/engine/reporter/run_report_reporter.py`: (PR 1) the words of that reason
 - `stepper/agent_api.py`: (PR 1) `run_flow` uses `run_process.py`. (PR 2) `run_flow` can be told to stop, and `start_run` opens the pipe
+- `stepper/engine/interfaces.py`: (PR 1) every step and sub-step checks for a stop before it starts. A flow of quick API or database steps never pauses, so a stop would not reach it
 - `stepper/mcp_server.py`: (PR 2) a cancelled or disconnected call stops its run, in plain and job mode
 - `stepper/ui/runs.py`: (PR 2) uses `run_process.py` in place of its own `_kill_tree`
 - `stepper/tests/unit/test_run_stop.py`: (PR 1) new, lines 1 to 4. (PR 2) lines 6 and 9
+- `stepper/tests/unit/test_run_flow_attribution.py`: (PR 1) its fake child replaces the new way to start a run instead of `subprocess.run`. What it expects stays the same
 - `stepper/tests/unit/test_mcp_cancel.py`: (PR 2) new, line 5
 - `stepper/tests/unit/test_run_requests.py`: (PR 2) line 7
 - `stepper/tests/unit/test_ui_runs.py`: (PR 2) line 8. Its tests of `_kill_tree` move to the shared code and expect the same or a cleaner end
