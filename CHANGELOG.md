@@ -12,6 +12,9 @@ All notable changes to Stepper are listed here, newest first. The format follows
   hidden by a `noindex` or `robots.txt`, has no title, a missing or wrong canonical link, a broken
   `robots.txt` or links a crawler cannot follow. The description, the title's length and language
   links are advice and never fail the step. Each problem says how to fix it.
+- **`assert_ai_ready`: can AI assistants read this page?** It fails when `robots.txt` blocks a crawler
+  that feeds the search answers of ChatGPT, Claude or Perplexity, or when most of the main text is
+  missing before JavaScript runs. Headings and structured data are advice.
 
 ## [0.4.0] - 2026-12-27
 

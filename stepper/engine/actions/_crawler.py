@@ -271,7 +271,8 @@ def skip_rule(fails: dict, advises: dict):
 
 def format_report(action: str, url: str, violations: list[dict], advice: list[dict]) -> str:
     """What fails, then the advice: one line each."""
-    lines = [f"{action}: {len(violations)} problem(s) on {url}"]
+    lines = [f"{action}: {len(violations)} problem(s) on {url}" if violations
+             else f"{action}: nothing blocks {url}"]
     for title, found in ((None, violations), ("Advice, which does not fail the step:", advice)):
         if title and found:
             lines.append(title)

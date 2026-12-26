@@ -142,7 +142,8 @@ Put the class in the `stepper/engine/actions/` module that matches what it does 
 workflow), `measurement.py` (judge the render against a threshold),
 `accessibility.py` (judge the page against WCAG with axe-core), `style.py` (judge
 the page against the project's own style rules), `ai_look.py` (score how generic the
-page looks) — re-export it
+page looks), `seo.py` and `ai_ready.py` (can search engines and AI crawlers find and read
+the page) — re-export it
 from `strategies.py`, then register it
 in `build_default_registry()` in `stepper/engine/actions/factory.py`.
 
