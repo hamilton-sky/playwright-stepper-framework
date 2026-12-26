@@ -292,3 +292,26 @@ def test_the_reporter_saves_the_size_mark(tmp_path):
     reporter.start_suite("shop")
     reporter.finish_suite()
     assert json.loads((run / "metadata.json").read_text())["size_run"]["size"] == "phone"
+
+
+# ── search and AI readiness ───────────────────────────────────────────────────
+
+def test_a_page_that_is_now_hidden_from_google_is_new(tmp_path):
+    hidden = _v(rule="hidden-from-search", selector='meta[name="robots"]', text="noindex", detail="the page says noindex")
+    old = _v(rule="canonical", selector='link[rel="canonical"]', text="", detail="the page has no canonical link")
+    found = _pair(tmp_path, [_check(old, action="assert_seo")], [_check(old, hidden, action="assert_seo")])
+    assert found["result"] == "new_problems" and _counts(found) == (1, 0, 1, 0)
+    assert "the page says noindex" in format_comparison(found)
+
+
+def test_one_crawler_let_in_and_another_blocked_are_two_changes(tmp_path):
+    def blocked(name):
+        return _check(_v(rule="crawler-blocked", selector=f"robots.txt: {name}", text="Disallow: /"),
+                      action="assert_ai_ready")
+    assert _counts(_pair(tmp_path, [blocked("PerplexityBot")], [blocked("OAI-SearchBot")])) == (1, 1, 0, 0)
+
+
+def test_new_advice_is_not_a_new_problem(tmp_path):
+    before, after = _check(action="assert_seo"), _check(action="assert_seo")
+    after["output"]["advice"] = [_v(rule="description")]
+    assert _pair(tmp_path, [before], [after])["result"] == "clean"

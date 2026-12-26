@@ -1,4 +1,4 @@
-/* probe_helpers.js: what style_probes.js and ai_look_probes.js share.
+/* probe_helpers.js: what the other *_probes.js scripts share, apart from layout_probes.js.
  * ONE EXPRESSION, a function that returns the helpers. Read-only: it never changes the page.
  */
 () => {

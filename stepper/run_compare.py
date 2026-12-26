@@ -1,9 +1,9 @@
 """
 run_compare.py — what changed between two saved runs of one flow.
 
-The page checks (assert_layout, assert_accessible, assert_style) list every
-problem a page has. This subtracts the ones an earlier run already had, so a
-change answers only for what it added. It reads report files and starts nothing.
+The page checks (CHECKS below) list every problem a page has. This subtracts the
+ones an earlier run already had, so a change answers only for what it added. It
+reads report files and starts nothing.
 
 Whatever cannot be compared is listed with the reason, never counted as fine.
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 from stepper import agent_api
 
 #: The checks whose output lists `violations`.
-CHECKS = ("assert_layout", "assert_accessible", "assert_style")
+CHECKS = ("assert_layout", "assert_accessible", "assert_style", "assert_seo", "assert_ai_ready")
 
 #: How `result` in the answer becomes the command's exit code.
 EXIT_CODES = {"clean": 0, "new_problems": 1, "not_compared": 2}

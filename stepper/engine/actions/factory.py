@@ -154,6 +154,8 @@ def build_default_registry(
     from stepper.engine.actions.accessibility import AssertAccessibleAction
     from stepper.engine.actions.style import AssertStyleAction
     from stepper.engine.actions.ai_look import CheckAiLookAction
+    from stepper.engine.actions.seo import AssertSeoAction
+    from stepper.engine.actions.ai_ready import AssertAiReadyAction
     from stepper.engine.actions.measurement import (
         MeasurePerformanceAction, VisualCompareAction, AssertLayoutAction,
     )
@@ -187,6 +189,8 @@ def build_default_registry(
         .register(AssertAccessibleAction())
         .register(AssertStyleAction())
         .register(CheckAiLookAction())
+        .register(AssertSeoAction())
+        .register(AssertAiReadyAction())
         .register(ExtractDataAction())
         .register(paginate)
         .register(parallel)

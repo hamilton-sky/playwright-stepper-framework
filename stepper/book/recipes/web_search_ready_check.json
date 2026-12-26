@@ -1,0 +1,13 @@
+{
+  "name": "web_search_ready_check",
+  "use_when": "Check before a release that search engines and AI assistants can find and read a public page (SEO, robots.txt, noindex, AI crawlers).",
+  "description": "Open a public page, then fail when something keeps Google or an AI assistant from finding or reading it. Repeat the three steps for each public page. On a test site that is hidden from Google on purpose, add \"extra\": {\"skip\": [\"hidden-from-search\"]} to assert_seo.",
+  "steps": [
+    {"action": "navigate", "domain": "web", "description": "open the page",
+     "url": "{{base_url}}/"},
+    {"action": "assert_seo", "domain": "web", "description": "Google can find the home page",
+     "continue_on_failure": true},
+    {"action": "assert_ai_ready", "domain": "web", "description": "AI assistants can read the home page",
+     "continue_on_failure": true}
+  ]
+}

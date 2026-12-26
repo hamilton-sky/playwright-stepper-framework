@@ -82,6 +82,22 @@ score, unless you set `max_score`. The score is about looks, not proof of who
 made the page, so report the reasons and let a person decide. See
 `recipe/web_ai_look_check`.
 
+## Search and AI readiness
+
+`assert_seo` fails when something keeps Google from finding a public page: an
+error, a `noindex`, `robots.txt`, no title, a missing or wrong canonical link, or
+links with no address. `assert_ai_ready` fails when `robots.txt` blocks an AI
+search crawler, or the main text is not in the page's HTML before JavaScript
+runs. Both ask the server for the page again with no cookies, as a crawler does,
+so use them on public pages only. What they find beyond that is in the step's
+output as `advice` and never fails it.
+
+Set `site` on `assert_seo` to the public address, so a canonical link on another
+host is caught. On a test site hidden from Google on purpose, `skip`
+`hidden-from-search`. A pass means nothing blocks the page: never report it as a
+promise about ranking, or that an AI will quote the page. See
+`recipe/web_search_ready_check`.
+
 ## Domains
 
 A run opens one session per domain its steps use. The **first** step that acts

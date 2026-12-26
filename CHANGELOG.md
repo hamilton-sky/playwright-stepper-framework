@@ -8,6 +8,16 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ### Added
 
+- **`assert_seo`: can Google find this page?** It fails when a public page answers with an error, is
+  hidden by a `noindex` or `robots.txt`, has no title, a missing or wrong canonical link, a broken
+  `robots.txt` or links a crawler cannot follow. The description, the title's length and language
+  links are advice and never fail the step. Each problem says how to fix it.
+- **`assert_ai_ready`: can AI assistants read this page?** It fails when `robots.txt` blocks a crawler
+  that feeds the search answers of ChatGPT, Claude or Perplexity, or when most of the main text is
+  missing before JavaScript runs. Headings and structured data are advice.
+- **A "Search and AI readiness" section on a run's page**, with what fails, the advice and how to fix
+  each. `stepper compare` and the Compare page show what a change broke or fixed, such as a page that
+  is now hidden from Google. See [docs/search-ai-readiness.md](docs/search-ai-readiness.md).
 - **Protected mode for reads: `stepper run NAME --approved FILE`.** One file names the flows that
   may run, their steps and the one address they may call. Only `GET` and `HEAD` requests and
   checks of the answers are allowed. Anything else is refused before a request is sent, no code

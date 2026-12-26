@@ -55,6 +55,8 @@ class TransportResponse:
     headers: dict[str, str] = field(default_factory=dict)
     #: The charset named by Content-Type, or None when it names none.
     charset: str | None = None
+    #: Every header in order. `headers` keeps only the last of one sent twice.
+    header_list: tuple[tuple[str, str], ...] = ()
 
 
 class Transport(Protocol):
@@ -109,6 +111,7 @@ class UrllibTransport:
             status=status, body=body,
             headers=dict(headers.items()) if headers is not None else {},
             charset=headers.get_content_charset() if headers is not None else None,
+            header_list=tuple(headers.items()) if headers is not None else (),
         )
 
 

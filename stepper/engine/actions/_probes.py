@@ -1,5 +1,5 @@
 """
-actions/_probes.py: the in-page scripts of assert_style and check_ai_look.
+actions/_probes.py: the in-page scripts of assert_style, check_ai_look, assert_seo and assert_ai_ready.
 
 Each is a JavaScript function of (options, helpers); probe_helpers.js holds the
 helpers: what counts as shown, and how an element is named in a report.

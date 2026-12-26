@@ -47,6 +47,32 @@
 </section>
 {% endif %}
 
+{% macro findings(title, items) %}
+{% if items %}
+<h4>{{ title }}</h4>
+<ul class="cmp-list">
+  {% for p in items %}
+  <li><strong>{{ p.detail }}</strong>{% if p.text %} <span class="subtle">&ldquo;{{ p.text }}&rdquo;</span>{% endif %}
+    <span class="subtle">{{ p.check }} &middot; {{ p.rule }}</span> <code>{{ p.selector }}</code>{% if p.fix %}
+    <div>How to fix: {{ p.fix }}</div>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+{% if readiness %}
+<section class="panel cmp-page" aria-labelledby="readiness">
+  <h2 id="readiness">Search and AI readiness</h2>
+  {% for page in readiness %}
+  <h3>{{ page.name }}</h3>
+  {% for u in page.unchecked %}<p><strong>Not checked: {{ u.check }}.</strong> {{ u.why }}</p>{% endfor %}
+  {% if page.checked and not page.problems %}<p>{{ page.checked | unique | join(" and ") }}: nothing blocks this page.</p>{% endif %}
+  {{ findings("Can it be found and read? These fail.", page.problems) }}
+  {{ findings("Is it easy to understand? Advice only.", page.advice) }}
+  {% endfor %}
+  <p class="subtle">This does not predict a page's ranking or whether an AI will quote it.</p>
+</section>
+{% endif %}
+
 {% macro shot_url(name) %}/runs/{{ run.run_id | urlencode }}/screenshots/{{ name | urlencode }}{% endmacro %}
 <div class="run-body{% if not run.screenshots %} run-body--noshots{% endif %}" id="run-body">
 <section class="panel" aria-label="Steps and flow">
