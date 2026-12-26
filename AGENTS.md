@@ -104,6 +104,7 @@ playwright-stepper-framework/
 │   ├── mac-domain.md                 # The mac domain
 │   ├── ui.md                         # The local web UI: install, security, launcher
 │   └── state-of-the-stepper.md · universal-runner-plan.md · mixed-domain-plan.md
+├── skywrights/                       # Plans, commands and repo notes for coding agents (the Skywrights section below)
 ├── scripts/
 │   ├── download_models.py            # Pre-cache the ML models into stepper/models/
 │   ├── clean_install_check.sh        # Build the wheel, install it in a fresh venv, run hello_stepper
@@ -345,3 +346,30 @@ sites shipped with Stepper. Decide first: [where-a-site-goes.md](.claude/rules/w
 5. Register actions in each PageModule's `register(registry)` classmethod
 6. Wire that PageModule into `stepper/sites/<site>/register.py`
 7. Declare each action's `params` — `test_action_params_declared.py` fails without them
+
+<!-- skywrights: start -->
+## Skywrights
+
+Before you start one of these jobs, run `skywrights get NAME` and follow what it prints:
+  plan             before you change code
+  plan/migration   when stored data or a file format changes, also in a small fix
+  build            when the plan is approved
+  debug            when a fix didn't work, or you don't know why something fails
+  review           when finished work needs a check by someone who didn't write it
+  review/security  when it touches sign-in, permissions, payments, secrets, a new package or input from outside
+  po               when it's unclear what the user should get
+  designer         when it's unclear how a screen should look or what it should say
+  architect        when it's unclear how to build it, or the choice is hard to undo
+  agents           when one agent alone may miss something, or is stuck
+  agents/flows     to pick a flow: quick fix, unclear change, large feature, stuck bug, risky change
+  brain            what this repo knows: read before you plan or debug, write when you learn
+  brain/retro      when a change is finished: lessons and one eval file
+  tools            when a tool would answer faster than reading the code
+Keep every test and check as strict as you found it. Do not special-case tests to make them pass.
+Never merge a pull request or approve a plan yourself.
+Ask the person about scope, cost, secrets and anything outside this repo.
+None of these fits? `skywrights search WORDS`, 1 to 3 words for the kind of problem.
+Finished? `skywrights check`
+
+No `skywrights` command here? Use `uvx skywrights@1.1.0` instead.
+<!-- skywrights: end -->
