@@ -27,6 +27,9 @@ All notable changes to Stepper are listed here, newest first. The format follows
 
 ### Fixed
 
+- **A session that fails while starting no longer leaves anything running.** When a browser launched
+  but its context or page could not be made, the browser and Playwright stayed open. They are now
+  closed, and the run still reports the first error.
 - `stepper ui`: a switched-off Run button has readable text, and the step you pick in the flow JSON
   is one flat tint with no bar at its left edge.
 
