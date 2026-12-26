@@ -49,6 +49,23 @@ For an optional compatibility check, run a local read-only fixture through a con
 
 A timeout or lost connection can follow a successful write. Check the run report and the destination before submitting that operation again. The proposed v1 response format in the plan is future work. Existing clients can continue using the interface documented here.
 
+## Cancelling, and losing the connection
+
+A run does not outlive the call that asked for it. It stops when the client:
+
+- cancels the call (`notifications/cancelled`). The server stays up for other calls, except
+  with version 1 of the `mcp` package, whose server answers nothing after a cancelled call.
+- closes the connection. The server stops the run and ends.
+- kills the server, or the machine's owner does. The run notices and stops itself.
+
+A stopped run starts no new step and closes its browser. If it has not ended after 5
+seconds, for example because a step is stuck, it is ended by force with everything it
+started. Its report reads `incomplete`, and `problem` says that it was stopped. Steps that
+ran before the stop are not undone.
+
+The same `request_id` is then refused with the run's id, because those steps may have acted.
+Only a run that had finished before the connection was lost can still be fetched.
+
 ## Asking again when the answer was lost
 
 Give each job a `request_id` that stays the same when the job is retried, such as the
@@ -73,9 +90,7 @@ A failed run is an answer, so sending its id again does not run it again: use a 
 for that. Settings include `timeout_s` and, in job mode, whether the server has `--show`.
 
 `read_run(request_id=...)` finds the same run without starting anything, also after the
-server restarted. It adds `running`, which is true while the run is going. A run whose
-server died usually stops soon after, at its next line of console output, and then reads
-`incomplete`.
+server restarted. It adds `running`, which is true while the run is going.
 
 Requests are kept in `reports/.requests/` for 30 days. A file holds the id, the flow's
 name, the run's tag and id, how the run ended, the time and a salted hash of what was

@@ -1182,7 +1182,7 @@ def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int =
              env: dict | None = None, timeout_s: int = 600, video: bool = False,
              slow_mo_ms: int | None = None, screenshots: str = "every",
              allow_domains: list[str] | tuple[str, ...] | None = None,
-             bundle: bool = False, request_id: str | None = None,
+             bundle: bool = False, request_id: str | None = None, cancel=None,
              stepper_root: Path | None = None) -> dict:
     """
     Run a saved workflow and wait for it; answers with what read_run gives for
@@ -1209,15 +1209,19 @@ def run_flow(name: str, variables: dict | None = None, *, flow=None, heal: int =
     a retry safe: the same id runs the flow once. Sent again, it answers with the
     first run's report and `repeated: true`, or with a refusal naming the run when
     that one is still going, did not finish, or was asked for differently.
+
+    `cancel`, a threading.Event, stops the run once another thread sets it. A run also
+    stops by itself when the process that called run_flow is gone.
     """
     root = stepper_root or _STEPPER_ROOT
     options = {"heal": heal, "viewport": viewport, "show": show, "heal_cache": heal_cache,
                "env": env, "timeout_s": timeout_s, "video": video, "slow_mo_ms": slow_mo_ms,
                "screenshots": screenshots}
     if request_id is None:
-        report = _run_flow_now(name, variables, flow, root, allow_domains, options)
+        report = _run_flow_now(name, variables, flow, root, allow_domains, options, cancel=cancel)
     else:
-        report = _run_flow_once(request_id, name, variables, flow, root, allow_domains, options)
+        report = _run_flow_once(request_id, name, variables, flow, root, allow_domains, options,
+                                cancel)
     if bundle and report.get("ran"):
         report["artifacts"] = _bundle(Path(report["report_dir"]))
     return report
@@ -1270,7 +1274,7 @@ def _run_flow_now(name: str, variables, flow, root: Path, allow_domains, options
 
 
 def _run_flow_once(request_id, name: str, variables, flow, root: Path, allow_domains,
-                   options: dict) -> dict:
+                   options: dict, cancel=None) -> dict:
     """run_flow for a request id: run now, or answer with what the id already started."""
     from stepper import run_requests
     from stepper.bootstrap.project import NoProject
@@ -1326,7 +1330,7 @@ def _run_flow_once(request_id, name: str, variables, flow, root: Path, allow_dom
         except OSError as exc:
             return refused("request_not_saved", f"{unsaved}: {exc}")
         report = _run_flow_now(name, variables, flow, root, allow_domains, options,
-                               tag=tag, popen=request.inherit())
+                               tag=tag, popen=request.inherit(), cancel=cancel)
         request.save_end(report)
         return {**report, "request_id": request_id}
     except run_requests.Damaged as exc:
@@ -1501,15 +1505,17 @@ def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
     caller removes it). `find_run(flow, tag)` names the run's folder once the
     child has opened it.
 
-    The child leads its own process group (POSIX session / Windows process
-    group), so a caller can end the run's whole process tree. A refusal is
+    Keep `process`: the run stops itself when its caller is gone, and letting go of
+    `process` looks the same. `run_process.stop(process)` stops the run and everything
+    it started; the child leads its own process group for that. A refusal is
     `{"started": False, "error": ...}` with the same causes and words as
     run_flow's: an unknown flow (with `did_you_mean`), a denied env key, bad
     variables, a bad `heal`, a domain `allow_domains` does not list.
     """
     import os
-    import subprocess  # nosec B404 - runs this package's own CLI as a child
     import tempfile
+
+    from stepper import run_process
 
     root = stepper_root or _STEPPER_ROOT
     path, err = _find_flow(name, root)
@@ -1532,13 +1538,9 @@ def start_run(name: str, variables: dict | None = None, *, heal: int = 0,
     cmd, child_env, cwd = parts
     tag = _tag_child_run(child_env)
     fd, output_path = tempfile.mkstemp(prefix="stepper-run-", suffix=".log")
-    flags = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
-             else {"start_new_session": True})
     try:
         with os.fdopen(fd, "wb") as out:
-            proc = subprocess.Popen(cmd,  # nosec B603 - argv list, no shell; the target is a validated flow name
-                                    cwd=cwd, env=child_env, stdin=subprocess.DEVNULL,
-                                    stdout=out, stderr=subprocess.STDOUT, **flags)
+            proc = run_process.start(cmd, cwd=cwd, env=child_env, stdout=out)
     except OSError as exc:
         Path(output_path).unlink(missing_ok=True)
         return {"started": False, "error": f"the run could not be started: {exc}"}
@@ -1614,10 +1616,11 @@ def _find_blocking_run(name: str, tag: str, root: Path, before: set[str]) -> str
 
 def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, viewport,
                       show, heal_cache, env, timeout_s, video=False, slow_mo_ms=None,
-                      screenshots="every", tag=None, popen=None) -> dict:
+                      screenshots="every", tag=None, popen=None, cancel=None) -> dict:
     """
     Start `stepper run <target>` and answer with the report filed under `name`.
-    `tag` is the run's tag when the caller saved one; `popen` adds subprocess options.
+    `tag` is the run's tag when the caller saved one; `popen` adds subprocess options;
+    `cancel` is run_flow's.
     """
     import subprocess  # nosec B404 - for the exception a stopped run raises
 
@@ -1637,9 +1640,15 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
         child_env["STEPPER_RUN_TAG"] = tag
     # An existing ID stays excluded even if its archive becomes accessible after launch.
     before = {p.name for p in _report_entries(root)}
+    cancelled = False
+    if cancel is not None and cancel.is_set():
+        return {"ran": False, "error": "the call was cancelled before the run started"}
     try:
-        proc = run_process.run(cmd, cwd=cwd, env=child_env, timeout=timeout_s, **(popen or {}))
+        proc = run_process.run(cmd, cwd=cwd, env=child_env, timeout=timeout_s,
+                               cancel=cancel, **(popen or {}))
         code, output, timed_out = proc.returncode, proc.stdout + proc.stderr, False
+    except run_process.Cancelled as exc:
+        code, output, timed_out, cancelled = None, exc.output, False, True
     except subprocess.TimeoutExpired as exc:
         code, timed_out = None, True
         output = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "")
@@ -1657,6 +1666,8 @@ def _run_flow_process(name: str, target: str, root: Path, *, variables, heal, vi
     if timed_out:
         report["error"] = f"stopped after {timeout_s}s; the report holds the steps that ran"
         report["output_tail"] = tail
+    if cancelled:
+        report["error"] = "the call was cancelled; the report holds the steps that ran"
     return report
 
 

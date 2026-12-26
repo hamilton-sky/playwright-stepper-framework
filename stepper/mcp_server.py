@@ -37,6 +37,7 @@ which starts this server per job and calls one tool). Only run_flow differs:
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any
 
 from stepper import agent_api
@@ -67,12 +68,41 @@ async def run_flow(name: str, variables: dict | None = None, flow: dict | list |
                    heal: int = 0, viewport: str | None = None, heal_cache: bool = True,
                    env: dict | None = None, timeout_s: int = 600,
                    request_id: str | None = None) -> dict:
-    # A run takes seconds to minutes; waiting for it in a worker thread keeps
-    # the server answering the client meanwhile.
-    import anyio
-    return await anyio.to_thread.run_sync(lambda: agent_api.run_flow(
+    return await _until_done_or_cancelled(lambda cancel: agent_api.run_flow(
         name, variables, flow=flow, heal=heal, viewport=viewport, heal_cache=heal_cache,
-        env=env, timeout_s=timeout_s, request_id=request_id))
+        env=env, timeout_s=timeout_s, request_id=request_id, cancel=cancel))
+
+
+async def _until_done_or_cancelled(call):
+    """
+    call(cancel) in a worker thread: a run takes seconds to minutes, and the server
+    keeps answering meanwhile. When the client cancels the call or disconnects, `cancel`
+    is set, which stops the run, and the thread is waited for so the run is really gone.
+    """
+    import anyio
+
+    cancel = threading.Event()
+    outcome: dict = {}
+
+    def work():
+        try:
+            outcome["answer"] = call(cancel)
+        except BaseException as exc:    # raised below: a task group would wrap it
+            outcome["error"] = exc
+
+    async def notice_a_cancel():
+        try:
+            await anyio.sleep_forever()
+        finally:
+            cancel.set()
+
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(notice_a_cancel)
+        await anyio.to_thread.run_sync(work)
+        tasks.cancel_scope.cancel()
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["answer"]
 
 
 #: What `--job` allows when --allow-domains is not given: every domain but mac.
@@ -105,11 +135,10 @@ def job_run_flow(allow_domains, show: bool = False):
         if env:
             raise _tool_error()("env is not accepted from a job; set it in the worker's "
                              "config for this server")
-        import anyio
-        report = await anyio.to_thread.run_sync(lambda: agent_api.run_flow(
+        report = await _until_done_or_cancelled(lambda cancel: agent_api.run_flow(
             name, variables, flow=flow, heal=heal, viewport=viewport, timeout_s=timeout_s,
             show=show, allow_domains=allowed, bundle=True,
-            request_id=request_id))
+            request_id=request_id, cancel=cancel))
         try:
             return job_answer(report)
         except JobRefused as exc:
@@ -228,7 +257,7 @@ TOOLS = {
                  "digits, - or _, made up by you) makes a retry safe: the same id runs the "
                  "flow once, and sent again answers with that run (repeated: true). Pitfalls: ran false "
                  "means it never started and output_tail says why (usually a domain not "
-                 "ready here); a run past timeout_s is stopped; a step that passed only "
+                 "ready here); a run past timeout_s is stopped, and so is one whose call you cancel; a step that passed only "
                  "did its own job — read which step checks the outcome."),
     "list_runs": (list_runs,
                   "Past runs, newest first: run_id, flow, status (passed, failed, healed, "

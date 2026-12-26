@@ -424,3 +424,106 @@ def test_outside_the_main_thread_a_run_goes_as_before():
     thread.start()
     thread.join()
     assert got == [7]
+
+
+# ── cancelled, or the caller is gone ─────────────────────────────────────────
+
+def test_cancel_stops_the_run_and_says_so(home):
+    cancel = threading.Event()
+    got = []
+    thread = threading.Thread(target=lambda: got.append(agent_api.run_flow(
+        "zz_slow", flow={"steps": [FIRST, step("slow_wait"), AFTER]}, timeout_s=120,
+        cancel=cancel)))
+    thread.start()
+    home.wait_for("waiting")
+    cancel.set()
+    thread.join(20)
+    (report,) = got
+    assert report["ran"] and report["status"] == "incomplete" and not report["timed_out"]
+    assert report["error"].startswith("the call was cancelled") and report["exit_code"] is None
+    assert report["problem"] == "the run was told to stop" and home.finished()
+    assert not home.has("after")
+
+
+def test_cancelled_before_it_starts_nothing_runs(home):
+    cancel = threading.Event()
+    cancel.set()
+    got = agent_api.run_flow("zz_slow", flow={"steps": [FIRST]}, cancel=cancel)
+    assert got["ran"] is False and "cancelled" in got["error"]
+    assert not home.has("first") and agent_api.list_runs()["runs"] == []
+
+
+def test_the_mcp_tool_stops_its_run_when_the_call_is_cancelled(home):
+    """What the server does with a cancelled call; test_mcp_cancel.py has a real server."""
+    anyio = pytest.importorskip("anyio")
+    from stepper import mcp_server
+
+    async def client():
+        with anyio.fail_after(60):
+            async with anyio.create_task_group() as tasks:
+                tasks.start_soon(lambda: mcp_server.run_flow(
+                    "zz_slow", flow={"steps": [FIRST, step("slow_wait"), AFTER]}))
+                while not home.has("waiting"):
+                    await anyio.sleep(0.05)
+                tasks.cancel_scope.cancel()
+
+    anyio.run(client)
+    # The call only ends once its run has.
+    assert home.finished() and not home.has("after")
+
+
+CALLERS = {
+    "run_flow": "agent_api.run_flow('zz_slow', flow={'steps': steps})",
+    "start_run": "got = agent_api.start_run('zz_saved'); time.sleep(120)",
+}
+
+
+def killed_caller(home, how, *steps):
+    """Run `steps` from another process, and kill that process while the run waits."""
+    saved = home.folder / "sites" / "slow" / "workflows" / "zz_saved.json"
+    saved.parent.mkdir()
+    saved.write_text(json.dumps({"steps": steps}), encoding="utf-8")
+    code = f"import time; from stepper import agent_api; steps = {list(steps)!r}; {CALLERS[how]}"
+    env = {**os.environ, "PYTHONPATH": str(project.PACKAGE_ROOT.parent)}
+    caller = subprocess.Popen([sys.executable, "-c", code], env=env)  # nosec B603 - our own interpreter and a fixed script
+    try:
+        home.wait_for("waiting")
+    finally:
+        caller.kill()
+        caller.wait()
+    return int((home.notes / "first").read_text())
+
+
+@pytest.mark.parametrize("how", CALLERS)
+def test_a_run_whose_caller_was_killed_stops_itself(home, how):
+    run = killed_caller(home, how, FIRST, step("slow_wait"), AFTER)
+    assert gone(run, 6)
+    assert home.finished() and not home.has("after")
+    assert home.report()["problem"] == "the run was stopped: the program that started it is gone"
+
+
+def test_a_stuck_run_whose_caller_was_killed_ends_by_force(home):
+    run = killed_caller(home, "run_flow", FIRST, step("slow_child"), step("slow_stuck"), AFTER)
+    assert gone(run, 8 if os.name == "nt" else 6)
+    assert gone(int((home.notes / "child").read_text()), 2)
+    assert home.report()["status"] == "incomplete" and not home.has("after")
+
+
+def test_a_run_started_by_hand_needs_no_caller(home):
+    """Its input is closed, as in a script or a scheduled job, and it runs to its end."""
+    process = home.start(FIRST, step("slow_stuck", seconds=1), AFTER)
+    assert process.wait(60) == 0 and home.has("after")
+    assert home.report()["status"] == "passed"
+
+
+def test_what_a_run_starts_cannot_read_the_pipe(home):
+    code = ("import os; from stepper import run_stop; from stepper.run_process import CALLER_PIPE_VAR as V\n"
+            "import asyncio\n"
+            "async def main():\n"
+            "    print(repr(os.read(0, 1)), V in os.environ)\n"
+            "run_stop.run(main())")
+    began = time.monotonic()
+    # With the pipe still at 0 the read would wait for a word that only a stop sends.
+    done = run_process.run([sys.executable, "-c", code], cwd=str(home.notes), timeout=60,
+                           env={**os.environ, "PYTHONPATH": str(project.PACKAGE_ROOT.parent)})
+    assert done.stdout.split() == ["b''", "False"] and time.monotonic() - began < 30
